@@ -198,6 +198,17 @@ td .why{display:block;color:var(--dim);font-size:12.5px;margin-top:2px}
 .points{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-top:14px}
 .point{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:rgba(10,13,19,.35);font-size:14px;color:var(--muted)}
 .point b{display:block;color:var(--text);margin-bottom:3px}
+.slotgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 22px;margin-top:18px;align-items:start}
+@media (max-width:760px){.slotgrid{grid-template-columns:minmax(0,1fr)}}
+.slots{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.srow{display:grid;grid-template-columns:44px minmax(0,1fr);font:12.5px var(--mono);border-bottom:1px solid var(--line)}
+.srow:last-child{border-bottom:none}
+.srow .si{padding:7px 10px;color:var(--dim);border-right:1px solid var(--line);text-align:right}
+.srow .sv{padding:7px 10px;color:var(--muted);overflow-wrap:anywhere}
+.srow .sv b{color:var(--mine)}
+.srow.empty .sv{color:var(--dim)}
+.arenabox .sub{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mine);margin-bottom:8px}
+.arenabox p{margin:10px 0 0;font-size:13px;color:var(--dim)}
 footer{max-width:1140px;margin:0 auto;padding:0 20px 40px;color:var(--dim);font-size:13px}
 </style>
 </head>
@@ -205,12 +216,12 @@ footer{max-width:1140px;margin:0 auto;padding:0 20px 40px;color:var(--dim);font-
 <header class="hero">
   <div class="eyebrow">SwiftMMKV · External changes</div>
   <h1>How a store tells which keys another process changed</h1>
-  <p>Nothing about the change travels between the processes. The writer, which may run either core, writes the store as MMKV always has. The store that notices the change works out the keys itself, from what the file now holds. If the other process appended records, it reads those records' keys. If the other process rewrote the file, it compares a fingerprint of each key's value with the one from before: the value's bytes themselves when it is short, and a hash of them when it is long. Keys are never hashed.</p>
+  <p>Nothing about the change travels between the processes. The writer, which may run either core, writes the store as MMKV always has. The store that notices the change works out the keys itself, from what the file now holds. If the other process appended records, it reads those records' keys. If the other process rewrote the file, it compares a fingerprint of each key's value with the one from before: the value's bytes themselves when it is short, and a hash of them when it is long. A key is never part of its own fingerprint.</p>
   <div class="facts">
     <span class="fact">extra data in the files <b>none</b></span>
     <span class="fact">writers <b>either core</b></span>
     <span class="fact">readers that report keys <b>Swift engine only</b></span>
-    <span class="fact">memory while listening <b>per key: its name + a value fingerprint</b></span>
+    <span class="fact">memory while listening <b>per key: a 24-byte slot + the key's bytes</b></span>
   </div>
 </header>
 <nav class="top" aria-label="Sections"><div class="in">
@@ -398,21 +409,21 @@ footer{max-width:1140px;margin:0 auto;padding:0 20px 40px;color:var(--dim);font-
 
 <section class="scene" id="hashes">
   <div class="sh"><span class="num">03</span><h2>The value fingerprints</h2></div>
-  <p class="lede">To compare values across a rewrite, B has to remember what every value was before. MMKV's index can't help: it keeps no copies of keys or values, only where each record sits in the mapped file, and a rewrite replaces that file. So while something listens, B keeps a table that maps each key to a 64-bit fingerprint of that key's value.</p>
+  <p class="lede">To compare values across a rewrite, B has to remember what every value was before. MMKV's index can't help: it keeps no copies of keys or values, only where each record sits in the mapped file, and a rewrite replaces that file. So while something listens, B keeps a table that maps each key to a 64-bit fingerprint of that key's value. It is the same kind of table as the index: fixed-size slots in one block, with the keys' bytes in a second block beside it.</p>
 
   <div class="card">
     <div class="sub" style="font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--find);margin-bottom:14px">What a fingerprint is: the value, not the key</div>
     <div class="defn">
-      <span class="term" style="color:var(--mine)">key</span><span>The key's name, copied from its record and stored as a <code>String</code>. It is never hashed or fingerprinted; it is what the table is looked up by.</span>
-      <span class="term" style="color:var(--find)">fingerprint</span><span>A <code>UInt64</code> made from that key's value bytes, exactly as the record stores them. <b style="color:#5ee39b">Up to 7 bytes</b>: the bytes themselves, with their count in the top byte, so equal fingerprints mean equal values. <b style="color:var(--ask)">8 bytes or more</b>: a 64-bit <code>Hasher</code> hash of the bytes.</span>
-      <span class="no">So the table is <code>[String: UInt64]</code>, from key to value fingerprint. Keys are never hashed, and of the values only the long ones are.</span>
+      <span class="term" style="color:var(--mine)">key</span><span>The key's bytes, copied once from its record into the table's arena. No <code>String</code> is made. The table hashes them only to find the key's slot; they are never part of a fingerprint.</span>
+      <span class="term" style="color:var(--find)">fingerprint</span><span>A <code>UInt64</code> made from that key's value bytes, exactly as the record stores them. <b style="color:#5ee39b">Up to 7 bytes</b>: the bytes themselves, with their count in the top byte, so equal fingerprints mean equal values. <b style="color:var(--ask)">8 bytes or more</b>: a seeded 64-bit multiply-and-fold hash of the bytes, with its top byte raised to at least 8 so it can never equal a short value's fingerprint.</span>
+      <span class="no">So the table is a <code>SlotTable</code> of 24-byte slots, each holding a key's hash, where its bytes are in the arena, and its value's fingerprint. Of the values, only the long ones are hashed.</span>
     </div>
 
     <div class="pipe">
       <div class="bytes" aria-label="A record with a short value: key length, key, value length, then two bytes of value">
         <div class="grp">
           <div class="bytes"><div class="byte k">01<small>key length</small></div><div class="byte k">a<small>key</small></div></div>
-          <div class="grplab key">key: kept as a String</div>
+          <div class="grplab key">key: into the arena</div>
         </div>
         <div class="grp">
           <div class="bytes"><div class="byte">02<small>value length</small></div></div>
@@ -435,7 +446,7 @@ footer{max-width:1140px;margin:0 auto;padding:0 20px 40px;color:var(--dim);font-
       <div class="bytes" aria-label="A record with a long value: key length, key, value length, then thirteen bytes of value">
         <div class="grp">
           <div class="bytes"><div class="byte k">01<small>key length</small></div><div class="byte k">c<small>key</small></div></div>
-          <div class="grplab key">key: kept as a String</div>
+          <div class="grplab key">key: into the arena</div>
         </div>
         <div class="grp">
           <div class="bytes"><div class="byte">0D<small>value length</small></div></div>
@@ -447,7 +458,7 @@ footer{max-width:1140px;margin:0 auto;padding:0 20px 40px;color:var(--dim);font-
         </div>
       </div>
       <span class="arr">→</span>
-      <div class="stepbox" style="--c:var(--ask)">Hasher<small>combine(bytes: value)</small></div>
+      <div class="stepbox" style="--c:var(--ask)">multiply &amp; fold<small>two overlapping 8-byte loads</small></div>
       <span class="arr">→</span>
       <div class="stepbox" style="--c:var(--ask)">0x19d8…<small>fingerprint: a hash</small></div>
       <span class="arr">→</span>
@@ -460,7 +471,41 @@ footer{max-width:1140px;margin:0 auto;padding:0 20px 40px;color:var(--dim);font-
       <div><b>Decrypted first.</b> In an encrypted store, B uses the plaintext, so encrypting the same value differently doesn't look like a change.</div>
       <div><b>Removed means gone.</b> A removal is a record with an empty value, and it takes the key out of the table.</div>
       <div><b>Compared per key.</b> Two keys holding the same value have the same fingerprint. That doesn't matter: each fingerprint is only compared with the one its own key had before.</div>
-      <div><b>Hashed in one process.</b> B makes both fingerprints in a comparison, so <code>Hasher</code>'s per-process seed doesn't matter.</div>
+      <div><b>Hashed in one process.</b> B makes both fingerprints in a comparison, so the hash's seed, picked at random in each process, doesn't matter.</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <div class="sub" style="font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--find);margin-bottom:2px">How the table is laid out</div>
+    <p class="lede" style="margin:4px 0 14px">The table after the steps above: <code>a</code>, <code>c</code> and <code>d</code>, in a table of 16 slots. Slot numbers and hashes are made up; the sizes are real.</p>
+    <div class="pipe">
+      <div class="bytes" aria-label="One 24-byte slot: a 4-byte key hash, a 4-byte arena offset, a 2-byte key size, 6 bytes of padding, and an 8-byte fingerprint">
+        <div class="grp" style="width:64px"><div class="bytes"><div class="byte k" style="flex:1">hash<small>4 B</small></div></div><div class="grplab key">key hash</div></div>
+        <div class="grp" style="width:64px"><div class="bytes"><div class="byte k" style="flex:1">offset<small>4 B</small></div></div><div class="grplab key">in arena</div></div>
+        <div class="grp" style="width:50px"><div class="bytes"><div class="byte k" style="flex:1">size<small>2 B</small></div></div><div class="grplab key">key size</div></div>
+        <div class="grp" style="width:58px"><div class="bytes"><div class="byte" style="flex:1;color:var(--dim)">·<small>6 B</small></div></div><div class="grplab skip">padding</div></div>
+        <div class="grp" style="width:112px"><div class="bytes"><div class="byte h" style="flex:1">fingerprint<small>8 B</small></div></div><div class="grplab">value fingerprint</div></div>
+      </div>
+      <span class="arr">=</span>
+      <div class="stepbox" style="--c:var(--mine)">one slot: 24 bytes<small>no heap allocation of its own</small></div>
+    </div>
+    <div class="slotgrid" aria-label="Three occupied slots pointing into one arena of key bytes">
+      <div class="slots">
+        <div class="srow"><span class="si">3</span><span class="sv"><b>c</b> · off 1 · size 1 · <span class="fk hs">hash</span>0xf10c…</span></div>
+        <div class="srow"><span class="si">9</span><span class="sv"><b>a</b> · off 0 · size 1 · <span class="fk ex">bytes</span>01 39</span></div>
+        <div class="srow"><span class="si">12</span><span class="sv"><b>d</b> · off 2 · size 1 · <span class="fk ex">bytes</span>05</span></div>
+        <div class="srow empty"><span class="si">…</span><span class="sv">13 empty slots, hash 0</span></div>
+      </div>
+      <div class="arenabox">
+        <div class="sub">arena: one block of key bytes</div>
+        <div class="bytes"><div class="byte k">a<small>0</small></div><div class="byte k">c<small>1</small></div><div class="byte k">d<small>2</small></div><div class="byte" style="color:var(--dim)">free<small>3…255</small></div></div>
+        <p>A removal leaves its key's bytes behind as garbage, and the arena compacts once that is over 4 KiB and over half of it. The rewrite built this table and arena fresh, so b's old byte is gone.</p>
+      </div>
+    </div>
+    <div class="points" style="margin-top:16px">
+      <div class="point"><b>Looked up without a <code>String</code></b>A lookup hashes the key's bytes, then compares them with the arena's bytes only when the 32-bit hashes match. Updating a fingerprint for an appended record, or checking a key across a rewrite, makes no allocation.</div>
+      <div class="point"><b>Built at its final size</b>The table is sized for the index's key count and the arena at 16 bytes a key before building starts, so neither grows while it is built. A rewrite sizes the new table the same way, with at least the old arena's bytes.</div>
+      <div class="point"><b>Strings only for the answer</b>A <code>String</code> is made only for a key that is reported, so a rewrite where nothing changed makes none. The table used to be a <code>[String: UInt64]</code>, which decoded every key and hashed it with <code>Hasher</code>.</div>
     </div>
   </div>
 
@@ -472,8 +517,8 @@ footer{max-width:1140px;margin:0 auto;padding:0 20px 40px;color:var(--dim);font-
 
   <div class="points">
     <div class="point"><b>Built under the shared file lock</b>The table is built from the index, which points into the mapped file. So B takes the shared lock and first checks that the meta file still describes what it loaded. If another process wrote in between, building waits: the operation that loads that write reports it as <code>.wholeStore(.externalChange)</code> and then builds the table.</div>
-    <div class="point"><b>Only while listening</b>A store that nobody subscribes to, or that only one process opens, keeps no table and pays nothing. A listening store pays, per key, the key's name as a <code>String</code> and its fingerprint as a <code>UInt64</code>.</div>
-    <div class="point"><b>Only long values can collide</b>Short values are compared exactly. If a changed long value hashed to the same 64 bits as the old one, a rewrite would leave that key out, a 1 in 2<sup>64</sup> chance. Appended keys are read straight from the records and never depend on fingerprints.</div>
+    <div class="point"><b>Only while listening</b>A store that nobody subscribes to, or that only one process opens, keeps no table and pays nothing. A listening store pays, per key, a 24-byte slot in a table at most three-quarters full, and the key's bytes in the arena.</div>
+    <div class="point"><b>Only long values can collide</b>Short values are compared exactly. If a changed long value hashed to the same 64 bits as the old one, a rewrite would leave that key out, about a 1 in 2<sup>64</sup> chance. A long value's fingerprint can't equal a short one's. Appended keys are read straight from the records and never depend on fingerprints.</div>
   </div>
 </section>
 
@@ -499,7 +544,7 @@ footer{max-width:1140px;margin:0 auto;padding:0 20px 40px;color:var(--dim);font-
 </section>
 
 </main>
-<footer>Drawn from the <code>t3/external-change-keys</code> branch (PR #3).</footer>
+<footer>Drawn from the <code>t3/external-change-keys</code> branch (PR #3), with the fingerprint table as <code>t3/assess-swift-mmkv-rewrite</code> has it: <code>Store/StoreInstance+ChangeTracking.swift</code> and <code>Coding/SlotTable.swift</code>.</footer>
 <script>
 (function () {
   "use strict";

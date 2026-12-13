@@ -941,7 +941,7 @@ new Scene({
   },
   steps(mode) {
     const k = PROBE_KEYS[mode];
-    const hashStep = { t: 'Hash the key', cap: 'The table hashes the key\'s bytes eight at a time, multiplying and folding, from a seed picked when the table was created. The result is 32 bits, with 0 turned into 1, because 0 marks an empty slot.',
+    const hashStep = { t: 'Hash the key', cap: 'The table hashes the key\'s bytes by multiplying and folding, from a seed picked when the table was created. A key of up to 16 bytes, like this one, is one mixing step over two overlapping loads of its first and last bytes; a longer key is mixed eight bytes at a time. The result is 32 bits, with 0 turned into 1, because 0 marks an empty slot.',
       run(ctx) {
         ctx.box('hashbox', 690, 56, 260, 52, C.hash, hex8(k.h), `home slot = hash & 15 = ${k.h & 15}`, { parent: ctx.dyn });
         ctx.fly('keybox', 'hashbox', { color: C.hash, fs: 'r', ts: 'l' });
@@ -952,16 +952,16 @@ new Scene({
     const skip = (i, who) => ({ t: 'A different hash: skip it', cap: `Slot ${i} holds a different hash (${who}'s), so it can't hold this key. The scan moves on without reading anything from the file. Only a slot whose hash matches leads to the file.`,
       run(ctx) { rowMark(ctx, i, '≠ hash · skip', C.muted); ctx.hot('row' + i); } });
     if (mode === 'present') return [hashStep, homeStep, skip(7, 'launches'),
-      { t: 'The same hash: compare the key in the file', cap: 'Slot 8\'s hash matches. The table checks that the key sizes match, then compares the bytes with <code>memcmp</code> against the key in the record the slot points to. Two different keys share a 32-bit hash about once in four billion pairs, so a lookup almost never compares a key that isn\'t the one it wants.',
+      { t: 'The same hash: compare the key in the file', cap: 'Slot 8\'s hash matches. The table checks that the key sizes match, then compares the bytes against the key in the record the slot points to. A key of up to 16 bytes is compared with two overlapping word loads, without calling <code>memcmp</code>; a longer one uses <code>memcmp</code>. Two different keys share a 32-bit hash about once in four billion pairs, so a lookup almost never compares a key that isn\'t the one it wants.',
         run(ctx) {
-          rowMark(ctx, 8, '= hash · memcmp', C.hash);
+          rowMark(ctx, 8, '= hash · compare', C.hash);
           const rec = ctx.d.file.key42, r = ctx.n.row8;
           curve(ctx, [r.x + r.w + 130, r.y + r.h / 2], [rec.key.x + rec.key.w / 2, rec.y - 4], C.key, { my: 300 });
           ring(ctx, rec.key, C.key, 3); ctx.hot('row8');
         } },
       { t: 'Found', cap: 'The probe returns <code>.found(8)</code>. A read takes the value from the file at the slot\'s location without copying it. A write keeps the slot number to update afterwards (scene 05). The lookup allocated nothing and stored nothing.',
         run(ctx) {
-          rowMark(ctx, 8, '= hash · memcmp', C.hash);
+          rowMark(ctx, 8, '= hash · compare', C.hash);
           ctx.chip(700, 160, '.found(8)', C.ok, { parent: ctx.dyn, size: 13 });
           const v = ctx.d.file.key42.val, r = ctx.n.row8;
           curve(ctx, [700, 172], [v.x + v.w / 2, v.y - 4], C.ok, { my: 260 });
