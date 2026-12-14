@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import _SwiftMMKVCore
+@testable import SwiftMMKV
 
 // What a store keeps when another process writes at the worst moment.
 @Suite struct StoreDurabilityTests {

@@ -1,6 +1,6 @@
 import Testing
 
-@testable import _SwiftMMKVCore
+@testable import SwiftMMKV
 
 @Suite struct AESCryptorTests {
   // The state a cryptor computes from ciphertext must be the state it reaches by encrypting,

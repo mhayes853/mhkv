@@ -1,8 +1,32 @@
 # Migrating the MMKV core to Swift
 
-This package wraps a vendored copy of MMKV's C++ core (`Sources/CSwiftMMKVCore`). This document
-is the plan for replacing it with a Swift implementation of the same core, and the record of
-where that work stands.
+This package used to wrap a vendored copy of MMKV's C++ core. This document was the plan for
+replacing it with a Swift implementation of the same core, and is now the record of that work.
+
+**The migration is done.** The library is written in Swift, with a little C for AES, MD5, and
+CRC-32 (`Sources/CSwiftMMKVCrypto`), and links no C++. What the rest of this document calls the
+Swift core is `Sources/SwiftMMKV/Core`, part of the `SwiftMMKV` module. The sections below
+describe the migration as it went, so they speak of two cores in one package, of engines, and
+of paths that have since moved. Where things are now:
+
+| Then | Now |
+| --- | --- |
+| The C++ core and its C shim, `Sources/CSwiftMMKVCore` | `Reference/Sources/CMMKVReference`, in a package of its own that the library does not depend on. See [`Reference/README.md`](../Reference/README.md) |
+| The Swift core, `Sources/_SwiftMMKVCore` | `Sources/SwiftMMKV/Core` |
+| `MMKVCore`, `MMKVEngine`, `CxxEngine`, `SwiftEngine`, `MMKVStoreState` | Gone. An `MMKVStore` holds a `StoreInstance`, which owns the store's files, lock, gate, and listeners |
+| `MMKVConfiguration.engine` and `SWIFTMMKV_TEST_ENGINE` | Gone. There is one core |
+| Differential tests, `Tests/SwiftMMKVTests/Differential` | `Reference/Tests`, with the C++ core behind `ReferenceStore` and the library behind its public API |
+| Format tests that wrote their files with the C++ core | The same tests, reading files the C++ core wrote once: `Tests/SwiftMMKVCoreTests/Fixtures` |
+| Benchmarks of two engines under one public layer | `Benchmarks/`, timing the library through its public API against the C++ core through its C interface |
+| `Scripts/vendor-mmkv.sh` | `Reference/Scripts/vendor-mmkv.sh` |
+
+Two behaviours changed at the cutover, and both are the Swift core's:
+
+- Opening an encrypted store with the wrong key, or an encrypted store with no key, throws
+  `MMKVError.Code.wrongEncryptionKey`. The C++ core opened it as an empty store, and the next
+  write discarded its contents.
+- A multi-process store tells which keys another process changed, and watches for those
+  changes by itself while it has listeners.
 
 ## Why
 
@@ -66,7 +90,7 @@ where that work stands.
   the OpenSSL-derived sources MMKV already ships, moved into a C target of their own
   (`CSwiftMMKVCrypto`) with their symbols prefixed in source. The Swift core only holds the
   cipher state.
-- **The vendored version is v2.4.3** (`Sources/CSwiftMMKVCore/mmkv.version`). Behaviour of later
+- **The vendored version is v2.4.3** (`Reference/Sources/CMMKVReference/mmkv.version`). Behaviour of later
   versions is ported deliberately, by reading upstream's changes, not by re-vendoring.
 
 ## How the two cores coexist during the migration
@@ -254,7 +278,7 @@ differential tests and the benchmarks, so they keep running in CI. The README is
 | 4. Single-process core | Done: every test for unencrypted stores passes against it, and each core reads what the other writes |
 | 5. Multi-process | Done in one process: both cores share files, report each other's changes, and exclude each other under concurrent writers. Android's migration lock and legacy file names are ported but only built, not run, on Android. A test across real processes is still to do |
 | 6. Encryption | Done: every encryption test passes against the Swift core, and each core reads what the other encrypts, appends, and re-encrypts |
-| 7. Cutover | Not started. The Swift core's `checkExist` and `removeStorage` (`StoreStorage`) are ready for `MMKVStorage` to switch to |
+| 7. Cutover | Done: the Swift core is the only core, backup and restore are ported (`StoreBackup.swift`), and the C++ core is in `Reference/` with the differential tests. The E2E app has not been run against it on a device yet |
 
 ## Optimization
 
@@ -333,8 +357,8 @@ The Swift core now allocates nothing per write, as the C++ core does. The write 
 measured together, after item 5, so their C++ figures differ slightly from earlier runs.
 
 The p50 of a write misses most of the cost of the full write-backs that keep a store compact.
-A loop of 2,000,000 writes to the same 10,000 keys, which includes them, took on average (not
-yet one of the benchmarks):
+A loop of 2,000,000 writes to the same 10,000 keys, which includes them, took on average (since
+made a benchmark, `write.*.sustained`):
 
 | Writes | C++ core | Swift core before item 3 | Swift core now |
 | --- | ---: | ---: | ---: |

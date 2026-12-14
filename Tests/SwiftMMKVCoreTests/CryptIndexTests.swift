@@ -1,6 +1,6 @@
 import Testing
 
-@testable import _SwiftMMKVCore
+@testable import SwiftMMKV
 
 @Suite struct CryptIndexTests {
   /// What a model of the index holds for a key.

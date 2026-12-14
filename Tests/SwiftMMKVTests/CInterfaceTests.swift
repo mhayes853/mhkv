@@ -4,7 +4,7 @@ import SwiftMMKV
 import Testing
 
 /// The C interface, called the way a binding in another language would call it.
-@Suite(.requires(.cInterface)) struct CInterfaceTests {
+@Suite struct CInterfaceTests {
   // MARK: - Version And Status
 
   @Test func `Reports The Version Of The Header It Was Built With`() {
@@ -1356,7 +1356,7 @@ import Testing
     swiftmmkv_subscription_cancel(subscription)
   }
 
-  @Test func `A Change From Outside Is A Whole-Store Batch On The C++ Engine`() throws {
+  @Test func `A Change From Outside Reaches The Subscriptions Its Keys Are Under`() throws {
     let (first, second) = try makeLinkedStores(mode: .multiProcess)
     let configuration = first.configuration
     let store = try CStore(
@@ -1382,8 +1382,12 @@ import Testing
 
     second.set("blob", forKey: "username")
     swiftmmkv_store_check_for_external_changes(store.handle)
+    #expect(recorder.events == ["key:settings/theme"])
 
-    #expect(recorder.events == ["key:settings/theme", "external"])
+    second.set("blob", forKey: "settings/name")
+    swiftmmkv_store_check_for_external_changes(store.handle)
+
+    #expect(recorder.events == ["key:settings/theme", "external-key:settings/name"])
     swiftmmkv_subscription_cancel(subscription)
   }
 
@@ -1455,8 +1459,14 @@ import Testing
 
     second.set("blob", forKey: "other")
     swiftmmkv_store_check_for_external_changes(store.handle)
+    #expect(recorder.events == ["external-key:other"])
 
-    #expect(recorder.events == ["external", "external"])
+    second.set("blob", forKey: "username")
+    swiftmmkv_store_check_for_external_changes(store.handle)
+
+    #expect(
+      recorder.events == ["external-key:other", "external-key:username", "external-key:username"]
+    )
   }
 
   // MARK: - Suspension

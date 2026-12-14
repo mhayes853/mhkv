@@ -2,7 +2,7 @@ import Foundation
 import SwiftMMKV
 import Testing
 
-@Suite(.requires(.store, .encryption)) struct MMKVStoreEncryptionTests {
+@Suite struct MMKVStoreEncryptionTests {
   private static let secret = "a very recognisable plaintext value"
 
   private func fileContainsSecret(rootDirectory: String, id: String) throws -> Bool {
@@ -78,7 +78,6 @@ import Testing
   // encrypted store's files, as a later launch of the app would.
 
   @Test(
-    .requires(.encryptionKeyCheck),
     arguments: [
       MMKVConfiguration.Encryption.aes128(key: "another key"),
       .aes256(key: "the right key")
@@ -103,7 +102,7 @@ import Testing
     #expect(store.value(forKey: "key", as: String.self) == Self.secret)
   }
 
-  @Test(.requires(.encryptionKeyCheck))
+  @Test
   func `A Store Whose Key Is Lost Can Be Removed And Started Again`() throws {
     let (rootDirectory, id) = try self.makeUnopenedEncryptedStore()
     let lost = MMKVConfiguration.Encryption.aes128(key: "a new key")
@@ -118,7 +117,7 @@ import Testing
     #expect(store.value(forKey: "key", as: String.self) == "fresh")
   }
 
-  @Test(.requires(.encryptionKeyCheck))
+  @Test
   func `An Encrypted Store Opened Without Its Key Refuses Writes`() throws {
     let (rootDirectory, id) = try self.makeUnopenedEncryptedStore()
     let files = try self.storeFiles(rootDirectory: rootDirectory, id: id)

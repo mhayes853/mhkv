@@ -11,7 +11,7 @@
   #endif
 
   @MainActor
-  @Suite(.requires(.store, .multiProcess)) struct MMKVSuspensionControllerTests {
+  @Suite struct MMKVSuspensionControllerTests {
     @Test func `A Manual Controller Suspends And Resumes Its Stores`() throws {
       let first = try makeStore(mode: .multiProcess)
       let second = try makeStore(mode: .multiProcess)
@@ -155,7 +155,7 @@
         #expect(!store.isSuspended)
       }
 
-      @Test(.requires(.externalKeys))
+      @Test
       func `Pauses Polling In The Background And Checks Immediately On Foreground`() async throws {
         let (other, store) = try makeLinkedStores(
           mode: .multiProcess,

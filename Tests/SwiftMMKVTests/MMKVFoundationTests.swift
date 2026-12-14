@@ -1,9 +1,9 @@
 #if Foundation
   import Foundation
-  @_spi(Engines) import SwiftMMKV
+  import SwiftMMKV
   import Testing
 
-  @Suite(.requires(.store)) struct MMKVFoundationTests {
+  @Suite struct MMKVFoundationTests {
     struct Settings: Codable, Equatable {
       var notificationsEnabled: Bool
       var fontSize: Double
@@ -198,8 +198,7 @@
       let directory = MMKVDirectory(url: URL(fileURLWithPath: rootDirectory))
       #expect(directory == MMKVDirectory(path: rootDirectory))
 
-      var configuration = MMKVConfiguration(directory: directory, mode: .singleProcess)
-      configuration.engine = engineUnderTest
+      let configuration = MMKVConfiguration(directory: directory, mode: .singleProcess)
       try MMKVStore(configuration).set("value", forKey: "key")
       #expect(try makeStore(rootDirectory: rootDirectory)["key", as: String.self] == "value")
     }

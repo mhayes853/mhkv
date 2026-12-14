@@ -1,9 +1,9 @@
 import Foundation
-@_spi(Engines) import SwiftMMKV
+import SwiftMMKV
 import Testing
 
 /// Telling which keys another process changed. The linked stores stand in for two processes.
-@Suite(.requires(.store, .multiProcess, .externalKeys))
+@Suite
 struct MMKVStoreExternalKeysTests {
   /// A pair of linked stores, the second subscribed to, with both loaded.
   private func observedPair(

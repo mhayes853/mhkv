@@ -1,5 +1,6 @@
 import Foundation
-@_spi(Engines) import SwiftMMKV
+import MMKVReference
+import SwiftMMKV
 
 #if canImport(Darwin)
   import Darwin
@@ -10,7 +11,7 @@ import Foundation
   import Android
 #endif
 
-// Reports how much memory each core uses for an open store. package-benchmark measures time and
+// Reports how much memory the library and MMKV's C++ core each use for an open store. package-benchmark measures time and
 // counts allocations, but not how many bytes stay allocated, so this is a tool of its own.
 //
 // Every measurement runs in a child process of its own, so that what one case allocates, and the
@@ -40,18 +41,18 @@ struct MemoryReport {
     print("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
     for keyCount in keyCounts {
       for scenario in Scenario.allCases {
-        for engine in MMKVConfiguration.Engine.allCases {
+        for core in Core.allCases {
           let template = try Case.makeTemplate(
-            engine: engine,
+            core: core,
             scenario: scenario,
             keyCount: keyCount
           )
           let measurement = try Self.runChild(
-            Case(engine: engine, scenario: scenario, keyCount: keyCount, template: template)
+            Case(core: core, scenario: scenario, keyCount: keyCount, template: template)
           )
           try? FileManager.default.removeItem(atPath: template)
           print(
-            "| \(scenario.rawValue), \(keyCount) keys/\(engine) "
+            "| \(scenario.rawValue), \(keyCount) keys/\(core.rawValue) "
               + "| \(kilobytes(measurement.heapRetained)) "
               + "| \(measurement.heapRetained / keyCount) B "
               + "| \(measurement.liveAllocations.map(String.init) ?? "–") "
@@ -101,24 +102,89 @@ enum Scenario: String, CaseIterable {
   case plain
   case encrypted
 
-  var encryption: MMKVConfiguration.Encryption? {
+  var encryptionKey: String? {
     switch self {
     case .plain: nil
-    case .encrypted: .aes128(key: "memory-report")
+    case .encrypted: "memory-report"
+    }
+  }
+}
+
+/// What is measured: the library through its public API, or MMKV's C++ core through its C
+/// interface.
+enum Core: String, CaseIterable {
+  case cxx
+  case swift
+}
+
+/// A store of either core, with what the report does to one.
+enum Store {
+  case cxx(ReferenceStore)
+  case swift(MMKVStore)
+
+  init(_ core: Core, id: String = "store", directory: String, encryptionKey: String?) throws {
+    switch core {
+    case .cxx:
+      self = .cxx(
+        try ReferenceStore(
+          id: id,
+          directory: directory,
+          encryption: encryptionKey.map { .aes128(key: $0) }
+        )
+      )
+    case .swift:
+      self = .swift(
+        try MMKVStore(
+          MMKVConfiguration(
+            id: MMKVStore.ID(rawValue: id),
+            directory: MMKVDirectory(path: directory),
+            mode: .singleProcess,
+            encryption: encryptionKey.map { .aes128(key: $0) }
+          )
+        )
+      )
+    }
+  }
+
+  func set(_ value: String, forKey key: String) {
+    switch self {
+    case .cxx(let store): store.set(value, forKey: key)
+    case .swift(let store): store.set(value, forKey: key)
+    }
+  }
+
+  var count: Int {
+    switch self {
+    case .cxx(let store): store.count
+    case .swift(let store): store.count
+    }
+  }
+
+  func sync() {
+    switch self {
+    case .cxx(let store): store.sync()
+    case .swift(let store): store.sync()
+    }
+  }
+
+  func trim() {
+    switch self {
+    case .cxx(let store): store.trim()
+    case .swift(let store): store.trim()
     }
   }
 }
 
 /// One store to measure: a copy of `template`, a directory holding a store of `keyCount` strings
-/// written by `engine`.
+/// written by `core`.
 struct Case {
-  var engine: MMKVConfiguration.Engine
+  var core: Core
   var scenario: Scenario
   var keyCount: Int
   var template: String
 
-  init(engine: MMKVConfiguration.Engine, scenario: Scenario, keyCount: Int, template: String) {
-    self.engine = engine
+  init(core: Core, scenario: Scenario, keyCount: Int, template: String) {
+    self.core = core
     self.scenario = scenario
     self.keyCount = keyCount
     self.template = template
@@ -126,30 +192,26 @@ struct Case {
 
   init(arguments: [String]) throws {
     guard arguments.count == 4,
-      let engine = MMKVConfiguration.Engine(rawValue: arguments[0]),
+      let core = Core(rawValue: arguments[0]),
       let scenario = Scenario(rawValue: arguments[1]),
       let keyCount = Int(arguments[2])
     else {
       throw ReportError.badArguments(arguments)
     }
-    self.init(engine: engine, scenario: scenario, keyCount: keyCount, template: arguments[3])
+    self.init(core: core, scenario: scenario, keyCount: keyCount, template: arguments[3])
   }
 
   var arguments: [String] {
-    [self.engine.rawValue, self.scenario.rawValue, String(self.keyCount), self.template]
+    [self.core.rawValue, self.scenario.rawValue, String(self.keyCount), self.template]
   }
 
   static func makeTemplate(
-    engine: MMKVConfiguration.Engine,
+    core: Core,
     scenario: Scenario,
     keyCount: Int
   ) throws -> String {
     let directory = temporaryDirectory()
-    let store = try openStore(
-      engine: engine,
-      directory: directory,
-      encryption: scenario.encryption
-    )
+    let store = try Store(core, directory: directory, encryptionKey: scenario.encryptionKey)
     for index in 0..<keyCount {
       store.set(value(index), forKey: key(index))
     }
@@ -174,20 +236,20 @@ struct Case {
     }
     // Opening another store first leaves out what the first open of any store allocates once,
     // such as the core's global state and the runtime's type metadata.
-    let warmUp = try openStore(
-      engine: self.engine,
+    let warmUp = try Store(
+      self.core,
       id: "warm-up",
       directory: temporaryDirectory(),
-      encryption: self.scenario.encryption
+      encryptionKey: self.scenario.encryptionKey
     )
     warmUp.set(value(0), forKey: key(0))
     _ = warmUp.count
 
     let before = Snapshot()
-    let store = try openStore(
-      engine: self.engine,
+    let store = try Store(
+      self.core,
       directory: directory,
-      encryption: self.scenario.encryption
+      encryptionKey: self.scenario.encryptionKey
     )
     guard store.count == self.keyCount else { throw ReportError.childFailed(self.arguments) }
     let afterOpen = Snapshot()
@@ -334,20 +396,4 @@ private func temporaryDirectory() -> String {
     .appendingPathComponent(UUID().uuidString)
   try! FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
   return directory.path
-}
-
-private func openStore(
-  engine: MMKVConfiguration.Engine,
-  id: MMKVStore.ID = "store",
-  directory: String,
-  encryption: MMKVConfiguration.Encryption?
-) throws -> MMKVStore {
-  var configuration = MMKVConfiguration(
-    id: id,
-    directory: MMKVDirectory(path: directory),
-    mode: .singleProcess,
-    encryption: encryption
-  )
-  configuration.engine = engine
-  return try MMKVStore(configuration)
 }

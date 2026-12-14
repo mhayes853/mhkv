@@ -4,38 +4,38 @@
 /// returns `nil` when the key has no value. Because the file stores no type information, the
 /// numeric methods return a value for any key that exists, whatever it was written as.
 public struct MMKVValueReader: ~Copyable, ~Escapable {
-  private let core: MMKVCore
+  private let instance: StoreInstance
   private let key: String
 
   @_lifetime(immortal)
-  fileprivate init(core: MMKVCore, key: String) {
-    self.core = core
+  fileprivate init(instance: StoreInstance, key: String) {
+    self.instance = instance
     self.key = key
   }
 
   /// Reads the key as a Boolean.
   public func bool() -> Bool? {
-    self.core.read { $0.bool(forKey: self.key) }
+    self.instance.bool(forKey: self.key)
   }
 
   /// Reads the key as a signed 32-bit integer.
   public func int32() -> Int32? {
-    self.core.read { $0.int32(forKey: self.key) }
+    self.instance.int32(forKey: self.key)
   }
 
   /// Reads the key as an unsigned 32-bit integer.
   public func uint32() -> UInt32? {
-    self.core.read { $0.uint32(forKey: self.key) }
+    self.instance.uint32(forKey: self.key)
   }
 
   /// Reads the key as a signed 64-bit integer.
   public func int64() -> Int64? {
-    self.core.read { $0.int64(forKey: self.key) }
+    self.instance.int64(forKey: self.key)
   }
 
   /// Reads the key as an unsigned 64-bit integer.
   public func uint64() -> UInt64? {
-    self.core.read { $0.uint64(forKey: self.key) }
+    self.instance.uint64(forKey: self.key)
   }
 
   /// Reads the key as a signed 64-bit integer that fits in an `Int`.
@@ -52,13 +52,13 @@ public struct MMKVValueReader: ~Copyable, ~Escapable {
 
   /// Reads the key as a single-precision floating-point number.
   public func float() -> Float? {
-    self.core.read { $0.float(forKey: self.key) }
+    self.instance.float(forKey: self.key)
   }
 
   /// Reads the key as a double-precision floating-point number, which is how JavaScript numbers
   /// are stored.
   public func double() -> Double? {
-    self.core.read { $0.double(forKey: self.key) }
+    self.instance.double(forKey: self.key)
   }
 
   /// Reads the key as an integer that was stored as a `Double`, which is how JavaScript stores
@@ -73,24 +73,24 @@ public struct MMKVValueReader: ~Copyable, ~Escapable {
 
   /// Reads the key as a UTF-8 string, repairing any invalid UTF-8.
   public func string() -> String? {
-    self.core.read { $0.string(forKey: self.key) }
+    self.instance.string(forKey: self.key)
   }
 
   /// Reads the key as a list of strings.
   public func strings() -> [String]? {
-    self.core.read { $0.strings(forKey: self.key) }
+    self.instance.strings(forKey: self.key)
   }
 
   /// Reads the key as raw bytes, which are only valid for the duration of `body`.
   ///
-  /// A string value reads as its UTF-8 bytes, because MMKV stores the two the same way. This
-  /// layer does not copy the bytes. MMKV itself may, and always does for an encrypted store.
+  /// A string value reads as its UTF-8 bytes, because MMKV stores the two the same way. The
+  /// bytes are not copied: `body` reads them where the store has them, with the store's lock
+  /// held. So `body` must not use the store, which would stop the process, and should be short,
+  /// because every other thread that uses the store waits for it.
   ///
   /// - Returns: The result of `body`, or `nil` if the key has no value.
   public func withBytes<R, E: Error>(_ body: (RawSpan) throws(E) -> R) throws(E) -> R? {
-    try self.core.readScope { (engine) throws(E) -> R? in
-      try engine.withBytes(forKey: self.key, body)
-    }
+    try self.instance.withBytes(forKey: self.key, body)
   }
 
   /// Reads the key as raw bytes through a buffer pointer, which is only valid for the duration
@@ -106,9 +106,10 @@ public struct MMKVValueReader: ~Copyable, ~Escapable {
   }
 }
 
-extension MMKVCore {
+extension StoreInstance {
   /// Reads the value stored under `key` by handing `V` a reader for it.
+  @inline(__always)
   func value<V: MMKVValue>(forKey key: String, as type: V.Type) -> V? {
-    V(from: MMKVValueReader(core: self, key: key))
+    V(from: MMKVValueReader(instance: self, key: key))
   }
 }

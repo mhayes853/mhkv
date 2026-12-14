@@ -233,6 +233,24 @@ static inline void swiftmmkv_recursive_lock_leave(
   }
 }
 
+/// Writes a log message to standard error, or on Android to the system log, which is where the
+/// core's messages go until the app gives them a handler. `level` is 1 for information, 2 for a
+/// warning, and 3 for an error.
+void swiftmmkv_log_write(int32_t level, const char *_Nonnull function, const char *_Nonnull message);
+
+// Atomic integers. Swift only has them from the 2024 Apple releases on, and a store counts the
+// operations under way on it with one, on every read and write.
+
+static inline int64_t swiftmmkv_atomic_add(int64_t *_Nonnull value, int64_t delta) {
+  return __atomic_add_fetch(value, delta, __ATOMIC_SEQ_CST);
+}
+static inline int64_t swiftmmkv_atomic_load(const int64_t *_Nonnull value) {
+  return __atomic_load_n(value, __ATOMIC_SEQ_CST);
+}
+static inline void swiftmmkv_atomic_store(int64_t *_Nonnull value, int64_t new_value) {
+  __atomic_store_n(value, new_value, __ATOMIC_SEQ_CST);
+}
+
 #ifdef __cplusplus
 }
 #endif

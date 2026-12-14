@@ -1,14 +1,18 @@
 # CSwiftMMKVCrypto
 
-The cryptography MMKV's core needs, for the Swift core (see
-[`Docs/swift-core-migration.md`](../../Docs/swift-core-migration.md)): AES-128 and AES-256 in
-CFB-128 mode, MD5, which MMKV uses to name the files of a store whose identifier contains
+What the library needs of C. Most of it is the cryptography of MMKV's format: AES-128 and AES-256
+in CFB-128 mode, MD5, which MMKV uses to name the files of a store whose identifier contains
 special characters, and the CRC-32 MMKV checksums its data with.
 
 The code is the OpenSSL-derived code MMKV v2.4.3 ships in `Core/aes/openssl`, ported once from
 C++ to C. Using the same code as the copy of MMKV that react-native-mmkv links is what guarantees
 both read and write the same bytes.
 The licenses are in `LICENSE.TXT` (MMKV's, which includes OpenSSL's).
+
+Beside the cryptography are three things Swift cannot do, or not on every platform the library
+runs on: a recursive lock and atomic integers (in the header), and `log.c`, which writes the
+library's log messages to standard error, or to the system log on Android, when nothing else
+takes them.
 
 | File | Source | Changes |
 | --- | --- | --- |

@@ -1,8 +1,7 @@
 import Foundation
-import SwiftMMKV
 import Testing
 
-@testable import _SwiftMMKVCore
+@testable import SwiftMMKV
 
 @Suite struct MemoryFileTests {
   @Test func `A New File Is One Zeroed Page`() throws {
@@ -185,23 +184,6 @@ import Testing
     let other = FileLock(descriptor: theirs)
     #expect(other.tryLock(.exclusive).locked)
     other.unlock(.exclusive)
-  }
-
-  // The lock must be the same one the C++ core takes on the metadata file, or a store shared
-  // with react-native-mmkv would not be protected.
-  @Test func `Excludes The C++ Core's Lock On The Metadata File`() throws {
-    let root = temporaryDirectory()
-    let store = try makeCxxStore(id: "shared", rootDirectory: root, mode: .multiProcess)
-    store.set(true, forKey: "key")
-
-    let descriptor = try openFile("\(root)/shared.crc")
-    defer { close(descriptor) }
-    let lock = FileLock(descriptor: descriptor)
-    store.withExclusiveLock { _ in
-      #expect(lock.tryLock(.shared) == (false, true))
-    }
-    #expect(lock.tryLock(.exclusive).locked)
-    lock.unlock(.exclusive)
   }
 }
 

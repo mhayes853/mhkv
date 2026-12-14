@@ -29,7 +29,10 @@
 /// JavaScript, and write the types JavaScript reads: `Double` for numbers, `Bool`, `String`, and
 /// raw bytes for an `ArrayBuffer`.
 public final class MMKVStore: Sendable {
-  private let core: MMKVCore
+  /// The open store this is a handle on, which every store over the same files shares.
+  private let instance: StoreInstance
+  /// How long a write that names no expiry keeps its value.
+  private let defaultExpiry: MMKVExpiry
   private let currentConfiguration: Lock<MMKVConfiguration>
 
   /// Opens the store described by `configuration`, creating its files if they do not exist.
@@ -37,7 +40,8 @@ public final class MMKVStore: Sendable {
   /// - Throws: ``MMKVError/Code/invalidEncryptionKey`` if the encryption key is empty or too long,
   ///   or ``MMKVError/Code/openFailed`` if the store cannot be opened.
   public init(_ configuration: MMKVConfiguration) throws(MMKVError) {
-    self.core = try MMKVCore(configuration)
+    self.instance = try StoreInstance.open(configuration)
+    self.defaultExpiry = configuration.defaultExpiry
     self.currentConfiguration = Lock(configuration)
   }
 
@@ -62,7 +66,7 @@ public final class MMKVStore: Sendable {
 
   /// The store's identifier.
   public var id: MMKVStore.ID {
-    self.core.state.id
+    MMKVStore.ID(rawValue: self.instance.id)
   }
 
   /// The configuration this store was opened with, updated by ``rekey(_:)``.
@@ -100,7 +104,7 @@ extension MMKVStore {
     expiry: MMKVExpiry? = nil
   ) -> Bool {
     self.write(forKey: key) {
-      self.core.set(value, forKey: key, expiresInSeconds: self.core.expirySeconds(for: expiry))
+      self.instance.set(value, forKey: key, expiresInSeconds: self.expirySeconds(for: expiry))
     }
   }
 
@@ -111,8 +115,8 @@ extension MMKVStore {
   ///
   /// - Returns: The value, or `nil` if the key has no value or its value is not a valid `V`.
   public func value<V: MMKVValue>(forKey key: String, as type: V.Type = V.self) -> V? {
-    defer { self.core.operationDidFinish() }
-    return self.core.value(forKey: key, as: type)
+    defer { self.instance.operationDidFinish() }
+    return self.instance.value(forKey: key, as: type)
   }
 
   /// Reads or writes the value stored under `key` as a `V`. Assigning `nil` removes the key.
@@ -139,10 +143,10 @@ extension MMKVStore {
   /// - Returns: Whether the bytes were stored.
   @discardableResult
   public func set(bytes: RawSpan, forKey key: String, expiry: MMKVExpiry? = nil) -> Bool {
-    let expiresInSeconds = self.core.expirySeconds(for: expiry)
+    let expiresInSeconds = self.expirySeconds(for: expiry)
     return self.write(forKey: key) {
-      self.core.write {
-        $0.set(bytes: bytes, forKey: key, expiresInSeconds: expiresInSeconds)
+      bytes.withUnsafeBytes {
+        self.instance.set(.bytes($0), forKey: key, expiresInSeconds: expiresInSeconds)
       }
     }
   }
@@ -153,15 +157,26 @@ extension MMKVStore {
   /// let count = store.withBytes(forKey: "avatar") { $0.byteCount }
   /// ```
   ///
+  /// The bytes are not copied. `body` reads them where the store has them, which for a store
+  /// that is not encrypted is in its mapped file, and runs with the store's lock held, so that
+  /// nothing moves them meanwhile. That makes two demands of `body`:
+  ///
+  /// - It must not read or write this store, or any other ``MMKVStore`` over the same files.
+  ///   Doing so stops the process, because the store's state is already in use. Copy out what
+  ///   is needed and use the store once `body` has returned.
+  /// - It should be short. Every other thread that uses the store waits for it, and so, for a
+  ///   multi-process store, does every other process that writes to it.
+  ///
+  /// To copy the bytes into memory of the caller's own, use ``copyBytes(forKey:into:)``, or
+  /// read the key as `[UInt8]`.
+  ///
   /// - Returns: The result of `body`, or `nil` if the key has no value.
   public func withBytes<R, E: Error>(
     forKey key: String,
     _ body: (RawSpan) throws(E) -> R
   ) throws(E) -> R? {
-    defer { self.core.operationDidFinish() }
-    return try self.core.readScope { (engine) throws(E) -> R? in
-      try engine.withBytes(forKey: key, body)
-    }
+    defer { self.instance.operationDidFinish() }
+    return try self.instance.withBytes(forKey: key, body)
   }
 
   /// Stores the raw bytes in `unsafeBytes` under `key`, replacing any existing value.
@@ -218,8 +233,8 @@ extension MMKVStore {
   ///   were copied to the start of `buffer` if there are no more of them than `buffer` has room
   ///   for, and otherwise `buffer` is left alone.
   public func copyBytes(forKey key: String, into buffer: UnsafeMutableRawBufferPointer) -> Int? {
-    defer { self.core.operationDidFinish() }
-    return self.core.read { $0.copyBytes(forKey: key, into: buffer) }
+    defer { self.instance.operationDidFinish() }
+    return self.instance.copyBytes(forKey: key, into: buffer)
   }
 
   /// The number of bytes stored under `key`, without reading them.
@@ -230,10 +245,18 @@ extension MMKVStore {
     self.copyBytes(forKey: key, into: UnsafeMutableRawBufferPointer(start: nil, count: 0))
   }
 
+  @inline(__always)
   private func write(forKey key: String, _ body: () -> Bool) -> Bool {
     let didWrite = body()
-    self.core.operationDidFinish(writingTo: didWrite ? key : nil)
+    self.instance.operationDidFinish(writingTo: didWrite ? key : nil)
     return didWrite
+  }
+
+  /// The number of seconds to keep a key written now with `expiry` for, or zero for good. A
+  /// write that names no expiry has the one this store was opened with.
+  @inline(__always)
+  private func expirySeconds(for expiry: MMKVExpiry?) -> UInt32 {
+    SwiftMMKV.expirySeconds(for: expiry ?? self.defaultExpiry)
   }
 }
 
@@ -259,10 +282,10 @@ extension MMKVStore {
     forKeys keys: some Sequence<String>,
     as type: V.Type = V.self
   ) -> [String: V] {
-    self.core.withLock {
+    self.instance.withExclusiveLock {
       var values = [String: V]()
       for key in keys {
-        values[key] = self.core.value(forKey: key, as: type)
+        values[key] = self.instance.value(forKey: key, as: type)
       }
       return values
     }
@@ -288,13 +311,13 @@ extension MMKVStore {
   ///   the others from being stored. See ``set(_:forKey:expiry:)`` for why a write fails.
   @discardableResult
   public func set<V: MMKVValue>(_ values: [String: V], expiry: MMKVExpiry? = nil) -> Bool {
-    let expiresInSeconds = self.core.expirySeconds(for: expiry)
-    let stored = self.core.withLock {
+    let expiresInSeconds = self.expirySeconds(for: expiry)
+    let stored = self.instance.withExclusiveLock {
       values.keys.filter { key in
-        self.core.set(values[key]!, forKey: key, expiresInSeconds: expiresInSeconds)
+        self.instance.set(values[key]!, forKey: key, expiresInSeconds: expiresInSeconds)
       }
     }
-    self.core.state.notify(keys: stored)
+    self.instance.listeners.notify(keys: stored)
     return stored.count == values.count
   }
 }
@@ -304,20 +327,20 @@ extension MMKVStore {
 extension MMKVStore {
   /// Every key in the store. MMKV keeps keys in no particular order.
   public var keys: Set<String> {
-    defer { self.core.operationDidFinish() }
-    return self.core.keys
+    defer { self.instance.operationDidFinish() }
+    return self.instance.keySet
   }
 
   /// The number of keys in the store.
   public var count: Int {
-    defer { self.core.operationDidFinish() }
-    return self.core.count
+    defer { self.instance.operationDidFinish() }
+    return self.instance.count
   }
 
   /// Whether `key` has a value.
   public func contains(_ key: String) -> Bool {
-    defer { self.core.operationDidFinish() }
-    return self.core.contains(key)
+    defer { self.instance.operationDidFinish() }
+    return self.instance.contains(key)
   }
 }
 
@@ -330,21 +353,21 @@ extension MMKVStore {
   ///   value, and when the store turns the removal away as it does a write.
   @discardableResult
   public func removeValue(forKey key: String) -> Bool {
-    let (didRemove, didExist) = self.core.withLock {
-      let didExist = self.core.contains(key)
-      return (self.core.remove(key), didExist)
+    let (didRemove, didExist) = self.instance.withExclusiveLock {
+      let didExist = self.instance.contains(key)
+      return (self.instance.removeValue(forKey: key), didExist)
     }
     if didRemove && didExist {
-      self.core.state.notify(key: key)
+      self.instance.listeners.notify(key: key)
     }
     return didRemove
   }
 
   /// Removes every key in `keys` and its value.
   public func removeValues(forKeys keys: some Sequence<String>) {
-    let removed = self.core.withLock {
-      let existing = keys.filter { self.core.contains($0) }
-      self.core.remove(existing)
+    let removed = self.instance.withExclusiveLock {
+      let existing = keys.filter { self.instance.contains($0) }
+      self.instance.removeValues(forKeys: existing)
       return existing
     }
     self.didRemove(removed)
@@ -355,10 +378,10 @@ extension MMKVStore {
   /// - Parameter keepingCapacity: Whether to keep the file at its current size, which is faster
   ///   and saves growing it again. By default the file shrinks back to its initial size.
   public func removeAll(keepingCapacity: Bool = false) {
-    let removed = self.core.withLock {
+    let removed = self.instance.withExclusiveLock {
       // The keys are only needed to tell listeners what changed.
-      let keys = self.core.state.hasListeners ? Array(self.core.keys) : []
-      self.core.removeAll(keepingCapacity: keepingCapacity)
+      let keys = self.instance.listeners.hasListeners ? Array(self.instance.keySet) : []
+      self.instance.clearAll(keepSpace: keepingCapacity)
       return keys
     }
     self.didRemove(removed)
@@ -381,14 +404,14 @@ extension MMKVStore {
     keepingCapacity: Bool = false,
     where shouldRemove: (String) throws(E) -> Bool
   ) throws(E) {
-    let removed = try self.core.withLock { () throws(E) -> [String] in
+    let removed = try self.instance.withExclusiveLock { () throws(E) -> [String] in
       var matches = [String]()
-      for key in self.core.keys where try shouldRemove(key) {
+      for key in self.instance.keySet where try shouldRemove(key) {
         matches.append(key)
       }
-      self.core.remove(matches)
+      self.instance.removeValues(forKeys: matches)
       if !keepingCapacity && !matches.isEmpty {
-        self.core.trim()
+        self.instance.trim()
       }
       return matches
     }
@@ -396,7 +419,7 @@ extension MMKVStore {
   }
 
   private func didRemove(_ keys: [String]) {
-    self.core.state.notify(keys: keys)
+    self.instance.listeners.notify(keys: keys)
   }
 }
 
@@ -418,18 +441,18 @@ extension MMKVStore {
   /// - Returns: The number of keys copied.
   @discardableResult
   public func importAll(from other: MMKVStore) -> Int {
-    // The core locks both stores in an order of its own, so neither lock can be held here to
+    // The two stores are locked in an order of their own, so neither lock can be held here to
     // pin down exactly which keys it copies. A key that `other` gains or loses during the
     // import is one of those it held either before or after.
-    let hasListeners = self.core.state.hasListeners
-    var keys = hasListeners ? other.core.keys : []
-    let count = self.core.importAll(from: other.core)
+    let hasListeners = self.instance.listeners.hasListeners
+    var keys = hasListeners ? other.instance.keySet : []
+    let count = self.instance.importAll(from: other.instance)
     if hasListeners && count > 0 {
-      keys.formUnion(other.core.keys)
-      self.core.state.notify(keys: Array(keys))
+      keys.formUnion(other.instance.keySet)
+      self.instance.listeners.notify(keys: Array(keys))
     }
-    self.core.operationDidFinish()
-    other.core.operationDidFinish()
+    self.instance.operationDidFinish()
+    other.instance.operationDidFinish()
     return count
   }
 }
@@ -473,7 +496,7 @@ extension MMKVStore {
   public func withExclusiveLock<R, E: Error>(
     _ body: (MMKVStore) throws(E) -> R
   ) throws(E) -> R {
-    try self.core.withLock { () throws(E) -> R in try body(self) }
+    try self.instance.withExclusiveLock { () throws(E) -> R in try body(self) }
   }
 
   /// Takes exclusive access to the store as ``withExclusiveLock(_:)`` does, until a matching
@@ -485,7 +508,7 @@ extension MMKVStore {
   /// - Returns: Whether the lock was taken. It is not while the store is suspended, and once it
   ///   is closed.
   package func lockExclusive() -> Bool {
-    self.core.lockExclusive()
+    self.instance.lockExclusive()
   }
 
   /// Gives up what the calling thread's last unmatched ``lockExclusive()`` took, and tells
@@ -494,7 +517,7 @@ extension MMKVStore {
   /// - Returns: Whether there was anything to give up. There is not on a thread that took
   ///   nothing with ``lockExclusive()``, whatever other threads hold.
   package func unlockExclusive() -> Bool {
-    self.core.unlockExclusive()
+    self.instance.unlockExclusive()
   }
 }
 
@@ -530,7 +553,7 @@ extension MMKVStore {
   public func subscribe(
     _ onChange: @escaping @Sendable (ChangeBatch) -> Void
   ) -> MMKVSubscription {
-    return self.core.subscribe { kind in
+    return self.instance.subscribe { kind in
       onChange(ChangeBatch(store: self, kind: kind))
     }
   }
@@ -549,7 +572,7 @@ extension MMKVStore {
     forKey key: String,
     _ onChange: @escaping @Sendable (ChangeBatch) -> Void
   ) -> MMKVSubscription {
-    return self.core.subscribe { kind in
+    return self.instance.subscribe { kind in
       guard let kind = kind.narrowed(to: { $0 == key }) else { return }
       onChange(ChangeBatch(store: self, kind: kind))
     }
@@ -587,7 +610,7 @@ extension MMKVStore {
     _ onChange: @escaping @Sendable (ChangeBatch) -> Void
   ) -> MMKVSubscription {
     let names = KeyNames(separator: separator)
-    return self.core.subscribe { kind in
+    return self.instance.subscribe { kind in
       guard let kind = kind.narrowed(to: { names.isAtOrUnder($0, prefix) }) else { return }
       onChange(ChangeBatch(store: self, kind: kind))
     }
@@ -666,14 +689,14 @@ extension MMKVStore {
   /// Checks whether another process, or another copy of MMKV, changed the store, reloading it
   /// and telling listeners what changed if so.
   ///
-  /// Reads and writes make the same check, and multi-process stores on the Swift engine also
+  /// Reads and writes make the same check, and multi-process stores also
   /// watch for external changes automatically according to
   /// ``MMKVConfiguration/externalChanges``. Call this when using
   /// ``MMKVConfiguration/ExternalChanges/manual``, or to force an immediate check without
   /// waiting for the next poll. It does nothing for a single-process store.
   public func checkForExternalChanges() {
-    self.core.checkContentChanged()
-    self.core.operationDidFinish()
+    self.instance.checkContentChanged()
+    self.instance.operationDidFinish()
   }
 }
 
@@ -694,8 +717,8 @@ extension MMKVStore {
   /// It is the only property the framework tracks. Use a subscription or ``changes`` for the
   /// store's values.
   public var isSuspended: Bool {
-    self.core.state.observationRegistrar.access(self, keyPath: \.isSuspended)
-    return self.core.isSuspended
+    self.instance.observationRegistrar.access(self, keyPath: \.isSuspended)
+    return self.instance.isSuspended
   }
 
   /// Stops the store from taking its file lock, so that the process can be suspended safely.
@@ -721,9 +744,9 @@ extension MMKVStore {
   /// body returns.
   public func suspend() {
     // Suspending a store that already is, or that has nothing to suspend, tells no observer.
-    guard self.core.state.canSuspend, !self.core.isSuspended, !self.core.isClosed else { return }
-    self.core.state.observationRegistrar.withMutation(of: self, keyPath: \.isSuspended) {
-      self.core.suspend()
+    guard self.instance.isMultiProcess, !self.instance.isSuspended, !self.instance.isClosed else { return }
+    self.instance.observationRegistrar.withMutation(of: self, keyPath: \.isSuspended) {
+      self.instance.suspend()
     }
   }
 
@@ -734,11 +757,11 @@ extension MMKVStore {
   /// because reads were turned away in the meantime and another process may have changed the
   /// store.
   public func resume() {
-    guard self.core.isSuspended else { return }
-    let didResume = self.core.state.observationRegistrar
-      .withMutation(of: self, keyPath: \.isSuspended) { self.core.resume() }
+    guard self.instance.isSuspended else { return }
+    let didResume = self.instance.observationRegistrar
+      .withMutation(of: self, keyPath: \.isSuspended) { self.instance.resume() }
     if didResume {
-      self.core.state.notifyWholeStore(.resumed)
+      self.instance.listeners.notifyWholeStore(.resumed)
     }
   }
 
@@ -749,22 +772,22 @@ extension MMKVStore {
   /// Setting an activity also pauses automatic metadata polling so idle background polls do not
   /// keep the app running; clearing it resumes polling.
   package func setExpiringActivity(_ activity: ExpiringActivity?) {
-    guard self.core.state.canSuspend else { return }
-    self.core.state.externalChanges?.setPollingPaused(activity != nil)
-    self.core.state.gate.setActivity(activity)
+    guard self.instance.isMultiProcess else { return }
+    self.instance.externalChanges?.setPollingPaused(activity != nil)
+    self.instance.gate.setActivity(activity)
   }
 
   /// Stops running operations inside `activity`, unless the store has been given another one,
   /// and resumes automatic metadata polling if `activity` was active.
   package func removeExpiringActivity(_ activity: ExpiringActivity) {
-    guard self.core.state.gate.removeActivity(activity) else { return }
-    self.core.state.externalChanges?.setPollingPaused(false)
+    guard self.instance.gate.removeActivity(activity) else { return }
+    self.instance.externalChanges?.setPollingPaused(false)
   }
 
   /// Checks for external changes immediately if this store watches for them automatically and
   /// has active listeners.
   package func checkForExternalChangesIfWatching() {
-    guard let coordinator = self.core.state.externalChanges, self.core.state.hasListeners else {
+    guard let coordinator = self.instance.externalChanges, self.instance.listeners.hasListeners else {
       return
     }
     coordinator.checkIfChanged(blocking: false)
@@ -780,8 +803,8 @@ extension MMKVStore {
   /// view that reads it is drawn again when the store is closed. Observers are told on the
   /// thread that closes the store.
   public var isClosed: Bool {
-    self.core.state.observationRegistrar.access(self, keyPath: \.isClosed)
-    return self.core.isClosed
+    self.instance.observationRegistrar.access(self, keyPath: \.isClosed)
+    return self.instance.isClosed
   }
 
   /// Closes the store for good, releasing its memory and its files.
@@ -814,24 +837,25 @@ extension MMKVStore {
   ///
   /// An operation that is under way finishes first, so a value another thread is in the
   /// middle of encoding into several keys is written whole. That holds for the calling thread
-  /// too: called from inside ``withExclusiveLock(_:)``, or from the body of
-  /// ``withBytes(forKey:_:)``, this lets the rest of that body read and write, and the store's
-  /// files are closed when the body returns. Avoid calling it there all the same: if another
-  /// thread is waiting for the lock, this waits for that thread, and neither can go on.
+  /// too: called from inside ``withExclusiveLock(_:)``, this lets the rest of that body read
+  /// and write, and called from the body of ``withBytes(forKey:_:)``, it leaves the bytes
+  /// readable. The store's files are closed when the body returns. Avoid calling it there all
+  /// the same: if another thread is waiting for the lock, this waits for that thread, and
+  /// neither can go on.
   public func close() {
-    guard !self.core.isClosed else {
+    guard !self.instance.isClosed else {
       // Another thread may be closing the store. This returns once it has.
-      _ = self.core.close()
+      _ = self.instance.close()
       return
     }
-    let registrar = self.core.state.observationRegistrar
-    let wasSuspended = self.core.isSuspended
+    let registrar = self.instance.observationRegistrar
+    let wasSuspended = self.instance.isSuspended
     let didClose = registrar.withMutation(of: self, keyPath: \.isClosed) {
-      guard wasSuspended else { return self.core.close() }
-      return registrar.withMutation(of: self, keyPath: \.isSuspended) { self.core.close() }
+      guard wasSuspended else { return self.instance.close() }
+      return registrar.withMutation(of: self, keyPath: \.isSuspended) { self.instance.close() }
     }
     if didClose {
-      self.core.state.finishListeners()
+      self.instance.listeners.finishListeners()
     }
   }
 }
@@ -853,8 +877,8 @@ extension MMKVStore {
   /// The file grows as values are written and only shrinks when it is trimmed, by ``trim()``
   /// or by removing every key.
   public var byteSize: Int {
-    defer { self.core.operationDidFinish() }
-    return self.core.totalSize
+    defer { self.instance.operationDidFinish() }
+    return self.instance.totalSize
   }
 
   /// The number of bytes of the store's file that hold data.
@@ -862,14 +886,14 @@ extension MMKVStore {
   /// This includes the values that removed and overwritten keys leave behind until the file is
   /// next rewritten, so it is not the size of the store's current values.
   public var usedByteSize: Int {
-    defer { self.core.operationDidFinish() }
-    return self.core.actualSize
+    defer { self.instance.operationDidFinish() }
+    return self.instance.dataSize
   }
 
   /// Rewrites the store's file without the space left behind by removed and overwritten values.
   public func trim() {
-    self.core.trim()
-    self.core.operationDidFinish()
+    self.instance.trim()
+    self.instance.operationDidFinish()
   }
 
   /// Lets go of the memory the store holds: its in-memory copy of its contents, and its mapping
@@ -888,8 +912,8 @@ extension MMKVStore {
   /// ``MMKVStore`` over the same files shares the memory this lets go of. A suspended or closed
   /// store turns this away like any other operation, so it does nothing to either.
   public func releaseMemory() {
-    self.core.clearMemoryCache()
-    self.core.operationDidFinish()
+    self.instance.clearMemoryCache()
+    self.instance.operationDidFinish()
   }
 
   /// Blocks until the store's contents are flushed to disk.
@@ -899,15 +923,15 @@ extension MMKVStore {
   /// survives that, whatever is written afterwards. Having the drive write out its cache takes
   /// milliseconds, so sync after writes that must not be lost rather than after every write.
   public func sync() {
-    self.core.sync()
-    self.core.operationDidFinish()
+    self.instance.sync()
+    self.instance.operationDidFinish()
   }
 
   /// Whether the store's file records when each key expires, which it does from the first
   /// write that expires until ``disableExpiry()``. A suspended store answers `false`.
   public var isExpiryEnabled: Bool {
-    defer { self.core.operationDidFinish() }
-    return self.core.isExpiryEnabled
+    defer { self.instance.operationDidFinish() }
+    return self.instance.isExpiryEnabled
   }
 
   /// Rewrites the store's file in the format it had before its first expiring write, which is
@@ -921,8 +945,11 @@ extension MMKVStore {
   /// - Throws: ``MMKVError/Code/disableExpiryFailed`` if the store could not be rewritten, or
   ///   ``MMKVError/Code/storeIsSuspended`` if the store is suspended.
   public func disableExpiry() throws(MMKVError) {
-    defer { self.core.operationDidFinish() }
-    try self.core.disableExpiry()
+    defer { self.instance.operationDidFinish() }
+    guard let didDisable = self.instance.disableExpiry() else {
+      throw MMKVErrors.unavailable(self.instance)
+    }
+    guard didDisable else { throw MMKVErrors.disableExpiryFailed }
   }
 
   /// Re-encrypts the store with `encryption`, or decrypts it when `encryption` is `nil`.
@@ -931,8 +958,16 @@ extension MMKVStore {
   ///   ``MMKVError/Code/rekeyFailed`` if the store could not be rewritten, or
   ///   ``MMKVError/Code/storeIsSuspended`` if the store is suspended.
   public func rekey(_ encryption: MMKVConfiguration.Encryption?) throws(MMKVError) {
-    defer { self.core.operationDidFinish() }
-    try self.core.rekey(encryption)
+    if let encryption, !encryption.isValid {
+      throw MMKVErrors.invalidEncryptionKey
+    }
+    defer { self.instance.operationDidFinish() }
+    let didRekey = self.instance.rekey(
+      key: encryption?.key,
+      isAES256: encryption?.isAES256 ?? false
+    )
+    guard let didRekey else { throw MMKVErrors.unavailable(self.instance) }
+    guard didRekey else { throw MMKVErrors.rekeyFailed }
     self.currentConfiguration.withLock { $0.encryption = encryption }
   }
 }
@@ -987,7 +1022,7 @@ extension MMKVStore {
 
   /// The directory would otherwise copy the files of a store that this one no longer is.
   private func checkIsNotClosed() throws(MMKVError) {
-    if self.core.isClosed {
+    if self.instance.isClosed {
       throw MMKVErrors.storeIsClosed(id: self.id)
     }
   }

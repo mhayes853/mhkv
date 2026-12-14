@@ -2,7 +2,7 @@ import Foundation
 import SwiftMMKV
 import Testing
 
-@Suite(.requires(.store)) struct MMKVStoreKeyTests {
+@Suite struct MMKVStoreKeyTests {
   @Test func `Reports Keys Count And Containment`() throws {
     let store = try makeStore()
     #expect(store.keys.isEmpty)

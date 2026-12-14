@@ -2,7 +2,7 @@ import Foundation
 import SwiftMMKV
 import Testing
 
-@Suite(.requires(.store, .multiProcess)) struct MMKVStoreExpiringActivityTests {
+@Suite struct MMKVStoreExpiringActivityTests {
   @Test func `Operations Close Together Share One Activity`() throws {
     let store = try makeStore(mode: .multiProcess)
     let system = TestActivitySystem()

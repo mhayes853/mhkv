@@ -7,7 +7,7 @@ import Testing
 ///
 /// Many of upstream's scenarios only print what they read, or assert nothing and rely on not
 /// crashing. The ports check the values upstream prints, and say where they check more.
-@Suite(.requires(.store)) struct UpstreamDemoTests {
+@Suite struct UpstreamDemoTests {
   // MARK: - Values
 
   @Test func `Every Value Type Round Trips And Survives A Reopen`() throws {
@@ -26,7 +26,7 @@ import Testing
     FunctionalTest.expectRemaining(in: try makeStore(id: "reopened", rootDirectory: rootDirectory))
   }
 
-  @Test(.requires(.readOnly, .encryption))
+  @Test
   func `A Read Only Store Reads Everything And Refuses Writes`() throws {
     // Upstream: demo.cpp testReadOnly
     let rootDirectory = temporaryRootDirectory()
@@ -62,7 +62,7 @@ import Testing
     #expect(files.isValid())
   }
 
-  @Test(.requires(.readOnly, .multiProcess))
+  @Test
   func `A Read Only Store Without Files Reads Nothing`() throws {
     // Upstream: demo.cpp testReadonlyCrash
     let rootDirectory = temporaryRootDirectory() + "/mmkv_readonly"
@@ -134,7 +134,7 @@ import Testing
 
   // MARK: - File sizes
 
-  @Test(.requires(.multiProcess, .encryption))
+  @Test
   func `A Value That Exactly Fills The First Page Survives A Trim`() throws {
     // Upstream: demo.cpp cornetSizeTest
     let rootDirectory = temporaryRootDirectory()
@@ -165,7 +165,7 @@ import Testing
     #expect(reopened.value(forKey: "key", as: [UInt8].self) == value)
   }
 
-  @Test(.requires(.multiProcess, .encryption))
+  @Test
   func `Setting And Removing A Sixteenth Of A Page Keeps The File Valid`() throws {
     // Upstream: demo.cpp fastRemoveCornetSizeTest
     let rootDirectory = temporaryRootDirectory()
@@ -207,7 +207,7 @@ import Testing
     try expectSingleBoolSurvivesReload(encryption: nil)
   }
 
-  @Test(.requires(.encryption)) func `A Single Encrypted Bool Survives A Reload`() throws {
+  @Test func `A Single Encrypted Bool Survives A Reload`() throws {
     // Upstream: demo.cpp itemSizeHolderTest
     try expectSingleBoolSurvivesReload(encryption: .aes128(key: "cryptKey"))
   }
@@ -325,7 +325,7 @@ import Testing
     try expectClearingWhileKeepingCapacity(encryption: nil)
   }
 
-  @Test(.requires(.encryption))
+  @Test
   func `Clearing An Encrypted Store While Keeping Capacity Keeps The File Size`() throws {
     // Upstream: demo.cpp testClearAllKeepSpace
     try expectClearingWhileKeepingCapacity(encryption: .aes128(key: "cryptKey111"))
@@ -375,7 +375,7 @@ import Testing
 
   // MARK: - Expiration
 
-  @Test(.requires(.expiry)) func `Values That Never Expire Outlive Expiring Ones`() async throws {
+  @Test func `Values That Never Expire Outlive Expiring Ones`() async throws {
     // Upstream: demo.cpp testAutoExpiration
     let store = try makeStore(id: "testAutoExpire", recovery: .recover)
     store.removeAll()
@@ -400,7 +400,7 @@ import Testing
     #expect(store.keys == ["never_expire_key_1", "never_expire_key_2", "never_expire_key_3"])
   }
 
-  @Test(.requires(.expiry)) func `A Key Set Again After Its Removal Takes Its New Expiry`()
+  @Test func `A Key Set Again After Its Removal Takes Its New Expiry`()
     async throws
   {
     // Upstream: demo.cpp testAutoExpiration
@@ -447,7 +447,7 @@ import Testing
     #expect(reopened.value(forKey: key, as: String.self) == "OK")
   }
 
-  @Test(.requires(.encryption)) func `Overwriting One Encrypted Key Over And Over`() throws {
+  @Test func `Overwriting One Encrypted Key Over And Over`() throws {
     // Upstream: demo.cpp testOnlyOneKey
     try expectOverwritingOneEncryptedKey(
       encryption: .aes128(key: "fastest"),
@@ -456,7 +456,7 @@ import Testing
     )
   }
 
-  @Test(.requires(.encryption, .expiry))
+  @Test
   func `Overwriting One Encrypted Expiring Key Over And Over`() throws {
     // Upstream: demo.cpp testOnlyOneKey
     try expectOverwritingOneEncryptedKey(
@@ -507,7 +507,7 @@ import Testing
     try expectSettingAndRemovingKeys(encryption: nil, expiry: nil)
   }
 
-  @Test(.requires(.encryption, .expiry))
+  @Test
   func `Setting And Removing Encrypted Expiring Keys Then Reopening`() throws {
     // Upstream: demo.cpp testOverride
     try expectSettingAndRemovingKeys(
@@ -689,7 +689,7 @@ import Testing
 
   // MARK: - Encryption
 
-  @Test(.requires(.encryption)) func `Rekeying Through Every Cipher Keeps Every Value`() throws {
+  @Test func `Rekeying Through Every Cipher Keeps Every Value`() throws {
     // Upstream: demo.cpp testReKey
     let rootDirectory = temporaryRootDirectory()
     // Upstream's identifier is "test/AES_reKey1". MMKV names the files of an identifier with a

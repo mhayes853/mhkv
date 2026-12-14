@@ -1,12 +1,12 @@
 import CSwiftMMKVCrypto
 import Foundation
-import SwiftMMKV
 import Testing
 
-@testable import _SwiftMMKVCore
+@testable import SwiftMMKV
 
-// The format primitives of the Swift core, checked against their definitions in MMKV and against
-// files the C++ core writes.
+// The format primitives, checked against their definitions in MMKV and against files that MMKV's
+// C++ core wrote, which are in `Fixtures`. `Reference/Sources/GenerateFixtures` writes them, and
+// says what each holds.
 
 @Suite struct VarintTests {
   @Test func `Varint Sizes Change At Each Seven Bits`() {
@@ -178,11 +178,7 @@ import Testing
   ]
 
   @Test func `Values Encode As The C++ Core Writes Them`() throws {
-    let file = try Self.cxxStoreFile { store in
-      for (key, value) in Self.values {
-        #expect(value.set(in: store, forKey: key))
-      }
-    }
+    let file = try Self.fixture("values")
     let records = file.records
     #expect(Set(records.keys.map(\.string)) == Set(Self.values.map(\.key)))
     for (key, value) in Self.values {
@@ -192,11 +188,7 @@ import Testing
   }
 
   @Test func `Values Decode As The C++ Core Reads Them`() throws {
-    let file = try Self.cxxStoreFile { store in
-      for (key, value) in Self.values {
-        value.set(in: store, forKey: key)
-      }
-    }
+    let file = try Self.fixture("values")
     for (key, value) in Self.values {
       let stored = try #require(file.records[StoreKey(key)])
       try file.value(at: stored)
@@ -207,12 +199,12 @@ import Testing
   }
 
   @Test func `Expiring Values End With Their Expiry Time`() throws {
-    let before = UInt32(Date().timeIntervalSince1970)
-    let file = try Self.cxxStoreFile { store in
-      store.set(42.0, forKey: "expiring", expiry: .after(.seconds(100)))
-      store.set("forever", forKey: "forever")
-    }
-    let after = UInt32(Date().timeIntervalSince1970)
+    let file = try Self.fixture("expiring")
+    // The seconds since 1970 just before and just after the fixture was written.
+    let written = String(decoding: try Self.fixtureFile("expiring/written"), as: UTF8.self)
+      .split(whereSeparator: \.isWhitespace)
+      .compactMap { UInt32($0) }
+    let (before, after) = (try #require(written.first), try #require(written.last))
     let meta = file.meta
     #expect(meta.hasFlag(MetaInfo.Flag.enableKeyExpire))
 
@@ -226,11 +218,7 @@ import Testing
   }
 
   @Test func `The Metadata Checksum Covers The Data`() throws {
-    let file = try Self.cxxStoreFile { store in
-      for (key, value) in Self.values {
-        value.set(in: store, forKey: key)
-      }
-    }
+    let file = try Self.fixture("values")
     let meta = file.meta
     #expect(meta.version == MetaInfo.Version.flag)
     #expect(Int(meta.actualSize) == file.dataSize)
@@ -238,13 +226,9 @@ import Testing
   }
 
   @Test func `Metadata Reads And Writes Back The Same Bytes`() throws {
-    let file = try Self.cxxStoreFile { store in
-      // Enough overwrites to force full write-backs, which set the sequence and the last
-      // confirmed size and checksum.
-      for index in 0..<2_000 {
-        store.set(Double(index), forKey: "key-\(index % 10)")
-      }
-    }
+    // Enough overwrites to force full write-backs, which set the sequence and the last
+    // confirmed size and checksum.
+    let file = try Self.fixture("overwrites")
     let meta = file.meta
     #expect(meta.sequence > 0)
     #expect(meta.lastActualSize > 0)
@@ -256,13 +240,8 @@ import Testing
   }
 
   @Test func `Decoding Applies Overwrites And Removals In Order`() throws {
-    let file = try Self.cxxStoreFile { store in
-      store.set("first", forKey: "a")
-      store.set("second", forKey: "b")
-      store.set("third", forKey: "a")
-      store.removeValue(forKey: "b")
-      store.set("fourth", forKey: "c")
-    }
+    // "first" under a, "second" under b, "third" under a, b removed, "fourth" under c.
+    let file = try Self.fixture("order")
     let records = file.records
     #expect(Set(records.keys) == [StoreKey("a"), StoreKey("c")])
     #expect(
@@ -272,10 +251,8 @@ import Testing
   }
 
   @Test func `A Damaged Tail Keeps Everything Before It Only When Greedy`() throws {
-    let file = try Self.cxxStoreFile { store in
-      store.set("first", forKey: "a")
-      store.set("second", forKey: "b")
-    }
+    // "first" under a, then "second" under b.
+    let file = try Self.fixture("tail")
     // Cut the last record in half.
     var damaged = Array(file.data)
     damaged.removeLast(3)
@@ -301,16 +278,17 @@ import Testing
 
   // MARK: Support
 
-  /// Writes a store with the C++ core and reads its files back.
-  private static func cxxStoreFile(_ write: (MMKVStore) -> Void) throws -> StoreFile {
-    let root = temporaryDirectory()
-    let store = try makeCxxStore(id: "store", rootDirectory: root)
-    write(store)
-    store.sync()
-    return StoreFile(
-      bytes: try readFile(atPath: "\(root)/store"),
-      metaBytes: try readFile(atPath: "\(root)/store.crc")
+  /// The files of a store that the C++ core wrote.
+  private static func fixture(_ name: String) throws -> StoreFile {
+    StoreFile(
+      bytes: try Self.fixtureFile("\(name)/store"),
+      metaBytes: try Self.fixtureFile("\(name)/store.crc")
     )
+  }
+
+  private static func fixtureFile(_ path: String) throws -> [UInt8] {
+    let fixtures = try #require(Bundle.module.url(forResource: "Fixtures", withExtension: nil))
+    return try readFile(atPath: fixtures.appendingPathComponent(path).path)
   }
 }
 
@@ -324,22 +302,6 @@ import Testing
     }
     #expect(StorePaths.relativeDataPath(id: "plain.id-1_2 ✨") == ("plain.id-1_2 ✨", false))
     #expect(StorePaths.md5Hex("") == "d41d8cd98f00b204e9800998ecf8427e")
-  }
-
-  @Test func `The C++ Core Writes Its Files Where The Paths Say`() throws {
-    let root = temporaryDirectory()
-    for id in ["plain", "with/slash"] {
-      try makeCxxStore(id: MMKVStore.ID(rawValue: id), rootDirectory: root).set(true, forKey: "key")
-      let dataPath = StorePaths.dataPath(id: id, root: StorePaths.normalizedRoot(root))
-      #expect(FileManager.default.fileExists(atPath: dataPath), "\(id)")
-      #expect(FileManager.default.fileExists(atPath: StorePaths.metaPath(dataPath: dataPath)))
-    }
-    // The C++ core creates the special character directory for every writable root.
-    var isDirectory: ObjCBool = false
-    #expect(
-      FileManager.default.fileExists(atPath: "\(root)/specialCharacter", isDirectory: &isDirectory)
-    )
-    #expect(isDirectory.boolValue)
   }
 
   @Test func `Roots Are Absolute With Symbolic Links Resolved`() throws {
@@ -420,22 +382,6 @@ private enum TestValue {
   case string(String)
   case bytes([UInt8])
   case strings([String])
-
-  @discardableResult
-  func set(in store: MMKVStore, forKey key: String) -> Bool {
-    switch self {
-    case .bool(let value): store.set(value, forKey: key)
-    case .int32(let value): store.set(value, forKey: key)
-    case .uint32(let value): store.set(value, forKey: key)
-    case .int64(let value): store.set(value, forKey: key)
-    case .uint64(let value): store.set(value, forKey: key)
-    case .float(let value): store.set(value, forKey: key)
-    case .double(let value): store.set(value, forKey: key)
-    case .string(let value): store.set(value, forKey: key)
-    case .bytes(let value): store.set(value, forKey: key)
-    case .strings(let value): store.set(value, forKey: key)
-    }
-  }
 
   func encoded() throws -> [UInt8] {
     switch self {

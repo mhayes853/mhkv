@@ -1,7 +1,7 @@
 import SwiftMMKV
 import Testing
 
-@Suite(.requires(.store, .importing)) struct MMKVStoreImportTests {
+@Suite struct MMKVStoreImportTests {
   @Test func `Copies Every Key And Replaces Those That Exist`() throws {
     let source = try makeStore()
     source.set("new", forKey: "shared")
@@ -21,7 +21,7 @@ import Testing
     #expect(source.keys == ["shared", "number", "bytes"])
   }
 
-  @Test(.requires(.encryption)) func `Copies Between Stores With Different Encryption`() throws {
+  @Test func `Copies Between Stores With Different Encryption`() throws {
     let source = try makeStore(encryption: .aes256(key: "source-key"))
     source.set("secret", forKey: "token")
     let plain = try makeStore()
@@ -45,7 +45,7 @@ import Testing
     #expect(store.keys == ["key"])
   }
 
-  @Test(.requires(.readOnly)) func `Copies Nothing Into A Read Only Store`() throws {
+  @Test func `Copies Nothing Into A Read Only Store`() throws {
     let rootDirectory = temporaryRootDirectory()
     try makeUnopenedStoreFiles(at: "\(rootDirectory)/readonly")
     let readOnly = try makeStore(id: "readonly", rootDirectory: rootDirectory, isReadOnly: true)

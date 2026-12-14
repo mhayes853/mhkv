@@ -5,7 +5,7 @@ import Testing
 
 /// Failures are reported to every listener in the process, so each test only looks at those of
 /// a store it made.
-@Suite(.requires(.integrityFailures)) struct MMKVStoreIntegrityFailureTests {
+@Suite struct MMKVStoreIntegrityFailureTests {
   // A store loads its file when it is first read or written, not when it is opened.
 
   @Test func `Reports A File That Does Not Match Its Checksum`() throws {
@@ -41,7 +41,7 @@ import Testing
     subscription.cancel()
   }
 
-  @Test(.requires(.encryptionKeyCheck))
+  @Test
   func `Reports A Store Opened With The Wrong Encryption Key`() throws {
     let recorder = ValueRecorder<MMKVStore.IntegrityFailure>()
     let subscription = MMKVStore.subscribeToIntegrityFailures(recorder.record)

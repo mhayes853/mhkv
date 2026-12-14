@@ -1,6 +1,3 @@
-import CSwiftMMKVCore
-import _SwiftMMKVCore
-
 /// The process-wide listeners for ``MMKVStore/IntegrityFailure``.
 enum IntegrityFailureListeners {
   typealias Listener = @Sendable (MMKVStore.IntegrityFailure) -> Void
@@ -24,18 +21,8 @@ enum IntegrityFailureListeners {
     }
   }
 
-  /// Has both cores report to the listeners.
+  /// Has the core report to the listeners.
   private static let installCallback: Void = {
-    mmkv_set_integrity_failure_callback { id, kind in
-      let id = String(
-        decoding: UnsafeRawBufferPointer(start: id.bytes, count: id.count),
-        as: UTF8.self
-      )
-      IntegrityFailureListeners.send(
-        id: id,
-        kind: kind == MMKV_INTEGRITY_FAILURE_FILE_LENGTH ? .fileLength : .checksum
-      )
-    }
     IntegrityFailureReport.setHandler { id, kind in
       let kind: MMKVStore.IntegrityFailure.Kind =
         switch kind {

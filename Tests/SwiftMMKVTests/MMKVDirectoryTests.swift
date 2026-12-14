@@ -15,7 +15,7 @@ import Testing
   }
 }
 
-@Suite(.requires(.store, .directory)) struct MMKVDirectoryStoreTests {
+@Suite struct MMKVDirectoryStoreTests {
   @Test func `Contains A Store Once Its Files Exist`() throws {
     let rootDirectory = temporaryRootDirectory()
     let directory = MMKVDirectory(path: rootDirectory)
@@ -97,7 +97,7 @@ import Testing
   }
 }
 
-@Suite(.requires(.store, .directory)) struct MMKVDirectoryListingTests {
+@Suite struct MMKVDirectoryListingTests {
   @Test func `Lists The Stores That Have Files`() throws {
     let rootDirectory = temporaryRootDirectory()
     let directory = MMKVDirectory(path: rootDirectory)

@@ -5,7 +5,7 @@ import Testing
 /// Ports of MMKV v2.4.3's `iOS/MMKVDemo/MMKVDemoTests/MMKVDemoTests.mm`. Most of its tests
 /// repeat `UnitTest.cpp`'s through the Objective-C API, or test Objective-C types the package does
 /// not store; `MANIFEST.md` maps every one.
-@Suite(.requires(.store)) struct UpstreamIOSDemoTests {
+@Suite struct UpstreamIOSDemoTests {
   @Test func `Int64 Max Round Trips`() throws {
     // Upstream: MMKVDemoTests.mm testInt64
     let store = try makeStore()
@@ -18,12 +18,12 @@ import Testing
 
   // MARK: - Expiration while enumerating
 
-  @Test(.requires(.expiry)) func `Expired Keys Are Not Listed`() async throws {
+  @Test func `Expired Keys Are Not Listed`() async throws {
     // Upstream: MMKVDemoTests.mm testEnumerateExpiredKeys
     try await self.checkEnumeration(encryption: nil, expireDuringEnumeration: false)
   }
 
-  @Test(.requires(.expiry, .encryption)) func `Expired Encrypted Keys Are Not Listed`()
+  @Test func `Expired Encrypted Keys Are Not Listed`()
     async throws
   {
     // Upstream: MMKVDemoTests.mm testEnumerateExpiredKeysEncrypted
@@ -33,14 +33,14 @@ import Testing
     )
   }
 
-  @Test(.requires(.expiry)) func `Keys That Expire After Being Listed Read As Missing`()
+  @Test func `Keys That Expire After Being Listed Read As Missing`()
     async throws
   {
     // Upstream: MMKVDemoTests.mm testKeysExpireDuringEnumeration
     try await self.checkEnumeration(encryption: nil, expireDuringEnumeration: true)
   }
 
-  @Test(.requires(.expiry, .encryption))
+  @Test
   func `Encrypted Keys That Expire After Being Listed Read As Missing`() async throws {
     // Upstream: MMKVDemoTests.mm testKeysExpireDuringEnumerationEncrypted
     try await self.checkEnumeration(

@@ -1,5 +1,4 @@
 import Foundation
-@_spi(Engines) import SwiftMMKV
 
 /// A directory that is unique to one test.
 func temporaryDirectory() -> String {
@@ -16,21 +15,6 @@ func readFile(atPath path: String) throws -> [UInt8] {
 
 func writeFile(_ bytes: [UInt8], atPath path: String) throws {
   try Data(bytes).write(to: URL(fileURLWithPath: path))
-}
-
-/// Opens a store with the C++ core, whatever the tests' engine.
-func makeCxxStore(
-  id: MMKVStore.ID,
-  rootDirectory: String,
-  mode: MMKVConfiguration.Mode = .singleProcess
-) throws -> MMKVStore {
-  var configuration = MMKVConfiguration(
-    id: id,
-    directory: MMKVDirectory(path: rootDirectory),
-    mode: mode
-  )
-  configuration.engine = .cxx
-  return try MMKVStore(configuration)
 }
 
 /// Runs `body` on a new thread and waits for its result.

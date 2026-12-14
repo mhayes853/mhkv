@@ -10,11 +10,11 @@ import Testing
 /// leave the old ciphertext where it was and append past it, or write everything again under a
 /// fresh IV. Re-encrypting old offsets under the same IV would let anyone holding two snapshots
 /// XOR them into the plaintexts.
-@Suite(.requires(.store)) struct UpstreamSingleKeyIVTests {
+@Suite struct UpstreamSingleKeyIVTests {
   private static let key128 = "0123456789abcdef"
   private static let key256 = "0123456789abcdef0123456789abcdef"
 
-  @Test(.requires(.encryption)) func `Overwriting An AES-128 Key Never Reuses Keystream`() throws {
+  @Test func `Overwriting An AES-128 Key Never Reuses Keystream`() throws {
     // Upstream: TestSingleKeyIV.cpp overwriteSizes (aes128)
     try self.overwriteSizes(
       id: "aes128",
@@ -23,7 +23,7 @@ import Testing
     )
   }
 
-  @Test(.requires(.encryption)) func `Overwriting An AES-256 Key Never Reuses Keystream`() throws {
+  @Test func `Overwriting An AES-256 Key Never Reuses Keystream`() throws {
     // Upstream: TestSingleKeyIV.cpp overwriteSizes (aes256)
     try self.overwriteSizes(
       id: "aes256",
@@ -32,7 +32,7 @@ import Testing
     )
   }
 
-  @Test(.requires(.encryption, .expiry))
+  @Test
   func `Overwriting An Encrypted Expiring Key Never Reuses Keystream`() throws {
     // Upstream: TestSingleKeyIV.cpp overwriteSizes (expiry)
     // Upstream gives the store a default expiry of an hour, which the package cannot, so each
@@ -49,7 +49,7 @@ import Testing
     try self.overwriteSizes(id: "plain", configuration: Configuration(), inspectLeak: false)
   }
 
-  @Test(.requires(.encryption)) func `Overwriting After The File Grows Never Reuses Keystream`()
+  @Test func `Overwriting After The File Grows Never Reuses Keystream`()
     throws
   {
     // Upstream: TestSingleKeyIV.cpp capacityGrowth
@@ -72,7 +72,7 @@ import Testing
     kv = try kv.reloadAndReopen(expecting: replacement)
   }
 
-  @Test(.requires(.encryption)) func `Overwriting With Borrowed Bytes Copies Them`() throws {
+  @Test func `Overwriting With Borrowed Bytes Copies Them`() throws {
     // Upstream: TestSingleKeyIV.cpp borrowedInput
     let configuration = Configuration(encryption: .aes128(key: Self.key128))
     var kv = try Instance(id: "borrowed", configuration: configuration)
@@ -90,7 +90,7 @@ import Testing
     kv = try kv.reloadAndReopen(expecting: String(repeating: "B", count: 100))
   }
 
-  @Test(.requires(.encryption)) func `Appending And Emptying After An Overwrite`() throws {
+  @Test func `Appending And Emptying After An Overwrite`() throws {
     // Upstream: TestSingleKeyIV.cpp dictionaryTransitions
     let configuration = Configuration(encryption: .aes128(key: Self.key128))
     var kv = try Instance(id: "transitions", configuration: configuration)
@@ -135,7 +135,7 @@ import Testing
     kv = try kv.reloadAndReopen(expecting: String(repeating: "D", count: 300))
   }
 
-  @Test(.requires(.encryption)) func `Compaction Writes A Fresh IV`() throws {
+  @Test func `Compaction Writes A Fresh IV`() throws {
     // Upstream: TestSingleKeyIV.cpp forcedCompaction
     let configuration = Configuration(encryption: .aes128(key: Self.key128), expectedCapacity: 0)
     var kv = try Instance(id: "compaction", configuration: configuration)

@@ -16,8 +16,8 @@
   /// ```
   ///
   /// The state uses the store in the `defaultMMKVStore` dependency unless a key names another.
-  /// It follows writes made through this package as they happen. For a multi-process store on
-  /// the Swift engine, external writes are also picked up automatically according to
+  /// It follows writes made through this package as they happen. For a multi-process store,
+  /// external writes are also picked up automatically according to
   /// ``MMKVConfiguration/externalChanges``; otherwise (or with
   /// ``MMKVConfiguration/ExternalChanges/manual``) they are seen when the store is next read
   /// or written, or when ``MMKVStore/checkForExternalChanges()`` is called.

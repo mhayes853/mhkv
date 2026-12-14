@@ -163,8 +163,7 @@ swiftmmkv_expiry swiftmmkv_expiry_at(double seconds_since_1970);
 /// thread.
 ///
 /// Watching runs only while the store has at least one active listener, pauses while the store
-/// is suspended, and stops when the store is closed. Only multi-process stores on the Swift
-/// engine watch for external changes automatically. Single-process stores ignore this option.
+/// is suspended, and stops when the store is closed. Single-process stores ignore this option.
 typedef uint64_t swiftmmkv_external_changes;
 
 /// Cross-process notifications between swift-mmkv instances plus polling at the default
@@ -510,10 +509,9 @@ bool swiftmmkv_store_unlock_exclusive(swiftmmkv_store *_Nonnull store);
 /// one call, such as `swiftmmkv_store_remove_under`, or everything the body of a
 /// `swiftmmkv_store_with_exclusive_lock` does.
 #define SWIFTMMKV_CHANGE_LOCAL_KEYS 0
-/// Another process, or another copy of MMKV in this process, set or removed `keys`. Only stores
-/// on the Swift engine report this. The keys are those that may read differently: every key the
-/// other process wrote since the store last looked, or, when it rewrote the whole file, every
-/// key whose value is now different.
+/// Another process, or another copy of MMKV in this process, set or removed `keys`. The keys are
+/// those that may read differently: every key the other process wrote since the store last
+/// looked, or, when it rewrote the whole file, every key whose value is now different.
 #define SWIFTMMKV_CHANGE_EXTERNAL_KEYS 1
 /// Any key may read differently, and the store can't say which. `whole_store_reason` says why.
 #define SWIFTMMKV_CHANGE_WHOLE_STORE 2
@@ -524,7 +522,7 @@ bool swiftmmkv_store_unlock_exclusive(swiftmmkv_store *_Nonnull store);
 /// The `whole_store_reason` of a batch of any other kind.
 #define SWIFTMMKV_WHOLE_STORE_REASON_NONE (-1)
 /// Another process, or another copy of MMKV in this process, changed keys the store couldn't
-/// identify. A store on the C++ engine reports every external change this way.
+/// identify.
 #define SWIFTMMKV_WHOLE_STORE_REASON_EXTERNAL_CHANGE 0
 /// The store was resumed. Reads were turned away while it was suspended, and another process may
 /// have changed it in the meantime.

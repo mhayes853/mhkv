@@ -1,7 +1,7 @@
 import SwiftMMKV
 import Testing
 
-@Suite(.requires(.store)) struct MMKVStoreValueTests {
+@Suite struct MMKVStoreValueTests {
   @Test func `Round Trips Every Primitive`() throws {
     let store = try makeStore()
 
@@ -105,6 +105,31 @@ import Testing
     #expect(sum == 15)
     #expect(store.value(forKey: "raw", as: [UInt8].self) == bytes)
   }
+
+  // The bytes are read where the store has them, with its lock held, so the body is handed the
+  // very bytes of the mapped file.
+  @Test func `Raw Bytes Are Read Without Being Copied`() throws {
+    let store = try makeStore()
+    store.set([UInt8](repeating: 7, count: 4_096), forKey: "raw")
+
+    let first = store.withUnsafeBytes(forKey: "raw") { UInt(bitPattern: $0.baseAddress) }
+    let second = store.withUnsafeBytes(forKey: "raw") { UInt(bitPattern: $0.baseAddress) }
+    #expect(first != nil)
+    #expect(first == second)
+  }
+
+  // Exit tests run only where a test can start another process.
+  #if os(macOS) || os(Linux) || os(Windows)
+    // The store's state is in use while a body reads its bytes, and reaching it again from the
+    // body would give one thread two accesses to it.
+    @Test func `Using The Store While Reading Its Bytes Stops The Process`() async {
+      await #expect(processExitsWith: .failure) {
+        let store = try makeStore()
+        store.set([UInt8](repeating: 7, count: 16), forKey: "raw")
+        _ = store.withBytes(forKey: "raw") { _ in store.count }
+      }
+    }
+  #endif
 
   @Test func `Copies Raw Bytes Into A Buffer They Fit`() throws {
     let store = try makeStore()
@@ -247,7 +272,7 @@ import Testing
     #expect(store.value(forKey: "ké", as: Double.self) == nil)
   }
 
-  @Test(.requires(.readOnly)) func `A Read Only Store Rejects Writes`() throws {
+  @Test func `A Read Only Store Rejects Writes`() throws {
     let rootDirectory = temporaryRootDirectory()
     let writable = try makeStore(id: "writable", rootDirectory: rootDirectory)
     writable.set("value", forKey: "key")
@@ -271,7 +296,7 @@ import Testing
     #expect(store.keys == ["small"])
   }
 
-  @Test(.requires(.expiry)) func `An Expiring Value Disappears After Its Duration`() async throws {
+  @Test func `An Expiring Value Disappears After Its Duration`() async throws {
     let store = try makeStore()
 
     store.set("kept", forKey: "kept")
@@ -287,7 +312,7 @@ import Testing
   }
 }
 
-@Suite(.requires(.store)) struct MMKVValueConformanceTests {
+@Suite struct MMKVValueConformanceTests {
   enum Theme: String, MMKVValue {
     case light, dark
   }

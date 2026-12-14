@@ -1,9 +1,8 @@
 /// Coordinates automatic external-change detection (push notifications and metadata polling)
-/// and outgoing cross-process write notifications for one open multi-process store instance on
-/// the Swift engine.
+/// and outgoing cross-process write notifications for one open multi-process store.
 final class StoreExternalChangeCoordinator: Sendable {
   private struct State: Sendable {
-    weak var storeState: MMKVStoreState?
+    weak var instance: StoreInstance?
     var hasListeners = false
     var isSuspended = false
     var isPollingPaused = false
@@ -20,7 +19,6 @@ final class StoreExternalChangeCoordinator: Sendable {
     }
   }
 
-  private let engine: any MMKVEngine
   private let pollInterval: Duration?
   private let notifier: CrossProcessNotifier?
   private let state = Lock(State())
@@ -30,21 +28,18 @@ final class StoreExternalChangeCoordinator: Sendable {
     self.notifier != nil
   }
 
-  init?(
-    engine: any MMKVEngine,
-    configuration: MMKVConfiguration.ExternalChanges
-  ) {
-    guard let metaFilePath = engine.externalChangeMetaFilePath else { return nil }
+  /// - Parameter metaFilePath: The store's `.crc` file, which is what other processes change
+  ///   when they write.
+  init?(metaFilePath: String, configuration: MMKVConfiguration.ExternalChanges) {
     guard configuration.usesNotifications || configuration.pollInterval != nil else { return nil }
-    self.engine = engine
     self.pollInterval = configuration.pollInterval
     self.notifier =
       configuration.usesNotifications ? CrossProcessNotifier(metaFilePath: metaFilePath) : nil
   }
 
-  /// Attaches the owning store state before the state is exposed to callers.
-  func attach(to storeState: MMKVStoreState) {
-    self.state.withLock { $0.storeState = storeState }
+  /// Attaches the store this watches, before the store is handed to anything else.
+  func attach(to instance: StoreInstance) {
+    self.state.withLock { $0.instance = instance }
   }
 
   /// Notifies other processes that this store's files changed.
@@ -60,7 +55,7 @@ final class StoreExternalChangeCoordinator: Sendable {
   /// Reconciles active watches with the store's current listener presence.
   func listenersChanged() {
     self.update { state in
-      state.hasListeners = state.storeState?.hasListeners ?? false
+      state.hasListeners = state.instance?.listeners.hasListeners ?? false
     }
   }
 
@@ -81,15 +76,9 @@ final class StoreExternalChangeCoordinator: Sendable {
   /// Checks mapped metadata and reloads within one store-lock transaction if it changed, then
   /// delivers any noticed changes to listeners.
   func checkIfChanged(blocking: Bool) {
-    guard let storeState = self.state.withLock({ $0.storeState }),
-      let pass = storeState.gate.enter()
-    else {
-      return
-    }
-    let didCheck = self.engine.checkContentChangedIfNeeded(blocking: blocking)
-    storeState.gate.leave(pass)
-    if didCheck {
-      storeState.deliverChanges()
+    guard let instance = self.state.withLock({ $0.instance }) else { return }
+    if instance.checkContentChangedIfNeeded(blocking: blocking) {
+      instance.listeners.deliverChanges()
     }
   }
 

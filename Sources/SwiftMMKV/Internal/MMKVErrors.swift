@@ -145,9 +145,10 @@ enum MMKVErrors {
     return nil
   }
 
-  /// The error for an operation that the gate of `state` turned away.
-  static func unavailable(_ state: MMKVStoreState) -> MMKVError {
-    state.gate.isClosed ? Self.storeIsClosed(id: state.id) : Self.storeIsSuspended(id: state.id)
+  /// The error for an operation that `instance` turned away.
+  static func unavailable(_ instance: StoreInstance) -> MMKVError {
+    let id = MMKVStore.ID(rawValue: instance.id)
+    return instance.isClosed ? Self.storeIsClosed(id: id) : Self.storeIsSuspended(id: id)
   }
 }
 

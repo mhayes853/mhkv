@@ -1,4 +1,4 @@
-@_spi(Engines) import SwiftMMKV
+import SwiftMMKV
 import Testing
 
 private struct Settings: Codable, Equatable, Sendable {
@@ -207,8 +207,8 @@ extension MMKVStore.DefaultedCodedKey where Value == Int {
     first.set("changed", forKey: "b")
     second.checkForExternalChanges()
 
-    // The Swift engine tells that only "b" changed. The C++ engine cannot tell which keys did.
-    #expect(recorder.batches == (engineUnderTest == .swift ? [] : [[.wholeStore(.externalChange)]]))
+    // Only "b" changed.
+    #expect(recorder.batches == [])
     subscription.cancel()
   }
 

@@ -1,4 +1,4 @@
-import CSwiftMMKVCore
+import CSwiftMMKVCrypto
 
 #if canImport(Darwin)
   import Darwin
@@ -77,7 +77,7 @@ final class StoreGate: @unchecked Sendable {
     var value: Int64 = 0
     if self.hasSuspended || self.hasClosed { value |= Self.turningAwayBit }
     if self.activity != nil { value |= Self.hasActivityBit }
-    mmkv_atomic_store(self.flags, value)
+    swiftmmkv_atomic_store(self.flags, value)
   }
 
   /// Whether the gate is suspended. A closed gate is not: it cannot be resumed.
@@ -126,8 +126,8 @@ final class StoreGate: @unchecked Sendable {
   func enter() -> Pass? {
     // Counted before looking, so that a suspension or a closure that has not seen this
     // operation is seen by it.
-    mmkv_atomic_add(self.underWay, 1)
-    let flags = mmkv_atomic_load(self.flags)
+    swiftmmkv_atomic_add(self.underWay, 1)
+    let flags = swiftmmkv_atomic_load(self.flags)
     if flags == 0 {
       return .counted
     }
@@ -177,8 +177,8 @@ final class StoreGate: @unchecked Sendable {
       return true
     }
     // A thread's scopes are counted once, by the outermost.
-    mmkv_atomic_add(self.underWay, 1)
-    let flags = mmkv_atomic_load(self.flags)
+    swiftmmkv_atomic_add(self.underWay, 1)
+    let flags = swiftmmkv_atomic_load(self.flags)
     guard flags & Self.turningAwayBit == 0 else {
       self.uncount()
       return false
@@ -194,8 +194,8 @@ final class StoreGate: @unchecked Sendable {
   @inline(__always)
   func leave(_ pass: Pass) {
     if case .counted = pass {
-      mmkv_atomic_add(self.underWay, -1)
-      if mmkv_atomic_load(self.flags) & Self.turningAwayBit != 0 {
+      swiftmmkv_atomic_add(self.underWay, -1)
+      if swiftmmkv_atomic_load(self.flags) & Self.turningAwayBit != 0 {
         self.didUncount()
       }
       return
@@ -206,8 +206,8 @@ final class StoreGate: @unchecked Sendable {
   @inline(never)
   private func leaveSlow(_ pass: Pass) {
     guard case .joined(let activity) = pass else { return }
-    mmkv_atomic_add(self.underWay, -1)
-    if mmkv_atomic_load(self.flags) & Self.turningAwayBit != 0 {
+    swiftmmkv_atomic_add(self.underWay, -1)
+    if swiftmmkv_atomic_load(self.flags) & Self.turningAwayBit != 0 {
       self.didUncount()
     }
     activity.leave()
@@ -226,7 +226,7 @@ final class StoreGate: @unchecked Sendable {
 
   /// Takes back the count of an operation that was turned away.
   private func uncount() {
-    mmkv_atomic_add(self.underWay, -1)
+    swiftmmkv_atomic_add(self.underWay, -1)
     self.didUncount()
   }
 
@@ -294,14 +294,14 @@ final class StoreGate: @unchecked Sendable {
   private func waitForOtherThreads() {
     // A thread's scopes are counted once, however deep it is in them.
     let own: Int64 = ThreadGateScopes.current.isInside(self) ? 1 : 0
-    while mmkv_atomic_load(self.underWay) > own {
+    while swiftmmkv_atomic_load(self.underWay) > own {
       pthread_cond_wait(self.didChange, self.mutex)
     }
   }
 
   /// Called with the mutex held.
   private func takeFreeIfEmpty() -> (() -> Void)? {
-    guard let free = self.free, mmkv_atomic_load(self.underWay) == 0 else { return nil }
+    guard let free = self.free, swiftmmkv_atomic_load(self.underWay) == 0 else { return nil }
     self.free = nil
     return free
   }

@@ -7,7 +7,7 @@ import Testing
 ///
 /// Upstream tests the core's `ThreadLock` directly. The package reaches that lock through
 /// ``MMKVStore/withExclusiveLock(_:)``, which takes it together with the store's file lock.
-@Suite(.requires(.store)) struct UpstreamThreadLockTests {
+@Suite struct UpstreamThreadLockTests {
   @Test func `Concurrent Locking Loses No Update`() throws {
     // Upstream: TestThreadLock.cpp concurrentLockingTracksOwnership
     let store = try makeStore()

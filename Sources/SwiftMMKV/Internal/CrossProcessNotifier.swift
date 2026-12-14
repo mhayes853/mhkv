@@ -1,5 +1,3 @@
-import _SwiftMMKVCore
-
 #if canImport(Darwin)
   import Darwin
   import Dispatch

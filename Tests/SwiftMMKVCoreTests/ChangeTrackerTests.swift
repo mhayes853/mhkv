@@ -1,6 +1,6 @@
 import Testing
 
-@testable import _SwiftMMKVCore
+@testable import SwiftMMKV
 
 @Suite struct ChangeTrackerTests {
   private func fingerprint(_ bytes: [UInt8]) -> UInt64 {

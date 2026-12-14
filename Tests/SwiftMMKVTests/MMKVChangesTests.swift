@@ -82,7 +82,7 @@ import Testing
     #expect(await batches.next()?.changes == externalChange("a"))
   }
 
-  @Test(.requires(.store, .multiProcess, .externalKeys))
+  @Test
   func `A Waiting Whole-Store Change Takes The Place Of Waiting External Keys`() async throws {
     let (first, second) = try makeLinkedStores(mode: .multiProcess)
     _ = second.count

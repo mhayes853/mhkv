@@ -41,12 +41,6 @@ public struct MMKVConfiguration: Sendable, Hashable {
   /// The largest key-value pair the store accepts, in bytes, or `nil` for no limit.
   public var itemSizeLimit: Int?
 
-  /// The implementation of MMKV's core that opens the store.
-  ///
-  /// The package is moving from the vendored C++ core to one written in Swift. Until that is
-  /// done, tests and benchmarks use this to run against either.
-  @_spi(Engines) public var engine = Engine.cxx
-
   /// The data protection the store's files are given each time the store is opened, on Apple's
   /// platforms. A read-only store's files are left as they are.
   public var fileProtection: FileProtection
@@ -65,8 +59,7 @@ public struct MMKVConfiguration: Sendable, Hashable {
   /// How a multi-process store watches for changes made by another process or another copy of
   /// MMKV.
   ///
-  /// Single-process stores ignore this option. Only stores on the Swift engine watch for
-  /// external changes automatically.
+  /// Single-process stores ignore this option.
   public var externalChanges: ExternalChanges
 
   /// Creates a configuration.
@@ -169,15 +162,6 @@ extension MMKVConfiguration {
     public static func aes256(key: String) -> Self {
       .aes256(key: Array(key.utf8))
     }
-  }
-
-  /// An implementation of MMKV's core.
-  @_spi(Engines) public enum Engine: String, Sendable, Hashable, CaseIterable {
-    /// The C++ core this package vendors.
-    case cxx
-
-    /// The Swift core that is replacing it.
-    case swift
   }
 
   /// What to do when a store's file fails its integrity check, which can happen after the

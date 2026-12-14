@@ -1,6 +1,3 @@
-import CSwiftMMKVCore
-import _SwiftMMKVCore
-
 /// The files of the stores in one directory, and what this package does with them without
 /// opening a store.
 ///
@@ -22,13 +19,9 @@ extension MMKVStorage {
   /// The path the data file of the store with this identifier has relative to its directory.
   ///
   /// An identifier that cannot be a file name is replaced by its MD5 hash and moved into a
-  /// subdirectory. This repeats what the core does when it opens a store, because the core
-  /// only offers it together with creating that subdirectory.
+  /// subdirectory.
   static func relativePath(forID id: MMKVStore.ID) -> String {
-    let unusable: Set<Unicode.Scalar> = ["\\", "/", ":", "*", "?", "\"", "<", ">", "|"]
-    let name = id.rawValue
-    guard name.unicodeScalars.contains(where: unusable.contains) else { return name }
-    return "\(Self.hashedDirectoryName)/\(Self.md5(name))"
+    StorePaths.relativeDataPath(id: id.rawValue).path
   }
 
   /// The identifier of the store whose data file is at `relativePath`, or `nil` if the path
@@ -37,27 +30,9 @@ extension MMKVStorage {
     relativePath.contains("/") ? nil : MMKVStore.ID(rawValue: relativePath)
   }
 
-  private static func md5(_ string: String) -> String {
-    var digest = [UInt8](repeating: 0, count: 16)
-    string.withMMKVBytes { mmkv_md5($0, &digest) }
-    return digest.reduce(into: "") { hex, byte in
-      hex += byte < 16 ? "0" : ""
-      hex += String(byte, radix: 16)
-    }
-  }
-
-  /// The directory's path as the core spells it: absolute and normalized.
+  /// The directory's path as an open store spells it: absolute and normalized.
   private var resolvedPath: String {
-    var resolved = self.path
-    self.path.withMMKVBytes { path in
-      _ = forEachCallbackBytes { context, callback in
-        mmkv_resolve_directory(path, context, callback)
-        return true
-      } _: { buffer in
-        resolved = String(decoding: buffer, as: UTF8.self)
-      }
-    }
-    return resolved
+    StorePaths.normalizedRoot(self.path)
   }
 
   /// The paths the data file of the store with this identifier may have.
@@ -65,10 +40,10 @@ extension MMKVStorage {
     let directory = self.resolvedPath
     var paths = ["\(directory)/\(Self.relativePath(forID: id))"]
     #if os(Android)
-      // An older MMKV on Android named a store's files after a hash of their path. The core
-      // moves such a store to its proper name when it can, and goes on using the old name when
-      // it cannot.
-      paths.append("\(directory)/\(Self.md5("\(directory)/\(id.rawValue)"))")
+      // An older MMKV on Android named a store's files after a hash of their path. Opening
+      // such a store moves it to its proper name when it can, and goes on using the old name
+      // when it cannot.
+      paths.append("\(directory)/\(StoreStorage.legacyID(id: id.rawValue, root: directory))")
     #endif
     return paths
   }
@@ -77,108 +52,24 @@ extension MMKVStorage {
 // MARK: - Open stores
 
 extension MMKVStorage {
-  /// The data file of every store this process has opened, and the store's identifier.
-  ///
-  /// The core frees a store's instance when its files are removed, which would leave every
-  /// ``MMKVStore`` over it holding a dangling pointer, so removal is refused for these. The
-  /// lock is held across opening and removing, so that a store cannot be opened while it is
-  /// being removed.
-  private static let openStores = Lock([String: OpenStore]())
-
-  private struct OpenStore: Sendable, Hashable {
-    let id: MMKVStore.ID
-    let engine: MMKVConfiguration.Engine
-    /// The engine's ``MMKVEngine/instance``, which is what the store's state is filed under.
-    let instance: UInt
-
-    /// The Swift core's instance, which the C++ core does not know is open.
-    var swiftInstance: StoreInstance? {
-      self.engine == .swift ? StoreRegistry.instance(atAddress: self.instance) : nil
-    }
-  }
-
-  /// Runs `open`, and records the store as open once it returns the store's engine.
-  ///
-  /// - Parameters:
-  ///   - open: Returns the engine over the store's instance.
-  ///   - state: Returns the state of an engine's instance. It runs before the instance can be
-  ///     closed, so that the state it returns is not that of an instance that has been closed.
-  /// - Returns: The engine and its state.
-  func opening<E: MMKVEngine>(
-    id: MMKVStore.ID,
-    _ open: () throws(MMKVError) -> E,
-    state: (E) -> MMKVStoreState
-  ) throws(MMKVError) -> (engine: E, state: MMKVStoreState) {
-    try Self.openStores.withLock { openStores throws(MMKVError) in
-      let engine = try open()
-      let store = OpenStore(id: id, engine: engine.kind, instance: engine.instance)
-      for path in self.dataPaths(forID: id) {
-        openStores[path] = store
-      }
-      return (engine, state(engine))
-    }
-  }
-
-  /// Closes the instance of `engine`, and forgets that its store is open. The caller must make
-  /// sure that nothing is using the instance, or will.
-  static func close(_ engine: any MMKVEngine) {
-    let instance = engine.instance
-    Self.openStores.withLock { openStores in
-      openStores = openStores.filter { $0.value.instance != instance }
-      MMKVStoreState.remove(for: instance)
-      engine.close()
-    }
-  }
-
-  /// The identifier of the open store that has one of `dataPaths` as its data file, however
-  /// that file's path is spelled.
-  private static func openID(
-    forDataPaths dataPaths: [String],
-    in openStores: [String: OpenStore]
-  ) -> MMKVStore.ID? {
-    Self.openStore(forDataPaths: dataPaths, in: openStores)?.id
-  }
-
-  private static func openStore(
-    forDataPaths dataPaths: [String],
-    in openStores: [String: OpenStore]
-  ) -> OpenStore? {
-    func files(_ dataPath: String) -> [FileIdentity] {
-      [dataPath, dataPath + Self.crcSuffix].compactMap(FileIdentity.init(path:))
-    }
-    let targets = Set(dataPaths.flatMap(files))
-    for (openPath, store) in openStores {
-      if dataPaths.contains(openPath) || files(openPath).contains(where: targets.contains) {
-        return store
-      }
-    }
-    return nil
-  }
-
   /// The identifier the open store whose data file is at `relativePath` was opened with.
   func openID(forRelativePath relativePath: String) -> MMKVStore.ID? {
     let dataPath = "\(self.resolvedPath)/\(relativePath)"
-    return Self.openStores.withLock { Self.openID(forDataPaths: [dataPath], in: $0) }
+    return StoreRegistry.instance(atAnyOfDataPaths: [dataPath]).map {
+      MMKVStore.ID(rawValue: $0.id)
+    }
   }
 
   /// The open store with this identifier in this directory.
-  private func openStore(id: MMKVStore.ID) -> OpenStore? {
-    let dataPaths = self.dataPaths(forID: id)
-    return Self.openStores.withLock { Self.openStore(forDataPaths: dataPaths, in: $0) }
+  private func openStore(id: MMKVStore.ID) -> StoreInstance? {
+    StoreRegistry.instance(atAnyOfDataPaths: self.dataPaths(forID: id))
   }
 
   /// Every open store whose files are in this directory.
-  private var openStores: [OpenStore] {
-    let directories = [self.resolvedPath, "\(self.resolvedPath)/\(Self.hashedDirectoryName)"]
-    let identities = Set(directories.compactMap(FileIdentity.init(path:)))
-    let stores = Self.openStores.withLock { openStores in
-      openStores.filter { openPath, _ in
-        let directory = String(openPath[..<(openPath.lastIndex(of: "/") ?? openPath.startIndex)])
-        return directories.contains(directory)
-          || FileIdentity(path: directory).map(identities.contains) ?? false
-      }
-    }
-    return Array(Set(stores.values))
+  private var openStores: [StoreInstance] {
+    StoreRegistry.instances(
+      inAnyOfDirectories: [self.resolvedPath, "\(self.resolvedPath)/\(Self.hashedDirectoryName)"]
+    )
   }
 }
 
@@ -190,9 +81,7 @@ extension MMKVStorage {
   }
 
   func contains(id: MMKVStore.ID) -> Bool {
-    id.rawValue.withMMKVBytes { id in
-      self.path.withMMKVBytes { mmkv_storage_exists(id, $0) }
-    }
+    StoreStorage.exists(id: id.rawValue, rootDirectory: self.path)
   }
 
   /// The path of every store's data file, relative to the directory and in no particular order.
@@ -227,15 +116,15 @@ extension MMKVStorage {
   /// - Returns: Whether the store had files to remove.
   func remove(id: MMKVStore.ID) throws(MMKVError) -> Bool {
     guard !id.rawValue.isEmpty, !self.path.isEmpty else { return false }
-    return try Self.openStores.withLock { openStores throws(MMKVError) in
+    // The registry's lock is held across the check and the removal, so that the store cannot
+    // be opened in between.
+    return try StoreRegistry.withLock { () throws(MMKVError) in
       let dataPaths = self.dataPaths(forID: id)
-      if Self.openID(forDataPaths: dataPaths, in: openStores) != nil {
+      if StoreRegistry.instance(atAnyOfDataPaths: dataPaths) != nil {
         throw MMKVErrors.storeIsOpen(id: id, directory: self.directory)
       }
-      let didRemove = id.rawValue.withMMKVBytes { id in
-        self.path.withMMKVBytes { mmkv_remove_storage(id, $0) }
-      }
-      // The Swift core's journal of a rewrite that a process stopped in the middle of.
+      let didRemove = StoreStorage.remove(id: id.rawValue, rootDirectory: self.path)
+      // The journal of a rewrite that a process stopped in the middle of.
       for dataPath in dataPaths {
         removeFile(atPath: dataPath + Self.journalSuffix)
       }
@@ -244,22 +133,22 @@ extension MMKVStorage {
   }
 
   /// Removes the store whose data file is at `relativePath`, for a store whose identifier is
-  /// not known and which the core therefore cannot be asked to remove.
+  /// not known.
   ///
   /// - Returns: Whether the store had files to remove.
   func remove(relativePath: String) throws(MMKVError) -> Bool {
     guard !self.path.isEmpty else { return false }
-    return try Self.openStores.withLock { openStores throws(MMKVError) in
+    return try StoreRegistry.withLock { () throws(MMKVError) in
       let dataPath = "\(self.resolvedPath)/\(relativePath)"
       let crcPath = dataPath + Self.crcSuffix
-      if let id = Self.openID(forDataPaths: [dataPath], in: openStores) {
-        throw MMKVErrors.storeIsOpen(id: id, directory: self.directory)
+      if let open = StoreRegistry.instance(atAnyOfDataPaths: [dataPath]) {
+        throw MMKVErrors.storeIsOpen(id: MMKVStore.ID(rawValue: open.id), directory: self.directory)
       }
       guard FileIdentity(path: dataPath) != nil || FileIdentity(path: crcPath) != nil else {
         return false
       }
-      // The core's steps: every opener of the store locks its `.crc` file to write, so holding
-      // that lock waits for a write in progress.
+      // Every opener of the store locks its `.crc` file to write, so holding that lock waits
+      // for a write in progress.
       let didLock: Void? = withExclusiveFileLock(atPath: crcPath) {
         removeFile(atPath: dataPath)
         removeFile(atPath: crcPath)
@@ -277,11 +166,11 @@ extension MMKVStorage {
 
 extension MMKVStorage {
   /// Gives the files of the store with this identifier a data protection class: its two files,
-  /// and the Swift core's journal of a rewrite if one is there.
+  /// and the journal of a rewrite if one is there.
   ///
-  /// The core creates the files and maps them before this is called, so a new file has the
-  /// class it inherited until then. The class belongs to the file, so it holds for the core's
-  /// mapping, and for as long as the core rewrites the file in place.
+  /// The files are created and mapped before this is called, so a new file has the class it
+  /// inherited until then. The class belongs to the file, so it holds for the mapping, and for
+  /// as long as the file is rewritten in place.
   ///
   /// - Returns: The files that could not be given the class, and the error number of each.
   func setProtectionClass(
@@ -303,9 +192,7 @@ extension MMKVStorage {
   /// Whether the checksum recorded for the store with this identifier matches its data.
   func isValid(id: MMKVStore.ID) -> Bool {
     guard self.contains(id: id) else { return false }
-    return id.rawValue.withMMKVBytes { id in
-      self.path.withMMKVBytes { mmkv_storage_is_valid(id, $0) }
-    }
+    return StoreStorage.isValid(id: id.rawValue, rootDirectory: self.path)
   }
 
   /// Copies the store with this identifier into `backup`.
@@ -318,11 +205,7 @@ extension MMKVStorage {
       throw MMKVErrors.storeIsOpen(id: id, directory: backup.directory)
     }
     let didBackUp = try Self.entering(self.openStore(id: id).map { [$0] } ?? []) { _ in
-      id.rawValue.withMMKVBytes { id in
-        self.path.withMMKVBytes { path in
-          backup.path.withMMKVBytes { mmkv_backup_storage(id, path, $0) }
-        }
-      }
+      StoreStorage.backUp(id: id.rawValue, rootDirectory: self.path, to: backup.path)
     }
     guard didBackUp else {
       throw MMKVErrors.backupFailed(id: id, directory: self.directory, backup: backup.directory)
@@ -341,23 +224,15 @@ extension MMKVStorage {
       throw MMKVErrors.backupInvalid(id: id, backup: backup.directory)
     }
     let openStore = self.openStore(id: id)
-    // The C++ core refuses this for a store it has open itself.
-    if openStore?.swiftInstance?.isReadOnly == true {
-      throw MMKVErrors.restoreFailed(id: id, directory: self.directory, backup: backup.directory)
-    }
-    var restored = [MMKVStoreState]()
+    var restored = [StoreInstance]()
     defer {
-      for state in restored {
-        state.notifyWholeStore(.restoredFromBackup)
+      for instance in restored {
+        instance.listeners.notifyWholeStore(.restoredFromBackup)
       }
     }
-    let didRestore = try Self.entering(openStore.map { [$0] } ?? [], overwriting: true) { states in
-      restored = states
-      return id.rawValue.withMMKVBytes { id in
-        self.path.withMMKVBytes { path in
-          backup.path.withMMKVBytes { mmkv_restore_storage(id, path, $0) }
-        }
-      }
+    let didRestore = try Self.entering(openStore.map { [$0] } ?? []) { instances in
+      restored = instances
+      return StoreStorage.restore(id: id.rawValue, rootDirectory: self.path, from: backup.path)
     }
     guard didRestore else {
       throw MMKVErrors.restoreFailed(id: id, directory: self.directory, backup: backup.directory)
@@ -370,16 +245,14 @@ extension MMKVStorage {
   /// - Returns: The number of stores copied.
   func backUpAll(to backup: MMKVStorage) throws(MMKVError) -> Int {
     try self.checkIsNot(backup)
-    let openInBackup = backup.openStores.map(\.id).sorted()
+    let openInBackup = backup.openStores.map { MMKVStore.ID(rawValue: $0.id) }.sorted()
     guard openInBackup.isEmpty else {
       throw MMKVErrors.storesAreOpen(ids: openInBackup, directory: backup.directory)
     }
     let storeCount = try self.relativePaths().count
     guard storeCount > 0 else { return 0 }
     let count = try Self.entering(self.openStores) { _ in
-      self.path.withMMKVBytes { path in
-        backup.path.withMMKVBytes { mmkv_backup_all_storage(path, $0) }
-      }
+      StoreStorage.backUpAll(rootDirectory: self.path, to: backup.path)
     }
     guard count >= storeCount else {
       throw MMKVErrors.storesNotBackedUp(
@@ -403,17 +276,15 @@ extension MMKVStorage {
     for id in relativePaths.compactMap(Self.id(forRelativePath:)) where !backup.isValid(id: id) {
       throw MMKVErrors.backupInvalid(id: id, backup: backup.directory)
     }
-    var restored = [MMKVStoreState]()
+    var restored = [StoreInstance]()
     defer {
-      for state in restored {
-        state.notifyWholeStore(.restoredFromBackup)
+      for instance in restored {
+        instance.listeners.notifyWholeStore(.restoredFromBackup)
       }
     }
-    let count = try Self.entering(self.openStores, overwriting: true) { states in
-      restored = states
-      return self.path.withMMKVBytes { path in
-        backup.path.withMMKVBytes { mmkv_restore_all_storage(path, $0) }
-      }
+    let count = try Self.entering(self.openStores) { instances in
+      restored = instances
+      return StoreStorage.restoreAll(rootDirectory: self.path, from: backup.path)
     }
     guard count >= relativePaths.count else {
       throw MMKVErrors.storesNotRestored(
@@ -425,7 +296,7 @@ extension MMKVStorage {
     return count
   }
 
-  /// The core takes copying a directory onto itself for a success.
+  /// Copying a directory onto itself would otherwise pass for a success.
   private func checkIsNot(_ backup: MMKVStorage) throws(MMKVError) {
     let (path, backupPath) = (self.resolvedPath, backup.resolvedPath)
     let isSame =
@@ -436,36 +307,25 @@ extension MMKVStorage {
     }
   }
 
-  /// Runs `body`, which has the C++ core copy the files of `stores` under their file locks,
-  /// unless one of them is suspended or closed. None of them is closed until `body` returns.
+  /// Runs `body`, which copies the files of `stores` under their locks, unless one of them is
+  /// suspended or closed. None of them is closed until `body` returns.
   ///
-  /// The C++ core takes the lock of a store it has open itself. One the Swift core has open is a
-  /// closed store to it, so that store's instance is kept from its files meanwhile, and loads
-  /// them again if `body` overwrites them.
-  ///
-  /// The lock on the open stores is not held meanwhile, because `body` waits for the locks of
-  /// those stores, and a thread that holds one of them may be opening another store.
+  /// The registry's lock is not held meanwhile, because `body` waits for the locks of those
+  /// stores, and a thread that holds one of them may be opening another store.
   private static func entering<R>(
-    _ stores: [OpenStore],
-    overwriting: Bool = false,
-    _ body: ([MMKVStoreState]) -> R
+    _ stores: [StoreInstance],
+    _ body: ([StoreInstance]) -> R
   ) throws(MMKVError) -> R {
-    let states = stores.compactMap { MMKVStoreState.existing(for: $0.instance) }
     var entered = [StoreGate]()
     defer {
       for gate in entered {
         gate.leaveScope()
       }
     }
-    for state in states {
-      guard state.gate.enterScope() else { throw MMKVErrors.unavailable(state) }
-      entered.append(state.gate)
+    for instance in stores {
+      guard instance.gate.enterScope() else { throw MMKVErrors.unavailable(instance) }
+      entered.append(instance.gate)
     }
-    return StoreInstance.withFilesHandedOver(
-      stores.compactMap(\.swiftInstance),
-      reloading: overwriting
-    ) {
-      body(states)
-    }
+    return body(stores)
   }
 }

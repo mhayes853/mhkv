@@ -1,34 +1,28 @@
-import CSwiftMMKVCore
 import Foundation
 import Testing
 
-@testable import _SwiftMMKVCore
+@testable import SwiftMMKV
 
-// The Swift core's operations on a store's files, compared with the C++ core's on the same files.
+// The operations on a store's files that do not open it. `Reference/Tests` compares them with the
+// C++ core's on the same files.
 @Suite(.serialized) struct StoreStorageTests {
   private enum Files: CaseIterable {
     case none, dataOnly, metaOnly, both
   }
 
   @Test(arguments: Files.allCases, ["plain", "with/slash"])
-  private func `Existence Matches The C++ Core`(files: Files, id: String) throws {
+  private func `A Store Exists When Both Of Its Files Do`(files: Files, id: String) throws {
     let root = try makeFiles(files, id: id)
-    #expect(StoreStorage.exists(id: id, rootDirectory: root) == cxxExists(id: id, root: root))
     #expect(StoreStorage.exists(id: id, rootDirectory: root) == (files == .both))
   }
 
   @Test(arguments: Files.allCases, ["plain", "with/slash"])
-  private func `Removal Matches The C++ Core`(files: Files, id: String) throws {
-    let swiftRoot = try makeFiles(files, id: id)
-    let cxxRoot = try makeFiles(files, id: id)
-    #expect(
-      StoreStorage.remove(id: id, rootDirectory: swiftRoot) == cxxRemove(id: id, root: cxxRoot)
-    )
-    for root in [swiftRoot, cxxRoot] {
-      let dataPath = StorePaths.dataPath(id: id, root: StorePaths.normalizedRoot(root))
-      #expect(!FileManager.default.fileExists(atPath: dataPath))
-      #expect(!FileManager.default.fileExists(atPath: dataPath + ".crc"))
-    }
+  private func `Removal Deletes Whichever Files There Are`(files: Files, id: String) throws {
+    let root = try makeFiles(files, id: id)
+    #expect(StoreStorage.remove(id: id, rootDirectory: root) == (files != .none))
+    let dataPath = StorePaths.dataPath(id: id, root: StorePaths.normalizedRoot(root))
+    #expect(!FileManager.default.fileExists(atPath: dataPath))
+    #expect(!FileManager.default.fileExists(atPath: dataPath + ".crc"))
   }
 
   // Synchronous, with the removal on a thread of its own: removing holds the registry's lock
@@ -70,18 +64,5 @@ import Testing
       try Data(repeating: 0, count: 4_096).write(to: URL(fileURLWithPath: dataPath + ".crc"))
     }
     return root
-  }
-
-  private func cxxExists(id: String, root: String) -> Bool {
-    withBytes(id) { id in withBytes(root) { mmkv_storage_exists(id, $0) } }
-  }
-
-  private func cxxRemove(id: String, root: String) -> Bool {
-    withBytes(id) { id in withBytes(root) { mmkv_remove_storage(id, $0) } }
-  }
-
-  private func withBytes<R>(_ string: String, _ body: (mmkv_bytes) -> R) -> R {
-    var string = string
-    return string.withUTF8 { body(mmkv_bytes(bytes: $0.baseAddress, count: $0.count)) }
   }
 }

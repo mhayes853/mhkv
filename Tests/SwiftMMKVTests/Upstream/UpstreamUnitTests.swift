@@ -6,7 +6,7 @@ import Testing
 ///
 /// Upstream reads a missing key as the default value it passes in; the package reads it as
 /// `nil`, so the ports check for `nil` where upstream checks for its default.
-@Suite(.requires(.store)) struct UpstreamUnitTests {
+@Suite struct UpstreamUnitTests {
   // MARK: - Values
 
   @Test func `Bool Round Trips`() throws {
@@ -169,7 +169,7 @@ import Testing
     #expect(!store.set("V", forKey: String(repeating: "C", count: 70000)))
   }
 
-  @Test(.requires(.expiry)) func `Expiration Is Not Enabled When A Pair Would Overflow`() throws {
+  @Test func `Expiration Is Not Enabled When A Pair Would Overflow`() throws {
     // Upstream: UnitTest.cpp testOversizedKey
     let rootDirectory = temporaryRootDirectory()
     let store = try makeStore(id: "oversized", rootDirectory: rootDirectory)
@@ -222,7 +222,7 @@ import Testing
     }
   }
 
-  @Test(.requires(.expiry), .enabled(if: Int.bitWidth == 64))
+  @Test(.enabled(if: Int.bitWidth == 64))
   func `Expiring Values Too Large For The File Are Rejected`() throws {
     // Upstream: UnitTest.cpp testOversizedValue
     let store = try makeStore()
@@ -275,7 +275,7 @@ import Testing
     }
   }
 
-  @Test(.requires(.readOnly), arguments: 1...4)
+  @Test(arguments: 1...4)
   func `A Data File Shorter Than Its Header Opens Empty`(fileSize: Int) throws {
     // Upstream: UnitTest.cpp testTinyFileRecovery
     let rootDirectory = temporaryRootDirectory()
@@ -299,7 +299,7 @@ import Testing
     #expect(try files.dataFileSize() == fileSize)
   }
 
-  @Test(.requires(.readOnly), arguments: [false, true])
+  @Test(arguments: [false, true])
   func `A Read Only Store Recovers From The Last Confirmed Size Without Writing`(
     useLastConfirmed: Bool
   ) throws {
@@ -334,7 +334,7 @@ import Testing
 
   // MARK: - Expiration
 
-  @Test(.requires(.expiry)) func `The Longest Expiration Saturates`() throws {
+  @Test func `The Longest Expiration Saturates`() throws {
     // Upstream: UnitTest.cpp testExpirationOverflow
     let store = try makeStore()
     let bytes = Array("bytes".utf8)
@@ -364,13 +364,13 @@ import Testing
     #expect(store.count == 3)
   }
 
-  @Test(.requires(.expiry)) func `Expiring Values Of Every Short Length Round Trip`() throws {
+  @Test func `Expiring Values Of Every Short Length Round Trip`() throws {
     // Upstream: UnitTest.cpp testExpirationAlignment
     let store = try makeStore()
     try expectExpiringValuesOfEveryShortLengthRoundTrip(in: store)
   }
 
-  @Test(.requires(.expiry, .encryption))
+  @Test
   func `Encrypted Expiring Values Of Every Short Length Round Trip`() throws {
     // Upstream: UnitTest.cpp testExpirationAlignment
     let store = try makeStore(encryption: .aes128(key: "alignment-key"))
@@ -386,7 +386,7 @@ import Testing
     #expect(store.count == 4)
   }
 
-  @Test(.requires(.expiry))
+  @Test
   func `The First Read After Reopening Respects Expiration`() async throws {
     // Upstream: UnitTest.cpp testFirstReadAfterReopenRespectsExpiration
     let rootDirectory = temporaryRootDirectory()
@@ -401,13 +401,13 @@ import Testing
     #expect(reopened.value(forKey: "expired", as: UInt32.self) == nil)
   }
 
-  @Test(.requires(.expiry, .readOnly))
+  @Test
   func `A Read Only Store Filters Expired Keys`() async throws {
     // Upstream: UnitTest.cpp testReadOnlyExpiration
     try await expectReadOnlyStoreFiltersExpiredKeys(encryption: nil)
   }
 
-  @Test(.requires(.expiry, .readOnly, .encryption))
+  @Test
   func `A Read Only Encrypted Store Filters Expired Keys`() async throws {
     // Upstream: UnitTest.cpp testReadOnlyExpiration
     try await expectReadOnlyStoreFiltersExpiredKeys(encryption: .aes128(key: "expiration-key"))
@@ -442,7 +442,7 @@ import Testing
     #expect(try openReadOnly("live").value(forKey: "live", as: String.self) == "live")
   }
 
-  @Test(.requires(.expiry)) func `The First Write After Reopening Keeps Its Value`() throws {
+  @Test func `The First Write After Reopening Keeps Its Value`() throws {
     // Upstream: UnitTest.cpp testFirstWriteAfterReopenPreservesValue
     let rootDirectory = temporaryRootDirectory()
     let store = try makeStore(id: "first-write-expiration", rootDirectory: rootDirectory)
@@ -460,7 +460,7 @@ import Testing
     #expect(reopened.value(forKey: "existing", as: String.self) == "persisted")
   }
 
-  @Test(.requires(.expiry)) func `The First Write After Reopening Works For Every Type`() throws {
+  @Test func `The First Write After Reopening Works For Every Type`() throws {
     // Upstream: UnitTest.cpp testFirstWriteAfterReopenOverloads
     let rootDirectory = temporaryRootDirectory()
     let store = try makeStore(id: "first-write-expiration-overloads", rootDirectory: rootDirectory)
@@ -509,7 +509,7 @@ import Testing
 
   // MARK: - Encryption
 
-  @Test(.requires(.encryption)) func `Rekeying With The Same Key Switches To AES-256`() throws {
+  @Test func `Rekeying With The Same Key Switches To AES-256`() throws {
     // Upstream: UnitTest.cpp testCryptoRandomAndWipe
     let rootDirectory = temporaryRootDirectory()
     let key = "0123456789abcdef"
@@ -532,7 +532,7 @@ import Testing
     #expect(reopened.value(forKey: "value", as: String.self) == "payload")
   }
 
-  @Test(.requires(.encryption), arguments: [128, 300])
+  @Test(arguments: [128, 300])
   func `Decrypting Fails While A Key Is Too Long For A Plain Store`(valueSize: Int) throws {
     // Upstream: UnitTest.cpp testDecryptToPlainKeyLimit
     let rootDirectory = temporaryRootDirectory()

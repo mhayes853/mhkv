@@ -1,7 +1,8 @@
 # swift-mmkv
 
-A Swift wrapper around the C++ core of [MMKV](https://github.com/Tencent/MMKV), Tencent's
-memory-mapped key-value store, for native apps on Apple platforms and Android.
+A Swift implementation of [MMKV](https://github.com/Tencent/MMKV), Tencent's memory-mapped
+key-value store, for native apps on Apple platforms and Android. It reads and writes the files
+MMKV does, and shares them with MMKV the way MMKV's own processes share them.
 
 It exists for teams moving an app from React Native to native code. A store written by
 [react-native-mmkv](https://github.com/mrousavy/react-native-mmkv) can be read and written from
@@ -35,8 +36,8 @@ targets: [
 ]
 ```
 
-The package needs Swift 6.3 or later. Consumers do not need C++ interoperability: the core is
-reached through a C interface.
+The package needs Swift 6.3 or later. It is written in Swift, with a little C for AES and
+checksums, so it needs neither C++ interoperability nor a C++ standard library.
 
 ## Values
 
@@ -120,11 +121,17 @@ struct UserID: MMKVValue {
 An integer that a `Double` cannot hold exactly, which starts beyond 2 to the power of 53, is not
 stored, and a stored number that is not a whole number reads as `nil`.
 
-Raw bytes are read through a `RawSpan` without this package copying them:
+Raw bytes are read through a `RawSpan` without being copied, straight out of the mapped file
+when the store is not encrypted:
 
 ```swift
 let count = store.withBytes(forKey: "avatar") { $0.byteCount }
 ```
+
+The body runs with the store's lock held, so that nothing moves the bytes under it. It must not
+use the store, which stops the process, and it should be short, because other threads that use
+the store wait for it. To keep the bytes, read the key as `[UInt8]`, or copy them into a buffer
+with `copyBytes(forKey:into:)`.
 
 `set(unsafeBytes:forKey:)` and `withUnsafeBytes(forKey:)` do the same with an
 `UnsafeRawBufferPointer`, for handing bytes to and from C.
@@ -626,9 +633,8 @@ A listener is given one batch for each change, and a batch is one of three kinds
 - `localKeys` holds the keys one operation set or removed through this package, in this process,
   each once. An operation is one call, or everything the body of a `withExclusiveLock` does, so
   a body that writes three keys is one batch of three, delivered after all three are written.
-- `externalKeys` holds the keys another process, or another copy of MMKV, set or removed. On the
-  Swift engine, a multi-process store watches for external changes automatically while it has
-  listeners—using push notifications between `swift-mmkv` instances (Darwin notifications on
+- `externalKeys` holds the keys another process, or another copy of MMKV, set or removed. A
+  multi-process store watches for external changes automatically while it has listeners—using push notifications between `swift-mmkv` instances (Darwin notifications on
   Apple platforms and `inotify` on Linux and Android) and lock-free metadata polling (every
   250 ms by default) for other writers such as `react-native-mmkv`. Configure this with
   `MMKVConfiguration.externalChanges` (`.default`, `.notificationsOnly`,
@@ -638,12 +644,11 @@ A listener is given one batch for each change, and a batch is one of three kinds
   the store couldn't tell (`.externalChange`), or the store being resumed, restored from a
   backup, or closed. Closing gives the last batch a listener receives.
 
-Only multi-process stores on the Swift engine tell which keys another process changed. They
-start once something subscribes to them, since telling takes a fingerprint of each value: the
-value itself when it is at most seven bytes, and a 64-bit hash of it otherwise. The keys are
-read from what the other process wrote to the files, so that process can run either engine, or
-another app's copy of MMKV. A store on the C++ engine reports every external change as
-`.wholeStore(.externalChange)`.
+A multi-process store tells which keys another process changed. It starts once something
+subscribes to it, since telling takes a fingerprint of each value: the value itself when it is
+at most seven bytes, and a 64-bit hash of it otherwise. The keys are read from what the other
+process wrote to the files, so that process can run this package, react-native-mmkv, or any
+other copy of MMKV.
 
 `isExternal` says whether the change came from elsewhere, and `hasChangeCandidate(forKey:)` and
 `hasChangeCandidates(underKey:)` whether a batch may have changed a key, or the keys under a
@@ -1240,15 +1245,18 @@ the header declares is implemented.
 - File protection is tested by reading the class of a store's files back, on macOS and the iOS
   simulator. What a locked device does with those files has not been checked on one.
 
-## The vendored core
+## MMKV's C++ core
 
-`Sources/CSwiftMMKVCore/mmkv` is an unmodified copy of MMKV's `Core` directory, under MMKV's
-BSD 3-Clause license (see `LICENSE.TXT` there). Everything this package changes about it is done
-from `Package.swift` and the files beside it. To update it:
+The library links no C++. `Reference/` is a package of its own that holds an unmodified copy of
+MMKV's `Core` directory (v2.4.3), under MMKV's BSD 3-Clause license, which the library is held
+to:
 
 ```sh
-Scripts/vendor-mmkv.sh v2.4.3
-swift build && Scripts/check-symbols.sh
+swift test --package-path Reference          # the library against the C++ core
+cd Benchmarks && swift package benchmark     # and timed against it
 ```
 
-`check-symbols.sh` fails if the new version defines a global symbol that is not yet renamed.
+See [`Reference/README.md`](Reference/README.md) for what its tests cover, how to update the
+copy, and how to write the fixture files the library's own tests read. How the library came to
+replace the C++ core, and where it differs from it on purpose, is in
+[`Docs/swift-core-migration.md`](Docs/swift-core-migration.md).

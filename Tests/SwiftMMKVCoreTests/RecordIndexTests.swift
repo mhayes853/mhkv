@@ -1,6 +1,6 @@
 import Testing
 
-@testable import _SwiftMMKVCore
+@testable import SwiftMMKV
 
 @Suite struct RecordIndexTests {
   @Test func `Finds Every Key It Holds And None It Does Not`() {

@@ -1,7 +1,7 @@
-@_spi(Engines) import SwiftMMKV
+import SwiftMMKV
 import Testing
 
-@Suite(.requires(.store)) struct MMKVStoreKeySubscriptionTests {
+@Suite struct MMKVStoreKeySubscriptionTests {
   @Test func `Reports Changes To Its Key Only`() throws {
     let store = try makeStore()
     let recorder = ValueRecorder<Bool>()
@@ -51,7 +51,7 @@ import Testing
     #expect(recorder.all == [nil])
   }
 
-  @Test(.requires(.multiProcess))
+  @Test
   func `Delivers The Value Again After A Change Made Outside The Store`() throws {
     let (other, store) = try makeLinkedStores(mode: .multiProcess)
     let recorder = ValueRecorder<String?>()
@@ -62,8 +62,8 @@ import Testing
     other.set("blob", forKey: "username")
     store.checkForExternalChanges()
 
-    // The Swift engine tells that the first change was to another key. The C++ engine cannot.
-    #expect(recorder.all == (engineUnderTest == .swift ? [nil, "blob"] : [nil, nil, "blob"]))
+    // The first change was to another key.
+    #expect(recorder.all == [nil, "blob"])
     subscription.cancel()
   }
 
@@ -88,7 +88,7 @@ import Testing
   }
 }
 
-@Suite(.requires(.store)) struct MMKVValuesTests {
+@Suite struct MMKVValuesTests {
   @Test func `Starts With The Current Value And Follows Each Change`() async throws {
     let store = try makeStore()
     store.set(0.5, forKey: "volume")
@@ -162,7 +162,7 @@ import Testing
     #expect(await task.value == 1)
   }
 
-  @Test(.requires(.multiProcess))
+  @Test
   func `Follows A Change Made Outside The Store Once It Is Noticed`() async throws {
     let (other, store) = try makeLinkedStores(mode: .multiProcess)
     var values = store.values(forKey: "username", as: String.self).makeAsyncIterator()

@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import _SwiftMMKVCore
+@testable import SwiftMMKV
 
 // What a store holds after its process stops at each point of rewriting its file. A rewrite's
 // writes to the mapped files cannot be interrupted from here, so each test builds the files a

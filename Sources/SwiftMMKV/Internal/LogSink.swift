@@ -1,14 +1,11 @@
-import CSwiftMMKVCore
-
 #if Logging
   import Logging
 #endif
 
 /// Where the core's log messages go, for ``MMKVLog``.
 ///
-/// The shim prints messages itself until a callback is installed, so a callback is only
-/// installed while there is somewhere in Swift to send them: a handler, or with the `Logging`
-/// trait a logger.
+/// The core prints messages itself until it is given a handler, so it is only given one while
+/// there is somewhere to send them: a handler of the app's, or with the `Logging` trait a logger.
 enum LogSink {
   typealias Handler = @Sendable (MMKVLog.Message) -> Void
 
@@ -31,17 +28,17 @@ enum LogSink {
   private static let destination = Lock(Destination())
 
   static var minimumLevel: MMKVLog.Level? {
-    get { MMKVLog.Level(rawValue: Int(mmkv_log_level())) }
-    set { mmkv_set_log_level(Int32(newValue?.rawValue ?? Int(MMKV_LOG_NONE))) }
+    get { Log.minimumLevel.flatMap { MMKVLog.Level(rawValue: Int($0.rawValue)) } }
+    set { Log.minimumLevel = newValue.flatMap { Log.Level(rawValue: Int32($0.rawValue)) } }
   }
 
   static func setHandler(_ handler: Handler?) {
     self.destination.withLock { destination in
       destination.handler = handler
       #if Logging
-        mmkv_set_log_callback(self.callback)
+        Log.setHandler(self.callback)
       #else
-        mmkv_set_log_callback(handler == nil ? nil : self.callback)
+        Log.setHandler(handler == nil ? nil : self.callback)
       #endif
     }
   }
@@ -64,17 +61,17 @@ enum LogSink {
     }
 
     private static let installLoggerCallback: Void = {
-      mmkv_set_log_callback(LogSink.callback)
+      Log.setHandler(LogSink.callback)
     }()
   #endif
 
-  private static let callback: mmkv_log_callback = { level, file, line, function, text in
-    guard let level = MMKVLog.Level(rawValue: Int(level)) else { return }
+  private static let callback: Log.Handler = { level, text, file, function, line in
+    guard let level = MMKVLog.Level(rawValue: Int(level.rawValue)) else { return }
     let message = MMKVLog.Message(
       level: level,
-      text: String(text),
-      file: String(file),
-      function: String(function),
+      text: text,
+      file: "\(file)",
+      function: "\(function)",
       line: Int(line)
     )
     LogSink.deliver(message)
@@ -118,14 +115,5 @@ enum LogSink {
       let handler = self.destination.withLock { $0.handler }
       handler?(message)
     #endif
-  }
-}
-
-extension String {
-  fileprivate init(_ bytes: mmkv_bytes) {
-    self.init(
-      decoding: UnsafeRawBufferPointer(start: bytes.bytes, count: bytes.count),
-      as: UTF8.self
-    )
   }
 }

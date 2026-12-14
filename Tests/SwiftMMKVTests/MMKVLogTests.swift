@@ -31,7 +31,7 @@ import Testing
     #expect(MMKVLog.Level.allCases.map(\.description) == ["info", "warning", "error"])
   }
 
-  @Test(.requires(.logging)) func `The Handler Receives Messages At Or Above The Minimum Level`()
+  @Test func `The Handler Receives Messages At Or Above The Minimum Level`()
     throws
   {
     defer { resetLogging() }
@@ -45,12 +45,12 @@ import Testing
     let messages = recorder.all.filter { $0.text.contains(id.rawValue) }
     let message = try #require(messages.first)
     #expect(message.level == .info)
-    #expect(message.file.hasSuffix(".cpp"))
+    #expect(message.file.hasSuffix(".swift"))
     #expect(!message.function.isEmpty)
     #expect(message.line > 0)
   }
 
-  @Test(.requires(.logging)) func `Messages Below The Minimum Level Are Dropped`() throws {
+  @Test func `Messages Below The Minimum Level Are Dropped`() throws {
     defer { resetLogging() }
     let recorder = ValueRecorder<MMKVLog.Message>()
     MMKVLog.minimumLevel = .warning
@@ -62,7 +62,7 @@ import Testing
     #expect(!recorder.all.contains { $0.text.contains(id.rawValue) })
   }
 
-  @Test(.requires(.logging)) func `Nothing Is Logged Without A Minimum Level`() throws {
+  @Test func `Nothing Is Logged Without A Minimum Level`() throws {
     defer { resetLogging() }
     let recorder = ValueRecorder<MMKVLog.Message>()
     MMKVLog.minimumLevel = nil
@@ -73,7 +73,7 @@ import Testing
     #expect(recorder.all.isEmpty)
   }
 
-  @Test(.requires(.logging)) func `A Removed Handler No Longer Receives Messages`() throws {
+  @Test func `A Removed Handler No Longer Receives Messages`() throws {
     defer { resetLogging() }
     let recorder = ValueRecorder<MMKVLog.Message>()
     MMKVLog.minimumLevel = .info
@@ -88,7 +88,7 @@ import Testing
   }
 
   #if Logging
-    @Test(.requires(.logging)) func `Messages Go To The Logger`() throws {
+    @Test func `Messages Go To The Logger`() throws {
       defer { resetLogging() }
       let recorder = ValueRecorder<RecordingLogHandler.Entry>()
       var logger = Logger(label: "test") { _ in RecordingLogHandler(recorder: recorder) }
@@ -101,7 +101,7 @@ import Testing
       let entry = try #require(recorder.all.first { $0.message.contains(id.rawValue) })
       #expect(entry.level == .info)
       #expect(entry.source == "MMKV")
-      #expect(entry.file.hasSuffix(".cpp"))
+      #expect(entry.file.hasSuffix(".swift"))
       #expect(!entry.function.isEmpty)
       #expect(entry.line > 0)
     }
@@ -121,7 +121,7 @@ import Testing
       #expect(MMKVLog.logger.label == "test")
     }
 
-    @Test(.requires(.logging)) func `The Minimum Level Can Be Stricter Than The Logger`() throws {
+    @Test func `The Minimum Level Can Be Stricter Than The Logger`() throws {
       defer { resetLogging() }
       let recorder = ValueRecorder<RecordingLogHandler.Entry>()
       var logger = Logger(label: "test") { _ in RecordingLogHandler(recorder: recorder) }
@@ -135,7 +135,7 @@ import Testing
       #expect(!recorder.all.contains { $0.message.contains(id.rawValue) })
     }
 
-    @Test(.requires(.logging)) func `A Handler Takes Over From The Logger Until It Is Removed`()
+    @Test func `A Handler Takes Over From The Logger Until It Is Removed`()
       throws
     {
       defer { resetLogging() }
@@ -188,7 +188,7 @@ extension MMKVLogTests {
     #expect(swiftmmkv_log_minimum_level() == SWIFTMMKV_LOG_ERROR)
   }
 
-  @Test(.requires(.logging, .cInterface))
+  @Test
   func `The C Interface's Handler Receives Messages Until It Is Replaced`() throws {
     defer { resetLogging() }
     let first = CCallbackRecorder()
@@ -202,7 +202,7 @@ extension MMKVLogTests {
     let message = try #require(first.events.first { $0.contains(firstID.rawValue) })
     let fields = message.split(separator: " ", maxSplits: 3)
     #expect(fields[0] == "\(SWIFTMMKV_LOG_INFO)")
-    #expect(fields[1].contains(".cpp:"))
+    #expect(fields[1].contains(".swift:"))
     #expect(!fields[2].isEmpty)
     #expect(first.releases == 0)
 

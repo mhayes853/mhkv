@@ -1,5 +1,5 @@
 import Foundation
-@_spi(Engines) import SwiftMMKV
+import SwiftMMKV
 import Testing
 
 // Helpers for the ports of MMKV's own tests. They reach a store only through the public API and

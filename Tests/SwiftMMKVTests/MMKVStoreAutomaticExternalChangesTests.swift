@@ -1,5 +1,5 @@
 import Foundation
-@_spi(Engines) @testable import SwiftMMKV
+@testable import SwiftMMKV
 import Testing
 
 #if canImport(Darwin)
@@ -14,9 +14,8 @@ import Testing
   import Musl
 #endif
 
-/// Automatic external-change detection (polling and cross-process notifications) on the Swift
-/// engine.
-@Suite(.requires(.store, .multiProcess, .externalKeys))
+/// Automatic external-change detection (polling and cross-process notifications).
+@Suite
 struct MMKVStoreAutomaticExternalChangesTests {
   /// Waits up to `timeout` until `condition` returns `true`.
   private func waitUntil(
@@ -95,30 +94,6 @@ struct MMKVStoreAutomaticExternalChangesTests {
 
     other.removeValue(forKey: "volume")
     #expect(await values.next() == .some(nil))
-  }
-
-  @Test func `Detects Writes Made By The C++ Engine Automatically`() async throws {
-    let directory = temporaryRootDirectory()
-    let cxx = try makeStore(
-      id: "interop-auto",
-      rootDirectory: directory,
-      mode: .multiProcess,
-      engine: .cxx
-    )
-    let swift = try makeStore(
-      id: "interop-auto",
-      rootDirectory: directory,
-      mode: .multiProcess,
-      externalChanges: .polling(every: .milliseconds(10), notifications: false),
-      engine: .swift
-    )
-    let recorder = ChangeRecorder()
-    let subscription = swift.subscribe(recorder.record)
-    defer { subscription.cancel() }
-
-    cxx.set("from-react-native", forKey: "token")
-    #expect(await self.waitUntil { recorder.all == [.externalKey("token")] })
-    #expect(swift.value(forKey: "token", as: String.self) == "from-react-native")
   }
 
   @Test func `Manual Configuration Does Not Check Until Asked`() async throws {
@@ -447,8 +422,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
         id: id,
         rootDirectory: directory,
         mode: .multiProcess,
-        externalChanges: .notificationsOnly,
-        engine: .swift
+        externalChanges: .notificationsOnly
       )
 
       let received = ValueRecorder<(changes: [Change], values: [Int?])>()
@@ -541,8 +515,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
         id: MMKVStore.ID(rawValue: id),
         rootDirectory: directory,
         mode: .multiProcess,
-        externalChanges: .notificationsOnly,
-        engine: .swift
+        externalChanges: .notificationsOnly
       )
       _ = store.count
       #expect(FileManager.default.createFile(atPath: readyPath, contents: Data()))
