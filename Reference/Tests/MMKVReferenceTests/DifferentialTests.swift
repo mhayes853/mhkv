@@ -445,7 +445,7 @@ import Testing
 
   /// The lock the library takes on a multi-process store must be the one the C++ core takes, or
   /// a store shared with react-native-mmkv would not be protected.
-  @Test func `Each Core's Exclusive Lock Keeps The Other Out`() async throws {
+  @Test func `Each Core's Exclusive Lock Keeps The Other Out`() throws {
     let (cxx, swift) = try makeSharedStores(id: "locked", rootDirectory: temporaryRootDirectory())
     for (holder, other) in [(cxx, swift), (swift, cxx)] {
       other.set(.bool(true), forKey: "key")
@@ -453,6 +453,7 @@ import Testing
       let isHolding = DispatchSemaphore(value: 0)
       let release = DispatchSemaphore(value: 0)
       let released = DispatchSemaphore(value: 0)
+      let written = DispatchSemaphore(value: 0)
       // A thread of its own: the lock belongs to the thread that took it.
       Thread {
         holder.withExclusiveLock {
@@ -463,14 +464,16 @@ import Testing
       }
       .start()
       isHolding.wait()
-      let writer = Task.detached {
+      Thread {
         other.set(.bool(false), forKey: "key")
         didWrite.set()
+        written.signal()
       }
-      try await Task.sleep(for: .milliseconds(200))
+      .start()
+      Thread.sleep(forTimeInterval: 0.2)
       #expect(!didWrite.isSet, "\(other.core) wrote while \(holder.core) held the lock")
       release.signal()
-      await writer.value
+      written.wait()
       released.wait()
       #expect(didWrite.isSet)
     }
