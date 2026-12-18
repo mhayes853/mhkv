@@ -126,6 +126,7 @@ import Testing
     let store = try makeStore(id: id, rootDirectory: rootDirectory)
     #expect(store.count == 0)
     #expect(!store.set("value", forKey: "other"))
+    #expect(!store.set("value", forKey: "other", expiry: .after(.seconds(60))))
     store.trim()
     expectError(.rekeyFailed) {
       try store.rekey(.aes128(key: "another key"))

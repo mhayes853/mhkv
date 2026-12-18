@@ -50,6 +50,7 @@ extension StoreState {
       Log.warning("[\(self.id)] file not valid")
       return false
     }
+    guard self.checkDecodable() else { return false }
     let hasExpireFlag = self.metaInfo.hasFlag(MetaInfo.Flag.enableKeyExpire)
     var records = [(key: StoreKey, value: [UInt8])]()
     if !hasExpireFlag {
