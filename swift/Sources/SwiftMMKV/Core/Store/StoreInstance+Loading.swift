@@ -288,10 +288,10 @@ extension StoreState {
   /// Deletes a file that cannot even be read, so that it is created again (`checkFileHasDiskError`).
   /// Only done the first time the instance loads.
   mutating func checkFileHasDiskError() {
-    if self.isSecondLoad {
+    if self.hasStartedLoading {
       return
     }
-    self.isSecondLoad = true
+    self.hasStartedLoading = true
     if Self.isDiskOfMMAPFileCorrupted(&self.metaFile, fileSystem: self.fileSystem) {
       self.metaFile.clearMemoryCache()
       self.deleteOrRenameFile(self.metaFile.path)

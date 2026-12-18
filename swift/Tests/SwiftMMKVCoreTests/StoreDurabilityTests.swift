@@ -120,11 +120,15 @@ import Testing
     #expect(makeStore(root: root, isMultiProcess: false).int32(forKey: "original") == 42)
   }
 
-  @Test func `What Was Synced Survives Losing What Was Written Afterwards`() throws {
+  @Test(arguments: [false, true])
+  func `What Was Synced Survives Losing What Was Written Afterwards`(
+    releaseBeforeSync: Bool
+  ) throws {
     let root = temporaryDirectory()
     let store = makeStore(root: root, isMultiProcess: false)
     _ = store.set(.int32(1), forKey: "first", expiresInSeconds: 0)
     _ = store.set(.int32(2), forKey: "second", expiresInSeconds: 0)
+    if releaseBeforeSync { store.clearMemoryCache() }
     store.sync()
     let syncedData = try readFile(atPath: "\(root)/store")
 

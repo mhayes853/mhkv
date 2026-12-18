@@ -184,7 +184,7 @@ struct StoreState: ~Copyable {
   var crcDigest: UInt32 = 0
   var needLoadFromFile = true
   var hasFullWriteback = false
-  var isSecondLoad = false
+  var hasStartedLoading = false
   /// Whether the data last loaded had its checksum but could not be decoded, which means the
   /// store was opened with the wrong encryption key, or with none. Nothing is written over such
   /// data except by ``clearAll(keepSpace:)``.
@@ -1068,14 +1068,16 @@ extension StoreState {
   /// size and checksum the data once had stay valid until the next rewrite, which records its
   /// own, because records are only ever appended in between.
   mutating func checkpoint() {
-    guard !self.needLoadFromFile, self.isFileValid else { return }
+    // Releasing memory unmaps the data, but does not flush or confirm earlier writes.
+    // Leave a store that has never loaded alone.
+    guard self.hasStartedLoading, !self.isReadOnly else { return }
     self.lockProcess(.exclusive)
     defer { self.unlockProcess(.exclusive) }
     // What another process appended is part of what the drive is given.
     self.checkLoadData()
-    guard self.isFileValid, self.file.syncToDrive(), self.metaFile.isFileValid else { return }
+    guard self.isFileValid, self.file.syncToDrive() else { return }
     let size = UInt32(truncatingIfNeeded: self.actualSize)
-    if !self.isReadOnly && !self.hasUndecodableData
+    if !self.hasUndecodableData
       && (self.metaInfo.lastActualSize != size || self.metaInfo.lastCRCDigest != self.crcDigest)
     {
       self.metaInfo.lastActualSize = size
