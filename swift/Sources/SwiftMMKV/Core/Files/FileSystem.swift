@@ -36,7 +36,6 @@ struct FileSystem: Sendable {
   var flushToDrive: @Sendable (_ descriptor: Int32) -> Int32
   var flock: @Sendable (_ descriptor: Int32, _ operation: Int32) -> Int32
   var unlink: @Sendable (_ path: String) -> Int32
-  var rename: @Sendable (_ source: String, _ destination: String) -> Int32
 
   static let live = FileSystem(
     open: systemOpen,
@@ -65,8 +64,7 @@ struct FileSystem: Sendable {
       #endif
     },
     flock: systemFlock,
-    unlink: systemUnlink,
-    rename: systemRename
+    unlink: systemUnlink
   )
 }
 
@@ -117,9 +115,6 @@ struct FileSystem: Sendable {
   flock(descriptor, operation)
 }
 @Sendable private func systemUnlink(_ path: String) -> Int32 { unlink(path) }
-@Sendable private func systemRename(_ source: String, _ destination: String) -> Int32 {
-  rename(source, destination)
-}
 
 /// The memory page size, which MMKV calls `DEFAULT_MMAP_SIZE`: every file is a multiple of it.
 let pageSize = Int(getpagesize())

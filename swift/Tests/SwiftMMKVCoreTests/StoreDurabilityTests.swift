@@ -121,6 +121,46 @@ import Testing
     #expect(makeStore(root: stopped, isMultiProcess: false).int32(forKey: "key") == 1)
   }
 
+  @Test(arguments: [false, true], [1, 2])
+  func `A Transient Read Error Does Not Delete Either Store File`(
+    readOnly: Bool,
+    failingRead: Int
+  ) throws {
+    let root = temporaryDirectory()
+    let original = makeStore(root: root, isMultiProcess: false)
+    #expect(original.set(.int32(42), forKey: "original", expiresInSeconds: 0))
+    original.sync()
+    let data = try readFile(atPath: "\(root)/store")
+    let metadata = try readFile(atPath: "\(root)/store.crc")
+
+    let reads = LockedValue(0)
+    var fileSystem = FileSystem.live
+    fileSystem.read = { descriptor, buffer, count in
+      reads.set(reads.get() + 1)
+      if reads.get() == failingRead {
+        errno = EIO
+        return -1
+      }
+      return FileSystem.live.read(descriptor, buffer, count)
+    }
+    let configuration = StoreConfiguration(
+      id: "store",
+      rootDirectory: root,
+      isMultiProcess: false,
+      isReadOnly: readOnly,
+      fileSystem: fileSystem
+    )
+    let store = StoreInstance(configuration, root: root)
+    if readOnly {
+      _ = store.count
+    } else {
+      #expect(!store.set(.int32(1), forKey: "other", expiresInSeconds: 0))
+    }
+    #expect(try readFile(atPath: "\(root)/store") == data)
+    #expect(try readFile(atPath: "\(root)/store.crc") == metadata)
+    #expect(store.int32(forKey: "original") == 42)
+  }
+
   @Test func `A Failed Metadata Open Keeps The Data File Intact`() throws {
     let root = temporaryDirectory()
     let original = makeStore(root: root, isMultiProcess: false)

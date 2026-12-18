@@ -14,8 +14,7 @@ extension StoreState {
   /// Reads the metadata, validates the data, and builds the index (`loadFromFile`).
   mutating func loadFromFile() {
     self.hasUndecodableData = false
-    self.prepareFilesForLoad()
-    guard self.metaFile.isFileValid else { return }
+    guard self.prepareFilesForLoad() else { return }
     if self.metaInfo.version >= MetaInfo.Version.randomIV {
       self.crypter?.resetIV(self.metaInfo.rawVector)
     }
@@ -89,24 +88,48 @@ extension StoreState {
     self.needLoadFromFile = false
   }
 
-  private mutating func prepareFilesForLoad() {
+  private mutating func prepareFilesForLoad() -> Bool {
     // Upgrading for journal recovery can let another process resize or rewrite the store.
     // Read both the mapping size and the metadata after that window has closed.
-    let checkJournal = !self.isReadOnly && (self.fileSystem.fileSizeAtPath(self.journalPath) ?? 0) > 0
+    let checkJournal =
+      !self.isReadOnly && (self.fileSystem.fileSizeAtPath(self.journalPath) ?? 0) > 0
     if checkJournal { self.lockProcess(.exclusive) }
     defer { if checkJournal { self.unlockProcess(.exclusive) } }
-    self.loadMetaInfoAndCheck()
-    // Without metadata the default size and checksum can make a populated store look empty.
-    guard self.metaFile.isFileValid else { return }
+    if !self.metaFile.isFileValid {
+      self.metaFile.reloadFromFile()
+    }
+    guard self.metaFile.isFileValid else {
+      Log.error("file [\(self.crcPath)] not valid")
+      return false
+    }
     // Another process may have resized the file since this instance mapped it.
     if !self.file.isFileValid
       || (self.isMultiProcess && self.file.actualFileSize != self.file.size)
     {
       self.file.reloadFromFile(expectedCapacity: self.expectedCapacity)
     }
+    guard self.file.isFileValid else {
+      Log.error("file [\(self.path)] not valid")
+      self.needLoadFromFile = true
+      return false
+    }
+    if !self.hasStartedLoading {
+      // A read error can be transient. Keep both files and the metadata lock, refuse writes
+      // through the data mapping, and try the load again on the next operation.
+      guard Self.canRead(&self.metaFile, fileSystem: self.fileSystem),
+        Self.canRead(&self.file, fileSystem: self.fileSystem)
+      else {
+        self.file.clearMemoryCache()
+        self.needLoadFromFile = true
+        return false
+      }
+      self.hasStartedLoading = true
+    }
+    self.loadMetaInfoAndCheck()
     if checkJournal && self.isFileValid && self.recoverInterruptedRewrite() {
       self.loadMetaInfoAndCheck()
     }
+    return true
   }
 
   /// Loads again if another process changed the store since this load read the metadata, with
@@ -259,16 +282,6 @@ extension StoreState {
   // MARK: - Metadata
 
   mutating func loadMetaInfoAndCheck() {
-    if !self.metaFile.isFileValid {
-      self.metaFile.reloadFromFile()
-    }
-    if self.metaFile.isFileValid {
-      self.checkFileHasDiskError()
-    }
-    guard self.metaFile.isFileValid else {
-      Log.error("file [\(self.crcPath)] not valid")
-      return
-    }
     self.metaInfo = MetaInfo(reading: self.metaFile.memory!)
     self.enableKeyExpire =
       self.metaInfo.version >= MetaInfo.Version.flag
@@ -295,60 +308,24 @@ extension StoreState {
     }
   }
 
-  /// Deletes a file that cannot even be read, so that it is created again (`checkFileHasDiskError`).
-  /// Only done the first time the instance loads.
-  mutating func checkFileHasDiskError() {
-    if self.hasStartedLoading {
-      return
-    }
-    self.hasStartedLoading = true
-    if Self.isDiskOfMMAPFileCorrupted(&self.metaFile, fileSystem: self.fileSystem) {
-      self.metaFile.clearMemoryCache()
-      self.deleteOrRenameFile(self.metaFile.path)
-      self.metaFile.reloadFromFile()
-    }
-    if !self.file.isFileValid {
-      self.file.reloadFromFile(expectedCapacity: self.expectedCapacity)
-    }
-    guard self.file.isFileValid else {
-      Log.error("file [\(self.path)] not valid")
-      return
-    }
-    if Self.isDiskOfMMAPFileCorrupted(&self.file, fileSystem: self.fileSystem) {
-      self.file.clearMemoryCache()
-      self.deleteOrRenameFile(self.file.path)
-      self.file.reloadFromFile(expectedCapacity: self.expectedCapacity)
-    }
-  }
-
-  private static func isDiskOfMMAPFileCorrupted(
-    _ file: inout MemoryFile,
-    fileSystem: FileSystem
-  ) -> Bool {
+  /// Probe the file before the first access through its mapping, which can fault on an I/O error.
+  private static func canRead(_ file: inout MemoryFile, fileSystem: FileSystem) -> Bool {
     let descriptor = file.fileDescriptor
+    defer { file.cleanMayflyFD() }
+    guard descriptor >= 0 else { return false }
     let oldPosition = fileSystem.lseek(descriptor, 0, SEEK_CUR)
-    _ = fileSystem.lseek(descriptor, 0, SEEK_SET)
+    guard fileSystem.lseek(descriptor, 0, SEEK_SET) == 0 else { return false }
+    defer { _ = fileSystem.lseek(descriptor, oldPosition, SEEK_SET) }
     var info: UInt32 = 0
-    let size = withUnsafeMutableBytes(of: &info) {
-      fileSystem.read(descriptor, $0.baseAddress!, 4)
-    }
-    let error = errno
-    _ = fileSystem.lseek(descriptor, oldPosition, SEEK_SET)
-    if size <= 0 {
-      Log.error("fail to read [\(file.path)] from fd [\(descriptor)], errno: \(error)")
-      if error == EIO || error == EILSEQ || error == EINVAL || error == ENXIO {
-        Log.warning("file fail to read, consider it illegal, delete now: [\(file.path)]")
-        return true
+    return withUnsafeMutableBytes(of: &info) { bytes in
+      while true {
+        let count = fileSystem.read(descriptor, bytes.baseAddress!, bytes.count)
+        if count < 0 && errno == EINTR { continue }
+        if count > 0 { return true }
+        Log.error("fail to read [\(file.path)] from fd [\(descriptor)], errno: \(errno)")
+        return false
       }
     }
-    file.cleanMayflyFD()
-    return false
-  }
-
-  private func deleteOrRenameFile(_ path: String) {
-    guard self.fileSystem.unlink(path) != 0 else { return }
-    let suffix = UInt64.random(in: .min ... .max)
-    _ = self.fileSystem.rename(path, "\(path).\(suffix).tmp")
   }
 
   /// Decides whether the data can be loaded, falling back to the last confirmed size and checksum
