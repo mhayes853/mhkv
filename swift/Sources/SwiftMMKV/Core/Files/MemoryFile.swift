@@ -209,13 +209,19 @@ struct MemoryFile: ~Copyable {
     self.size = size
     let expectedSize = max(pageSize, roundUp(expectedCapacity, toMultipleOf: pageSize))
     if !self.isReadOnly && (self.size < expectedSize || self.size % pageSize != 0) {
-      fileLock.lock(.exclusive)
-      let roundSize = max(expectedSize, (self.size / pageSize + 1) * pageSize)
-      self.truncate(to: roundSize, fileLock: fileLock)
-      fileLock.unlock(.exclusive)
-    } else {
-      _ = self.mapOrCleanUp(fileLock: fileLock)
+      guard fileLock.lock(.exclusive) else { return }
+      defer { fileLock.unlock(.exclusive) }
+      // Upgrading can release the shared lock. Another opener may have grown and written the
+      // file in the meantime, so neither truncation nor zero filling can use the old size.
+      guard let currentSize = self.fileSystem.fileSize(self.descriptor) else { return }
+      self.size = currentSize
+      let roundSize = max(expectedSize, roundUp(currentSize, toMultipleOf: pageSize))
+      if roundSize > currentSize {
+        self.truncate(to: roundSize, fileLock: fileLock)
+        return
+      }
     }
+    _ = self.mapOrCleanUp(fileLock: fileLock)
   }
 
   /// Maps the file again at its size on disk, which another process may have made smaller than

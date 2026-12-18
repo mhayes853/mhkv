@@ -51,6 +51,24 @@ import Testing
     #expect(try readFile(atPath: path) == contents)
   }
 
+  @Test func `Growing A File Keeps What Another Opener Wrote During The Lock Upgrade`() throws {
+    let path = temporaryFile()
+    let contents = [UInt8](repeating: 7, count: pageSize * 2)
+    var fileSystem = FileSystem.live
+    fileSystem.flock = { descriptor, operation in
+      if operation == LOCK_EX | LOCK_NB {
+        // The file was empty under the shared lock. Another opener grew it before we got it.
+        contents.withUnsafeBytes { _ = FileSystem.live.write(descriptor, $0.baseAddress!, $0.count) }
+      }
+      return FileSystem.live.flock(descriptor, operation)
+    }
+
+    let file = MemoryFile(path: path, isReadOnly: false, isMayflyFD: true, fileSystem: fileSystem)
+    #expect(file.isFileValid == true)
+    #expect(file.size == contents.count)
+    #expect(try readFile(atPath: path) == contents)
+  }
+
   @Test func `A Read Only File Is Neither Created Nor Resized`() throws {
     let missing = temporaryFile()
     let file = MemoryFile(path: missing, isReadOnly: true, isMayflyFD: true)
