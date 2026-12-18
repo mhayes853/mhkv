@@ -9,6 +9,7 @@ import PackageDescription
 // README.md.
 let cryptoTarget: Target = .target(
   name: "CSwiftMMKVCrypto",
+  path: "swift/Sources/CSwiftMMKVCrypto",
   exclude: ["LICENSE.TXT", "README.md"],
   linkerSettings: [
     // For `crc32`, where the CPU has no instructions for it.
@@ -33,6 +34,7 @@ let libraryTarget: Target = .target(
     .product(name: "UUIDV7", package: "swift-uuidv7", condition: .when(traits: ["UUIDV7"])),
     .product(name: "Tagged", package: "swift-tagged", condition: .when(traits: ["Tagged"]))
   ],
+  path: "swift/Sources/SwiftMMKV",
   swiftSettings: [
     .enableExperimentalFeature("Lifetimes"),
     .define("Foundation", .when(traits: ["Foundation"])),
@@ -45,17 +47,24 @@ let libraryTarget: Target = .target(
 
 // Imports FoundationEssentials where the toolchain has it, and all of Foundation elsewhere, so the
 // `Foundation` trait never links more than the package uses.
-let foundationTarget: Target = .target(name: "_SwiftMMKVFoundation")
+let foundationTarget: Target = .target(
+  name: "_SwiftMMKVFoundation",
+  path: "swift/Sources/_SwiftMMKVFoundation"
+)
 
 // The header of the package's C interface, which other languages bind to. It is a target of its
 // own because the Swift that implements it has to import it.
-let cInterfaceHeaderTarget: Target = .target(name: "CSwiftMMKV")
+let cInterfaceHeaderTarget: Target = .target(
+  name: "CSwiftMMKV",
+  path: "swift/Sources/CSwiftMMKV"
+)
 
 // Implements `swiftmmkv.h` with `@c @implementation`, so the compiler checks every function here
 // against its declaration in the header.
 let cInterfaceTarget: Target = .target(
   name: "SwiftMMKVC",
-  dependencies: ["CSwiftMMKV", "SwiftMMKV"]
+  dependencies: ["CSwiftMMKV", "SwiftMMKV"],
+  path: "swift/Sources/SwiftMMKVC"
 )
 
 let testTarget: Target = .testTarget(
@@ -75,6 +84,7 @@ let testTarget: Target = .testTarget(
     .product(name: "UUIDV7", package: "swift-uuidv7", condition: .when(traits: ["UUIDV7"])),
     .product(name: "Tagged", package: "swift-tagged", condition: .when(traits: ["Tagged"]))
   ],
+  path: "swift/Tests/SwiftMMKVTests",
   exclude: ["Upstream/MANIFEST.md"],
   swiftSettings: [
     .enableExperimentalFeature("Lifetimes"),
@@ -86,12 +96,13 @@ let testTarget: Target = .testTarget(
   ]
 )
 
-// Tests of the library's internals under `Sources/SwiftMMKV/Core`: the files, their format, and
-// the locks that share them with other processes. `Fixtures` holds stores written by MMKV's C++
-// core, which `Reference/Sources/GenerateFixtures` writes.
+// Tests of the library's internals under `swift/Sources/SwiftMMKV/Core`: the files, their format,
+// and the locks that share them with other processes. `Fixtures` holds stores written by MMKV's
+// C++ core, which `Reference/Sources/GenerateFixtures` writes.
 let coreTestTarget: Target = .testTarget(
   name: "SwiftMMKVCoreTests",
   dependencies: ["CSwiftMMKVCrypto", "SwiftMMKV"],
+  path: "swift/Tests/SwiftMMKVCoreTests",
   resources: [.copy("Fixtures")],
   swiftSettings: [.enableExperimentalFeature("Lifetimes")]
 )

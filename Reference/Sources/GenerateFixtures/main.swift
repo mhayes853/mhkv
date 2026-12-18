@@ -4,10 +4,10 @@ import MMKVReference
 // Writes, with the C++ core, the store files that the library's tests read to check that it
 // reads and writes MMKV's format. The files are checked in, so those tests need no C++.
 //
-//   swift run --package-path Reference GenerateFixtures Tests/SwiftMMKVCoreTests/Fixtures
+//   swift run --package-path Reference GenerateFixtures swift/Tests/SwiftMMKVCoreTests/Fixtures
 //
 // Run it again after vendoring another version of the core, and keep what each fixture holds in
-// step with `StoreFileTests` in Tests/SwiftMMKVCoreTests/FormatTests.swift, which says what it
+// step with `StoreFileTests` in swift/Tests/SwiftMMKVCoreTests/FormatTests.swift, which says what it
 // expects of each.
 
 guard CommandLine.arguments.count == 2 else {

@@ -5,7 +5,7 @@
 #
 # Run after `swift build`. The C code is ported from MMKV, and a symbol under the name MMKV
 # gives it would collide with the copy of MMKV that react-native-mmkv links into the same app.
-# The fix is to rename it in `Sources/CSwiftMMKVCrypto`.
+# The fix is to rename it in `swift/Sources/CSwiftMMKVCrypto`.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"

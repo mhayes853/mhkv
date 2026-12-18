@@ -41,7 +41,7 @@ swift build "${arguments[@]}" --product "$product" >&2
 built="$(swift build "${arguments[@]}" --show-bin-path)"
 
 mkdir -p "$output"
-cp "$root/Sources/CSwiftMMKV/include/swiftmmkv.h" "$output/swiftmmkv.h"
+cp "$root/swift/Sources/CSwiftMMKV/include/swiftmmkv.h" "$output/swiftmmkv.h"
 
 if [ "$kind" = shared ] && [ "$system" = Darwin ]; then
   library="$output/libswiftmmkv.dylib"

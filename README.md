@@ -1164,7 +1164,7 @@ either way. The trait does not need the `Foundation` trait.
 ## The C interface
 
 Other languages can use the package through a C interface. The `SwiftMMKVC` product implements
-the functions that [`swiftmmkv.h`](Sources/CSwiftMMKV/include/swiftmmkv.h) declares, and the
+the functions that [`swiftmmkv.h`](swift/Sources/CSwiftMMKV/include/swiftmmkv.h) declares, and the
 header documents each of them.
 
 A binding in another language uses the same interface as one library.

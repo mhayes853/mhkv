@@ -4,19 +4,19 @@ This package used to wrap a vendored copy of MMKV's C++ core. This document was 
 replacing it with a Swift implementation of the same core, and is now the record of that work.
 
 **The migration is done.** The library is written in Swift, with a little C for AES, MD5, and
-CRC-32 (`Sources/CSwiftMMKVCrypto`), and links no C++. What the rest of this document calls the
-Swift core is `Sources/SwiftMMKV/Core`, part of the `SwiftMMKV` module. The sections below
+CRC-32 (`swift/Sources/CSwiftMMKVCrypto`), and links no C++. What the rest of this document calls the
+Swift core is `swift/Sources/SwiftMMKV/Core`, part of the `SwiftMMKV` module. The sections below
 describe the migration as it went, so they speak of two cores in one package, of engines, and
 of paths that have since moved. Where things are now:
 
 | Then | Now |
 | --- | --- |
 | The C++ core and its C shim, `Sources/CSwiftMMKVCore` | `Reference/Sources/CMMKVReference`, in a package of its own that the library does not depend on. See [`Reference/README.md`](../Reference/README.md) |
-| The Swift core, `Sources/_SwiftMMKVCore` | `Sources/SwiftMMKV/Core` |
+| The Swift core, `Sources/_SwiftMMKVCore` | `swift/Sources/SwiftMMKV/Core` |
 | `MMKVCore`, `MMKVEngine`, `CxxEngine`, `SwiftEngine`, `MMKVStoreState` | Gone. An `MMKVStore` holds a `StoreInstance`, which owns the store's files, lock, gate, and listeners |
 | `MMKVConfiguration.engine` and `SWIFTMMKV_TEST_ENGINE` | Gone. There is one core |
 | Differential tests, `Tests/SwiftMMKVTests/Differential` | `Reference/Tests`, with the C++ core behind `ReferenceStore` and the library behind its public API |
-| Format tests that wrote their files with the C++ core | The same tests, reading files the C++ core wrote once: `Tests/SwiftMMKVCoreTests/Fixtures` |
+| Format tests that wrote their files with the C++ core | The same tests, reading files the C++ core wrote once: `swift/Tests/SwiftMMKVCoreTests/Fixtures` |
 | Benchmarks of two engines under one public layer | `Benchmarks/`, timing the library through its public API against the C++ core through its C interface |
 | `Scripts/vendor-mmkv.sh` | `Reference/Scripts/vendor-mmkv.sh` |
 
