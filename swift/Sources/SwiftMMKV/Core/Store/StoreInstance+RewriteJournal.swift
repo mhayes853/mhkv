@@ -164,18 +164,11 @@ extension StoreState {
   // MARK: - Recovering from it
 
   /// Puts back what the journal holds if a rewrite did not end. Called
-  /// as a load starts, with the metadata read and the data file mapped.
+  /// as a load starts, with the exclusive lock held, the metadata read and the data file mapped.
   ///
   /// - Returns: Whether the metadata was changed, which the load must then read again.
   mutating func recoverInterruptedRewrite() -> Bool {
-    guard !self.isReadOnly, (self.fileSystem.fileSizeAtPath(self.journalPath) ?? 0) > 0 else {
-      return false
-    }
-    self.lockProcess(.exclusive)
-    defer { self.unlockProcess(.exclusive) }
-    // Another process may have recovered while this one waited for the lock.
     guard let journal = self.readJournal(), let meta = self.metaFile.memory else { return false }
-    self.metaInfo = MetaInfo(reading: meta)
     var journalMeta = MetaInfo()
     var dataSize = 0
     var isWhole = false

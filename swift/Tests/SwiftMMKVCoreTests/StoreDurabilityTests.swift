@@ -20,6 +20,28 @@ import Testing
     #expect(makeStore(root: root, isMultiProcess: true).int32(forKey: "key") == 42)
   }
 
+  @Test func `Checking A Journal Keeps Data Written While Waiting For The Lock`() throws {
+    let root = temporaryDirectory()
+    let other = makeStore(root: root, isMultiProcess: true)
+    #expect(other.set(.int32(1), forKey: "first", expiresInSeconds: 0))
+    #expect(other.set(.int32(2), forKey: "second", expiresInSeconds: 0))
+    #expect(other.removeValues(forKeys: ["second", "missing"]))
+    try #require(!readFile(atPath: "\(root)/store.journal").isEmpty)
+
+    let interruption = LockInterruption()
+    let store = makeStore(root: root, isMultiProcess: true, fileSystem: interruption.fileSystem)
+    interruption.whenUpgradeGivesUpTheLock {
+      let value = [UInt8](repeating: 7, count: pageSize * 2)
+      value.withUnsafeBytes {
+        _ = other.set(.bytes($0), forKey: "large", expiresInSeconds: 0)
+      }
+      other.sync()
+    }
+
+    #expect(store.contains("large"))
+    #expect(makeStore(root: root, isMultiProcess: true).contains("large"))
+  }
+
   @Test func `Reading An Expired Key Keeps A Value Another Process Wrote While It Waited`()
     async throws
   {

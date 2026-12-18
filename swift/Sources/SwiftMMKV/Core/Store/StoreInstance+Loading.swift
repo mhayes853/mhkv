@@ -14,18 +14,8 @@ extension StoreState {
   /// Reads the metadata, validates the data, and builds the index (`loadFromFile`).
   mutating func loadFromFile() {
     self.hasUndecodableData = false
-    self.loadMetaInfoAndCheck()
-    // Without metadata the default size and checksum can make a populated store look empty.
+    self.prepareFilesForLoad()
     guard self.metaFile.isFileValid else { return }
-    // Another process may have resized the file since this instance mapped it.
-    if !self.file.isFileValid
-      || (self.isMultiProcess && self.file.actualFileSize != self.file.size)
-    {
-      self.file.reloadFromFile(expectedCapacity: self.expectedCapacity)
-    }
-    if self.isFileValid && self.recoverInterruptedRewrite() {
-      self.loadMetaInfoAndCheck()
-    }
     if self.metaInfo.version >= MetaInfo.Version.randomIV {
       self.crypter?.resetIV(self.metaInfo.rawVector)
     }
@@ -97,6 +87,26 @@ extension StoreState {
       }
     }
     self.needLoadFromFile = false
+  }
+
+  private mutating func prepareFilesForLoad() {
+    // Upgrading for journal recovery can let another process resize or rewrite the store.
+    // Read both the mapping size and the metadata after that window has closed.
+    let checkJournal = !self.isReadOnly && (self.fileSystem.fileSizeAtPath(self.journalPath) ?? 0) > 0
+    if checkJournal { self.lockProcess(.exclusive) }
+    defer { if checkJournal { self.unlockProcess(.exclusive) } }
+    self.loadMetaInfoAndCheck()
+    // Without metadata the default size and checksum can make a populated store look empty.
+    guard self.metaFile.isFileValid else { return }
+    // Another process may have resized the file since this instance mapped it.
+    if !self.file.isFileValid
+      || (self.isMultiProcess && self.file.actualFileSize != self.file.size)
+    {
+      self.file.reloadFromFile(expectedCapacity: self.expectedCapacity)
+    }
+    if checkJournal && self.isFileValid && self.recoverInterruptedRewrite() {
+      self.loadMetaInfoAndCheck()
+    }
   }
 
   /// Loads again if another process changed the store since this load read the metadata, with
