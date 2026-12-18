@@ -230,6 +230,28 @@ import Testing
     #expect(store.value(forKey: "theme", as: String.self) == "light")
   }
 
+  @Test func `A Damaged Hashed Backup Stops The Whole Restore`() throws {
+    let root = temporaryRootDirectory()
+    let directory = MMKVDirectory(path: root)
+    let backup = MMKVDirectory(path: temporaryRootDirectory())
+    let plain = try makeStore(id: "plain", rootDirectory: root)
+    let hashed = try makeStore(id: "a/b", rootDirectory: root)
+    for store in [plain, hashed] {
+      store.set("old", forKey: "key")
+      try store.backUp(to: backup)
+      store.set("new", forKey: "key")
+    }
+    let entry = try #require(try backup.stores.first { $0.isStore(id: "a/b") })
+    try self.corrupt("\(backup.path)/\(entry.relativePath)")
+
+    expectError(.backupInvalid) {
+      try directory.restoreAllStores(from: backup)
+    }
+    for store in [plain, hashed] {
+      #expect(store.value(forKey: "key", as: String.self) == "new")
+    }
+  }
+
   @Test func `An Encrypted Store Is Restored With Its Key`() throws {
     let backup = MMKVDirectory(path: temporaryRootDirectory())
     let store = try makeStore(id: "secrets", encryption: .aes256(key: "key"))

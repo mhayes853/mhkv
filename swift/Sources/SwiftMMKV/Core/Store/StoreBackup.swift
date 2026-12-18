@@ -26,22 +26,26 @@ extension StoreStorage {
       let root = StorePaths.normalizedRoot(directory.path)
       guard let paths = Self.paths(id: id.rawValue, root: root),
         let dataPath = paths.data,
-        let metaPath = paths.meta,
-        let meta = readWholeFile(atPath: metaPath), meta.count >= MetaInfo.size,
-        let data = readWholeFile(atPath: dataPath), data.count >= fixed32Size
-      else {
-        return false
-      }
-      let metaInfo = meta.withUnsafeBytes { MetaInfo(reading: $0.baseAddress!) }
-      return data.withUnsafeBytes { data in
-        let actualSize =
-          metaInfo.version >= MetaInfo.Version.actualSize
-          ? Int(metaInfo.actualSize)
-          : Int(UInt32(littleEndian: data.loadUnaligned(as: UInt32.self)))
-        guard actualSize <= data.count - fixed32Size else { return false }
-        let contents = UnsafeRawBufferPointer(rebasing: data[fixed32Size..<fixed32Size + actualSize])
-        return CRC32.checksum(0, contents) == metaInfo.crcDigest
-      }
+        paths.meta != nil
+      else { return false }
+      return Self.isValid(dataPath: dataPath)
+    }
+  }
+
+  private static func isValid(dataPath: String) -> Bool {
+    let metaPath = StorePaths.metaPath(dataPath: dataPath)
+    guard let meta = readWholeFile(atPath: metaPath), meta.count >= MetaInfo.size,
+      let data = readWholeFile(atPath: dataPath), data.count >= fixed32Size
+    else { return false }
+    let metaInfo = meta.withUnsafeBytes { MetaInfo(reading: $0.baseAddress!) }
+    return data.withUnsafeBytes { data in
+      let actualSize =
+        metaInfo.version >= MetaInfo.Version.actualSize
+        ? Int(metaInfo.actualSize)
+        : Int(UInt32(littleEndian: data.loadUnaligned(as: UInt32.self)))
+      guard actualSize <= data.count - fixed32Size else { return false }
+      let contents = UnsafeRawBufferPointer(rebasing: data[fixed32Size..<fixed32Size + actualSize])
+      return CRC32.checksum(0, contents) == metaInfo.crcDigest
     }
   }
 
@@ -178,11 +182,11 @@ extension StoreStorage {
     let (root, backupRoot) = try Self.distinctRoots(directory, backup)
     let relativePaths = try Self.relativePaths(in: backup)
     guard !relativePaths.isEmpty else { return 0 }
-    // A store whose identifier its files do not tell cannot be asked about.
-    for path in relativePaths where !path.contains("/") {
-      let id = MMKVStore.ID(rawValue: path)
-      guard Self.isValid(id: id, in: backup) else {
-        throw MMKVErrors.backupInvalid(id: id, backup: backup)
+    // Validate by path so stores whose names are hashes are checked before any overwrite.
+    for path in relativePaths {
+      let dataPath = "\(backupRoot)/\(path)"
+      guard StoreRegistry.withLock({ Self.isValid(dataPath: dataPath) }) else {
+        throw MMKVErrors.backupInvalid(id: MMKVStore.ID(rawValue: path), backup: backup)
       }
     }
     var restored = [StoreInstance]()
@@ -194,7 +198,13 @@ extension StoreStorage {
     let count = try Self.entering(Self.openStores(inRoot: root)) { instances in
       restored = instances
       guard !directory.path.isEmpty, !backup.path.isEmpty else { return 0 }
-      return Self.forEachStore(in: backupRoot, copiedTo: root, Self.restore(dataPath:to:))
+      makeDirectories(root)
+      if relativePaths.contains(where: { $0.contains("/") }) {
+        makeDirectories("\(root)/\(StorePaths.specialCharacterDirectoryName)")
+      }
+      return relativePaths.count {
+        Self.restore(dataPath: "\(backupRoot)/\($0)", to: "\(root)/\($0)")
+      }
     }
     guard count >= relativePaths.count else {
       throw MMKVErrors.storesNotRestored(

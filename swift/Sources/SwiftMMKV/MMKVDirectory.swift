@@ -283,8 +283,8 @@ extension MMKVDirectory {
   /// Replaces the contents of every store that has a copy in `backup`, as
   /// ``restoreStore(id:from:)`` does. A store with no copy in `backup` is left alone.
   ///
-  /// Nothing is restored if a copy fails its checksum. A copy that ``stores`` cannot name is
-  /// not checked.
+  /// Nothing is restored if any copy fails its checksum, including a copy whose identifier
+  /// cannot be recovered from its file name.
   ///
   /// - Returns: The number of stores restored.
   /// - Throws: ``MMKVError/Code/backupInvalid`` if a copy does not match its checksum,
