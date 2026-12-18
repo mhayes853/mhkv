@@ -15,13 +15,15 @@ extension StoreState {
   mutating func loadFromFile() {
     self.hasUndecodableData = false
     self.loadMetaInfoAndCheck()
+    // Without metadata the default size and checksum can make a populated store look empty.
+    guard self.metaFile.isFileValid else { return }
     // Another process may have resized the file since this instance mapped it.
     if !self.file.isFileValid
       || (self.isMultiProcess && self.file.actualFileSize != self.file.size)
     {
       self.file.reloadFromFile(expectedCapacity: self.expectedCapacity)
     }
-    if self.file.isFileValid && self.metaFile.isFileValid && self.recoverInterruptedRewrite() {
+    if self.isFileValid && self.recoverInterruptedRewrite() {
       self.loadMetaInfoAndCheck()
     }
     if self.metaInfo.version >= MetaInfo.Version.randomIV {

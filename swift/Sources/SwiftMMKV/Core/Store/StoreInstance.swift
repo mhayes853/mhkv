@@ -313,7 +313,7 @@ struct StoreState: ~Copyable {
   }
 
   var isFileValid: Bool {
-    self.file.isFileValid
+    self.file.isFileValid && self.metaFile.isFileValid
   }
 
   var isCompareBeforeSetEnabled: Bool {
@@ -350,7 +350,7 @@ struct StoreState: ~Copyable {
     return true
   }
 
-  /// Whether the data file is mapped, warning that it is not when it is not.
+  /// Whether both files are mapped. A write needs the metadata to commit the new data.
   @inline(__always)
   func checkFileValid(function: StaticString = #function) -> Bool {
     guard self.isFileValid else {

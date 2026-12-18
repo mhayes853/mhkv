@@ -99,6 +99,27 @@ import Testing
     #expect(makeStore(root: stopped, isMultiProcess: false).int32(forKey: "key") == 1)
   }
 
+  @Test func `A Failed Metadata Open Keeps The Data File Intact`() throws {
+    let root = temporaryDirectory()
+    let original = makeStore(root: root, isMultiProcess: false)
+    #expect(original.set(.int32(42), forKey: "original", expiresInSeconds: 0))
+    original.sync()
+    let before = try readFile(atPath: "\(root)/store")
+
+    var fileSystem = FileSystem.live
+    fileSystem.open = { path, flags, mode in
+      if path.hasSuffix(".crc") {
+        errno = EACCES
+        return -1
+      }
+      return FileSystem.live.open(path, flags, mode)
+    }
+    let store = makeStore(root: root, isMultiProcess: false, fileSystem: fileSystem)
+    #expect(!store.set(.int32(1), forKey: "other", expiresInSeconds: 0))
+    #expect(try readFile(atPath: "\(root)/store") == before)
+    #expect(makeStore(root: root, isMultiProcess: false).int32(forKey: "original") == 42)
+  }
+
   @Test func `What Was Synced Survives Losing What Was Written Afterwards`() throws {
     let root = temporaryDirectory()
     let store = makeStore(root: root, isMultiProcess: false)
