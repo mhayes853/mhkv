@@ -202,8 +202,11 @@ struct MemoryFile: ~Copyable {
     }
     guard self.openIfNeeded() else { return }
     let fileLock = FileLock(descriptor: self.descriptor, fileSystem: self.fileSystem)
-    fileLock.lock(.shared)
-    self.size = self.fileSystem.fileSize(self.descriptor) ?? 0
+    guard fileLock.lock(.shared) else { return }
+    defer { fileLock.unlock(.shared) }
+    // An unknown size must never make an existing file look empty to truncate and zeroFill.
+    guard let size = self.fileSystem.fileSize(self.descriptor) else { return }
+    self.size = size
     let expectedSize = max(pageSize, roundUp(expectedCapacity, toMultipleOf: pageSize))
     if !self.isReadOnly && (self.size < expectedSize || self.size % pageSize != 0) {
       fileLock.lock(.exclusive)
@@ -213,7 +216,6 @@ struct MemoryFile: ~Copyable {
     } else {
       _ = self.mapOrCleanUp(fileLock: fileLock)
     }
-    fileLock.unlock(.shared)
   }
 
   /// Maps the file again at its size on disk, which another process may have made smaller than

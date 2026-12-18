@@ -39,6 +39,18 @@ import Testing
     #expect(MemoryFile(path: larger, isReadOnly: false, isMayflyFD: true).size == pageSize * 2)
   }
 
+  @Test func `An Unknown File Size Does Not Cause A Resize`() throws {
+    let path = temporaryFile()
+    let contents = [UInt8](repeating: 7, count: pageSize * 2)
+    try writeFile(contents, atPath: path)
+    var fileSystem = FileSystem.live
+    fileSystem.fileSize = { _ in nil }
+
+    let file = MemoryFile(path: path, isReadOnly: false, isMayflyFD: true, fileSystem: fileSystem)
+    #expect(file.isFileValid == false)
+    #expect(try readFile(atPath: path) == contents)
+  }
+
   @Test func `A Read Only File Is Neither Created Nor Resized`() throws {
     let missing = temporaryFile()
     let file = MemoryFile(path: missing, isReadOnly: true, isMayflyFD: true)
