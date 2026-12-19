@@ -139,23 +139,27 @@ Suspension (`SuspensionGate`) lives above the engine and needs nothing from it.
 ## Where the Swift core differs
 
 The Swift core reads and writes the same two files in the same format, and the C++ core reads
-whatever it writes. It differs where the C++ core loses data. Each difference has tests in
-`Tests/SwiftMMKVCoreTests/StoreDurabilityTests.swift` or `RewriteJournalTests.swift`.
+whatever it writes. The [data loss walkthrough](../Visuals/DataLossPrevention/index.html)
+shows what the Swift core can recover after a lost append, an interrupted rewrite or a lock
+upgrade. It also links to the regression tests and lists the remaining risks.
 
 - **Rewrites are journaled.** A full write-back moves records in place, and until the metadata
   describes the result the file matches no checksum, so a process that stops part way leaves a
-  store whose every key is discarded. The Swift core first copies the metadata and data to
-  `<store>.journal`, and deletes it when the rewrite ends. A load that finds the journal of a
-  rewrite that did not end puts the store back as it was. See
-  `StoreInstance+RewriteJournal.swift`. The C++ core ignores the journal, and treats a store
-  stopped mid-rewrite as it always has.
-- **A store's only key is appended, not rewritten in place.** The C++ core rewrites a
+  store at risk of losing every key. The Swift core tries to copy the metadata and used data to
+  `<store>.journal` first. If the process stops and the data fails its checksum, a writable load
+  can restore a complete journal with the matching sequence. A completed rewrite advances the
+  sequence, so a small journal left on disk is ignored. Large journals are truncated. The C++
+  core ignores the journal. A failed journal write still allows a rewrite, and a power loss
+  can interrupt disk writes. See `StoreInstance+RewriteJournal.swift`.
+- **An update to a store’s only key appends a record.** The C++ core rewrites a
   single-process store from the start when its only key is set again, which loses the key if
   the process stops between the data and the metadata.
 - **A synchronous `sync` is a checkpoint.** It has the drive write out the data (`F_FULLFSYNC`
   on Apple platforms), then records the data's size and checksum as the last confirmed ones,
   which the C++ core only does when it rewrites the file. Without that, a loss of power that
-  leaves the metadata ahead of the data rolls the store back to its last rewrite.
+  leaves the metadata ahead of the data rolls the store back to its last rewrite. After
+  `releaseMemory()`, the Swift core remaps a previously loaded store to make this checkpoint.
+  Recovery depends on successful flushes and an intact confirmed prefix.
 - **A wrong encryption key is noticed.** Data that matches its checksum but cannot be decoded
   was encrypted with another key. The C++ core treats it as an empty store, and its next write
   replaces the file. The Swift core refuses to open the store, or to write to one it has

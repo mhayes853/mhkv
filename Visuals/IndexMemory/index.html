@@ -189,6 +189,7 @@ footer code{color:var(--muted)}
 <section class="scene" id="write">
   <div class="sh"><span class="num">05</span><h2>A write without a heap allocation</h2></div>
   <p class="lede">A write uses the key's bytes where the <code>String</code> keeps them, encodes the value on the stack, and looks the key up once. Then it appends the record to the file and points the slot at it. Like the C++ core, it makes no heap allocation. Pick an overwrite or a new key.</p>
+  <p class="lede"><strong>If the writer stops.</strong> Even a store with one key appends the replacement. Until the metadata changes, the previous record still matches its length and checksum. <a href="../DataLossPrevention/index.html#journal">See how the journal protects records when compaction moves them.</a></p>
   <div class="card"><div class="stage wide"></div></div>
 </section>
 <section class="scene" id="remove">
@@ -204,6 +205,7 @@ footer code{color:var(--muted)}
 <section class="scene" id="load">
   <div class="sh"><span class="num">08</span><h2>Loading an encrypted store a window at a time</h2></div>
   <p class="lede">The data is one AES-CFB-128 stream. The Swift core decrypts it at most 128 KiB at a time, as the C++ core does, and doesn't decrypt a large value while loading. Records are not drawn to scale.</p>
+  <p class="lede"><strong>If the key is missing.</strong> When the checksum matches but decoding fails, the store refuses writes, including the first write with an expiry. That migration would otherwise replace the encrypted records with an empty index.</p>
   <div class="card"><div class="stage wide"></div></div>
 </section>
 <section class="scene" id="results">
