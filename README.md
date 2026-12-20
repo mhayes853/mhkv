@@ -612,17 +612,18 @@ try directory.restoreAllStores(from: backups)
 
 - A backup is a directory of stores like any other, so its stores can be listed, opened to look
   at what they hold, and removed. A backup cannot replace a copy that this process has open.
-- The store's locks are held while its files are copied, so a backup holds every write that
-  returned before it began, whichever process made it.
-- Restoring an open store reloads it. Every `MMKVStore` over it reads the restored values, and
-  its listeners receive `.external`.
-- A restore overwrites the store's file in place, because other processes may have it open, so it
-  is not atomic. If the process stops partway, the store's `recovery` setting decides what the
-  next open makes of the file.
-- A copy that does not match its checksum is not restored, and an `MMKVError` with the code
-  `.backupInvalid` is thrown. `isStoreValid(id:)` makes the same check on any store without opening it.
-- Files are copied as they are. The backup of an encrypted store is encrypted with the same key,
-  and restores into a store opened with that key.
+- The writer takes a snapshot under the source lock and checks its checksum before touching the
+  destination. This needs memory for one store's files at a time. Encrypted records keep their key.
+- For the first backup, the writer flushes the staged data and metadata before publishing the
+  data filename with a hard link. An interrupted first copy without that name stays out of
+  directory listings and can be retried. The backup filesystem must support hard links.
+- Replacing a backup and restoring a store both use the rewrite journal. The writer saves the
+  previous records before copying in place so other processes can keep their mappings.
+  Each store has its own journal. A bulk operation can complete for only some stores.
+- If the files disagree after an interruption, `isStoreValid(id:)` and restore can recover
+  the previous copy from a matching journal when the directory is writable. Restore rejects
+  a copy that still fails its checksum with `.backupInvalid`.
+- Restoring an open store reloads it. Its listeners receive `.wholeStore(.restoredFromBackup)`.
 - A read-only store cannot be restored, and a suspended store can be neither backed up nor
   restored.
 

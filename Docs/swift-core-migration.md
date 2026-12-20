@@ -143,13 +143,15 @@ whatever it writes. The [data loss walkthrough](../Visuals/DataLossPrevention/in
 shows what the Swift core can recover after a lost append, an interrupted rewrite or restore,
 or a lock upgrade. It also links to the regression tests and lists the remaining risks.
 
-- **Rewrites and restores are journaled.** Before replacing records in place, the Swift core
+- **Rewrites, backup replacement and restores are journaled.** Before replacing records in place, the Swift core
   flushes the original metadata and used data to `<store>.journal`, syncs its directory entry,
   then flushes the active sequence in the metadata. Failure stops the rewrite. The replacement
   data reaches disk before the new metadata, and a final sequence change retires the journal.
   A writable Swift load can recover an interrupted rewrite from a complete, matching journal
-  when the data fails its checksum. The C++ core ignores the journal. Backup publication still
-  renames two files separately. See `StoreInstance+RewriteJournal.swift`.
+  when the data fails its checksum. The C++ core ignores the journal. Swift validates
+  a snapshot before replacing a backup and checks for a matching journal before rejecting a
+  damaged copy. A first backup publishes its staged data file only after flushing the metadata.
+  See `StoreInstance+RewriteJournal.swift` and `StoreBackup.swift`.
 - **New IDs ending in `.crc` or `.journal` use hashed names.** This protects metadata and
   journals even on case-insensitive filesystems. The C++ core looks for plain names instead.
   Swift keeps unambiguous older plain pairs in place and refuses conflicting opens.

@@ -145,15 +145,25 @@ footer a {display:inline-block;margin:5px 12px 0 0}
     <div>
       <dt>06 · Confirm a rewrite</dt>
       <dd><strong>Before moving records.</strong> The writer flushes the journal and its directory entry, then the active sequence. If any step fails, the old records stay in place.</dd>
-      <dd><strong>After moving records.</strong> The writer flushes the data, then metadata, then the final sequence. That last step retires the journal. In-place restores follow the same order.</dd>
+      <dd><strong>After moving records.</strong> The writer flushes the data, then metadata, then the final sequence. That last step retires the journal. Backup replacement and restore follow the same order.</dd>
+    </div>
+    <div>
+      <dt>07 · Publish a backup</dt>
+      <dd><strong>First copy.</strong> The writer flushes staged data and metadata before linking the data into place. A lone metadata file stays out of the store list.</dd>
+      <dd><strong>Replacement.</strong> The writer checks the snapshot before touching the backup. It saves the prior copy in the backup’s own journal and keeps both file identities intact.</dd>
+    </div>
+    <div>
+      <dt>08 · Read a backup</dt>
+      <dd><strong>Interrupted copy.</strong> If the files disagree, validation and restore look for a matching journal. They can recover the old copy under the exclusive lock and check it again.</dd>
+      <dd><strong>Older names.</strong> Bulk restore compares hashed names against existing plain IDs so it can update the original store without creating a duplicate.</dd>
     </div>
   </dl>
 </section>
 <section class="limits" id="limits">
   <h2>What still needs care</h2>
   <p><strong>Failed flushes.</strong> If <code>try store.sync()</code> throws <code>.syncFailed</code>, the checkpoint is unconfirmed. Retry before relying on it after power loss.</p>
-  <p><strong>Backup replacement.</strong> Each file is renamed separately. An interruption between renames can leave a new data file beside old metadata. Restore rejects a mismatched checksum.</p>
-  <p><strong>Other readers.</strong> Recovery needs a writable Swift open. The C++ core ignores the journal and uses plain names for IDs ending in <code>.crc</code> or <code>.journal</code>.</p>
+  <p><strong>Bulk operations.</strong> Each store has its own journal. An interruption can leave some stores updated and others at their previous versions.</p>
+  <p><strong>Other readers.</strong> Recovery needs write access through the Swift core. The C++ core ignores the journal and uses plain names for IDs ending in <code>.crc</code> or <code>.journal</code>.</p>
 </section>
 <footer>
   Regression tests in the repository<br>
@@ -162,6 +172,7 @@ footer a {display:inline-block;margin:5px 12px 0 0}
   <a href="../../swift/Tests/SwiftMMKVCoreTests/RewriteJournalTests.swift">Rewrite recovery</a>
   <a href="../../swift/Tests/SwiftMMKVTests/MMKVStoreEncryptionTests.swift">Encryption</a>
   <a href="../../swift/Tests/SwiftMMKVTests/MMKVBackupTests.swift">Restore</a>
+  <a href="../../swift/Tests/SwiftMMKVCoreTests/BackupPublicationTests.swift">Backup publication</a>
   <a href="../../swift/Tests/SwiftMMKVTests/MMKVDirectoryTests.swift">Store names</a>
 </footer>
 </main>

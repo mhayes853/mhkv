@@ -204,8 +204,9 @@ extension MMKVDirectory {
 extension MMKVDirectory {
   /// Whether the store with this identifier has files whose contents match their checksum.
   ///
-  /// This reads the store's files without opening it, and is `false` for a store that does not
-  /// exist. A store that another process is writing to at that moment can fail the check.
+  /// Returns `false` for a missing store. If the files disagree after an interrupted rewrite,
+  /// this can repair them from a matching journal under the exclusive lock. Recovery requires
+  /// write access. An intact pair can be validated with read access alone.
   public func isStoreValid(id: MMKVStore.ID = .default) -> Bool {
     StoreStorage.isValid(id: id, in: self)
   }
@@ -221,9 +222,9 @@ extension MMKVDirectory {
   /// try directory.backUpStore(id: "settings", to: backups)
   /// ```
   ///
-  /// The store's locks are held while its files are copied, so the copy holds every write that
-  /// returned before this was called, whichever process made it. The files are copied as they
-  /// are, so the copy of an encrypted store is encrypted with the same key.
+  /// This validates a snapshot under the source lock and keeps encrypted records encrypted.
+  /// The first copy uses a hard link to publish its staged data file. Replacing a copy saves
+  /// the prior records to its journal before writing in place.
   ///
   /// - Returns: Whether there was a store to back up.
   /// - Throws: ``MMKVError/Code/backupFailed`` if the files could not be
@@ -260,12 +261,9 @@ extension MMKVDirectory {
   /// ``MMKVStore/ChangeBatch/WholeStoreReason/restoredFromBackup``. Other processes that have
   /// the store open notice the change as they notice any other.
   ///
-  /// The store's file is overwritten in place, because other processes may have it open. If
-  /// the process stops partway, the file is left partly written, and the store's
-  /// ``MMKVConfiguration/recovery`` decides what the next open makes of it.
-  ///
-  /// The files are copied as they are, so the copy of an encrypted store can only be read by a
-  /// store opened with the key it was backed up with.
+  /// Restore checks the backup and can recover an interrupted replacement from its journal.
+  /// It journals the destination before overwriting it in place so other processes can keep
+  /// their mappings. An encrypted store needs the key it was backed up with.
   ///
   /// - Returns: Whether `backup` held a copy of the store.
   /// - Throws: ``MMKVError/Code/backupInvalid`` if the copy does not match its
