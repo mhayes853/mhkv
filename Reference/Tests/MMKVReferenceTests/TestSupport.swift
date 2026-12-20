@@ -275,10 +275,10 @@ final class TestStore: Sendable {
     }
   }
 
-  func sync() {
+  func sync() throws {
     switch self.backing {
     case .cxx(let store): store.sync()
-    case .swift(let store): try! store.sync()
+    case .swift(let store): try store.sync()
     }
   }
 

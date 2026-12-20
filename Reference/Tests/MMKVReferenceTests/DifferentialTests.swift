@@ -35,8 +35,8 @@ import Testing
       try expectContents(of: pair.swift, match: model, context + " (Swift)")
     }
 
-    pair.cxx.sync()
-    pair.swift.sync()
+    try pair.cxx.sync()
+    try pair.swift.sync()
     // A copy under another identifier gets an instance of its own.
     try copyStoreFiles(id: "store", to: "copy", in: pair.cxxDirectory)
     try copyStoreFiles(id: "store", to: "copy", in: pair.swiftDirectory)
@@ -74,7 +74,7 @@ import Testing
       let result = operation.apply(to: store)
       operation.apply(to: &model, result: result)
     }
-    store.sync()
+    try store.sync()
 
     // A copy under another identifier gets an instance of its own.
     try copyStoreFiles(id: "store", to: "copy", in: directory)
@@ -92,7 +92,7 @@ import Testing
     model["k0"] = .string("after")
     model["k1"] = .string(String(repeating: "large", count: 100))
     try expectContents(of: copy, match: model, "\(reader) writing after \(writer)")
-    copy.sync()
+    try copy.sync()
     try copyStoreFiles(id: "copy", to: "back", in: directory)
     let back = try makeStore(
       id: "back",
@@ -131,7 +131,7 @@ import Testing
       store.set(.string(value), forKey: key)
       model[key] = .string(value)
     }
-    store.sync()
+    try store.sync()
     #expect(store.usedByteSize > 4 << 17, "the data should span several windows")
 
     for reader in Core.allCases {
@@ -168,7 +168,7 @@ import Testing
       // Some writes under the new key, so the file has appended records too.
       store.set(.string("written after rekey \(index)"), forKey: "k2")
       model["k2"] = .string("written after rekey \(index)")
-      store.sync()
+      try store.sync()
       let id = "reader-\(index)"
       try copyStoreFiles(id: "store", to: id, in: directory)
       let copy = try makeStore(
@@ -637,7 +637,7 @@ private func makeFiles(_ files: DifferentialTests.Files, id: String) throws -> S
   let source = temporaryRootDirectory()
   let store = try makeLibraryStore(id: id, rootDirectory: source)
   store.set(true, forKey: "key")
-  store.sync()
+  try store.sync()
   let entry = try #require(try MMKVDirectory(path: source).stores.first)
 
   let root = temporaryRootDirectory()
