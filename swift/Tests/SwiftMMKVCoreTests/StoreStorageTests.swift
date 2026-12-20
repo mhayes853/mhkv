@@ -20,7 +20,7 @@ import Testing
   private func `Removal Deletes Whichever Files There Are`(files: Files, id: String) throws {
     let root = try makeFiles(files, id: id)
     #expect(StoreStorage.remove(id: id, rootDirectory: root) == (files != .none))
-    let dataPath = StorePaths.dataPath(id: id, root: StorePaths.normalizedRoot(root))
+    let dataPath = StorePaths(id: id, root: StorePaths.normalizedRoot(root)).data
     #expect(!FileManager.default.fileExists(atPath: dataPath))
     #expect(!FileManager.default.fileExists(atPath: dataPath + ".crc"))
   }
@@ -30,7 +30,7 @@ import Testing
   // concurrency's threads.
   @Test func `Removal Waits For Another Holder Of The File Lock`() throws {
     let root = try makeFiles(.both, id: "locked")
-    let metaPath = StorePaths.dataPath(id: "locked", root: StorePaths.normalizedRoot(root)) + ".crc"
+    let metaPath = StorePaths(id: "locked", root: StorePaths.normalizedRoot(root)).meta
     let descriptor = open(metaPath, O_RDONLY)
     defer { close(descriptor) }
     let otherLock = FileLock(descriptor: descriptor)
@@ -52,7 +52,7 @@ import Testing
 
   private func makeFiles(_ files: Files, id: String) throws -> String {
     let root = temporaryDirectory()
-    let dataPath = StorePaths.dataPath(id: id, root: root)
+    let dataPath = StorePaths(id: id, root: root).data
     try FileManager.default.createDirectory(
       atPath: (dataPath as NSString).deletingLastPathComponent,
       withIntermediateDirectories: true

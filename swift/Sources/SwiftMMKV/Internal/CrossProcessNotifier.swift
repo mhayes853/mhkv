@@ -26,8 +26,7 @@
 final class CrossProcessNotifier: Sendable {
   static func metaFilePath(for configuration: MMKVConfiguration) -> String {
     let root = StorePaths.normalizedRoot(configuration.directory.path)
-    let dataPath = StorePaths.dataPath(id: configuration.id.rawValue, root: root)
-    return StorePaths.metaPath(dataPath: dataPath)
+    return StorePaths(id: configuration.id.rawValue, root: root).meta
   }
 
   static func notificationName(for configuration: MMKVConfiguration) -> String {

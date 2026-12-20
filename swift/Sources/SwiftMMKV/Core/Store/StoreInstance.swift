@@ -18,9 +18,9 @@
 final class StoreInstance: Sendable {
   /// The identifier the store was opened with.
   let id: String
-  let path: String
-  /// Path of this store's `.crc` metadata file.
-  let metaFilePath: String
+  let paths: StorePaths
+  var path: String { self.paths.data }
+  var metaFilePath: String { self.paths.meta }
   /// A single-process store takes no file lock, so it has nothing to suspend.
   let isMultiProcess: Bool
   let isReadOnly: Bool
@@ -35,19 +35,20 @@ final class StoreInstance: Sendable {
   /// them all. A registrar tells observers apart by key path, and not by which store was read.
   let observationRegistrar = _ObservationRegistrar()
 
-  /// - Parameter id: The identifier the store was opened with, when its files are under
-  ///   another: the name an older MMKV on Android gave them.
-  init(_ configuration: StoreConfiguration, root: String, id: String? = nil) {
-    let state = StoreState(configuration, root: root)
-    self.id = id ?? state.id
-    self.path = state.path
-    self.metaFilePath = state.crcPath
+  convenience init(_ configuration: StoreConfiguration, root: String) {
+    self.init(configuration, paths: StorePaths(id: configuration.id, root: root))
+  }
+
+  init(_ configuration: StoreConfiguration, paths: StorePaths) {
+    let state = StoreState(configuration, paths: paths)
+    self.id = configuration.id
+    self.paths = paths
     self.isMultiProcess = state.isMultiProcess
     self.isReadOnly = state.isReadOnly
     let externalChanges =
       state.isMultiProcess
       ? StoreExternalChangeCoordinator(
-        metaFilePath: state.crcPath,
+        metaFilePath: paths.meta,
         configuration: configuration.externalChanges
       )
       : nil
@@ -154,10 +155,7 @@ func withKeyBytes<R>(_ key: String, _ body: (UnsafeRawBufferPointer) -> R) -> R 
 /// lock owns it, so it is only ever reached by one thread, through one `inout`, at a time.
 struct StoreState: ~Copyable {
   let id: String
-  let path: String
-  let crcPath: String
-  /// Where the store's data is kept while it is rewritten. See StoreInstance+RewriteJournal.swift.
-  let journalPath: String
+  let paths: StorePaths
   /// The journal's descriptor, open from the store's first rewrite until its memory is given up.
   var journalDescriptor: Int32 = -1
   let isMultiProcess: Bool
@@ -217,28 +215,20 @@ struct StoreState: ~Copyable {
     }
   }
 
-  init(_ configuration: StoreConfiguration, root: String) {
+  init(_ configuration: StoreConfiguration, paths: StorePaths) {
     self.id = configuration.id
     self.isMultiProcess = configuration.isMultiProcess
     self.isReadOnly = configuration.isReadOnly
     self.fileSystem = configuration.fileSystem
-    let relative = StorePaths.relativeDataPath(id: configuration.id, root: root)
-    if relative.isSpecial {
-      // encodeFilePath creates the directory whether or not the store is read-only.
-      makeDirectories("\(root)/\(StorePaths.specialCharacterDirectoryName)")
-    }
-    let path = "\(root)/\(relative.path)"
-    self.path = path
-    let crcPath = StorePaths.metaPath(dataPath: path)
-    self.crcPath = crcPath
-    self.journalPath = StorePaths.journalPath(dataPath: path)
+    self.paths = paths
+    if paths.directory != paths.root { makeDirectories(paths.directory) }
     let expectedCapacity = max(
       pageSize,
       roundUp(max(configuration.expectedCapacity, 0), toMultipleOf: pageSize)
     )
     self.expectedCapacity = expectedCapacity
     self.file = MemoryFile(
-      path: path,
+      path: paths.data,
       expectedCapacity: expectedCapacity,
       isReadOnly: configuration.isReadOnly,
       isMayflyFD: true,
@@ -247,7 +237,7 @@ struct StoreState: ~Copyable {
     #if os(Android)
       // Android keeps the metadata file open, and always locks it with flock.
       let metaFile = MemoryFile(
-        path: crcPath,
+        path: paths.meta,
         expectedCapacity: pageSize,
         isReadOnly: configuration.isReadOnly,
         isMayflyFD: false,
@@ -255,7 +245,7 @@ struct StoreState: ~Copyable {
       )
     #else
       let metaFile = MemoryFile(
-        path: crcPath,
+        path: paths.meta,
         isReadOnly: configuration.isReadOnly,
         isMayflyFD: !configuration.isMultiProcess,
         fileSystem: configuration.fileSystem

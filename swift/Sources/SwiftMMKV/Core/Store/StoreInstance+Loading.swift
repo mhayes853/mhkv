@@ -30,7 +30,7 @@ extension StoreState {
       self.crypter?.resetIV(self.metaInfo.rawVector)
     }
     if !self.file.isFileValid {
-      Log.error("file [\(self.path)] not valid")
+      Log.error("file [\(self.paths.data)] not valid")
     } else {
       var loadFromFile = false
       var needFullWriteback = false
@@ -108,7 +108,7 @@ extension StoreState {
   mutating func prepareFilesForLoad() -> Bool {
     // Upgrading for journal recovery can let another process resize or rewrite the store.
     // Read both the mapping size and the metadata after that window has closed.
-    let journalSize = self.isReadOnly ? 0 : self.fileSystem.fileSizeAtPath(self.journalPath)
+    let journalSize = self.isReadOnly ? 0 : self.fileSystem.fileSizeAtPath(self.paths.journal)
     guard journalSize != nil || errno == ENOENT else {
       Log.error("[\(self.id)] cannot check the rewrite journal, errno: \(errno)")
       return false
@@ -120,7 +120,7 @@ extension StoreState {
       self.metaFile.reloadFromFile()
     }
     guard self.metaFile.isFileValid else {
-      Log.error("file [\(self.crcPath)] not valid")
+      Log.error("file [\(self.paths.meta)] not valid")
       return false
     }
     // Another process may have resized the file since this instance mapped it.
@@ -130,7 +130,7 @@ extension StoreState {
       self.file.reloadFromFile(expectedCapacity: self.expectedCapacity)
     }
     guard self.file.isFileValid else {
-      Log.error("file [\(self.path)] not valid")
+      Log.error("file [\(self.paths.data)] not valid")
       return false
     }
     if !self.hasStartedLoading {

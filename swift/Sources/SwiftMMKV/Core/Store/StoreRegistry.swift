@@ -42,28 +42,12 @@ enum StoreRegistry {
         }
         return instance
       }
-      if !configuration.isReadOnly {
-        let special = "\(root)/\(StorePaths.specialCharacterDirectoryName)"
-        if access(special, F_OK) != 0 {
-          makeDirectories(special)
-        }
-      }
-      let dataPath = StorePaths.dataPath(id: configuration.id.rawValue, root: root)
-      guard StorePaths.canUseDataPath(dataPath) else {
+      let storeConfiguration = StoreConfiguration(configuration)
+      guard let paths = StorePaths.resolve(id: storeConfiguration.id, root: root) else {
         throw MMKVErrors.openFailed(id: configuration.id, directory: configuration.directory)
       }
-      var storeConfiguration = StoreConfiguration(configuration)
-      #if os(Android)
-        // An older MMKV on Android named a store's files after a hash of their path. They are
-        // renamed when possible, and used under the old name when not.
-        if StoreStorage.tryMigrateLegacyFiles(id: storeConfiguration.id, root: root)
-          == .oldToNewMigrateFail
-        {
-          storeConfiguration.id = StoreStorage.legacyID(id: storeConfiguration.id, root: root)
-        }
-      #endif
       Log.info("prepare to load \(storeConfiguration.id) (id \(key)) from rootPath \(root)")
-      let instance = StoreInstance(storeConfiguration, root: root, id: configuration.id.rawValue)
+      let instance = StoreInstance(storeConfiguration, paths: paths)
       if storeConfiguration.encryptionKey?.isEmpty == false,
         instance.loadAndCheckForWrongEncryptionKey()
       {
@@ -176,8 +160,7 @@ extension StoreRegistry {
     Self.lock.withLock {
       let identities = Set(directories.compactMap(FileIdentity.init(path:)))
       return Self.instances.values.filter { instance in
-        let path = instance.path
-        let directory = String(path[..<(path.lastIndex(of: "/") ?? path.startIndex)])
+        let directory = instance.paths.directory
         return directories.contains(directory)
           || FileIdentity(path: directory).map(identities.contains) ?? false
       }

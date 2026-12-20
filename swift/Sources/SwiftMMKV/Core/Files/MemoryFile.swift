@@ -28,6 +28,8 @@ struct MemoryFile: ~Copyable {
   // Only a file with a persistent descriptor can hold a lock between operations.
   private var fileLock: FileLock?
   #if os(Android)
+    // Android MMKV also takes a byte-range lock for migration from legacy hashed paths.
+    // The ordinary process lock above uses flock on every platform.
     private var migrationLock: FileLock?
   #endif
 

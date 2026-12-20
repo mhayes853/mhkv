@@ -43,7 +43,7 @@ import Testing
     let source = temporaryDirectory()
     let backup = makeStore(root: source)
     #expect(backup.set(.int32(99), forKey: "new", expiresInSeconds: 0))
-    let snapshot = try #require(StoreSnapshot(dataPath: "\(source)/store"))
+    let snapshot = try #require(StoreSnapshot(paths: StorePaths(id: "store", root: source)))
 
     let root = temporaryDirectory()
     let peer = makeStore(root: root, isMultiProcess: true)

@@ -53,7 +53,7 @@ extension StoreState {
     let opening = self.journalDescriptor < 0
     if opening {
       self.journalDescriptor = self.fileSystem.open(
-        self.journalPath,
+        self.paths.journal,
         O_WRONLY | O_CREAT | O_CLOEXEC,
         S_IRWXU
       )
@@ -112,9 +112,7 @@ extension StoreState {
   }
 
   private func syncJournalDirectory() -> Bool {
-    guard let slash = self.journalPath.lastIndex(of: "/") else { return false }
-    let directory = String(self.journalPath[...slash])
-    let fd = self.fileSystem.open(directory, O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0)
+    let fd = self.fileSystem.open(self.paths.directory, O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0)
     guard fd >= 0 else { return false }
     defer { _ = self.fileSystem.close(fd) }
     return self.fileSystem.flushToDrive(fd) == 0
@@ -156,7 +154,7 @@ extension StoreState {
   private func giveJournalDataProtection() {
     #if canImport(Darwin)
       guard self.journalDescriptor >= 0 else { return }
-      let dataDescriptor = open(self.path, O_RDONLY | O_CLOEXEC)
+      let dataDescriptor = open(self.paths.data, O_RDONLY | O_CLOEXEC)
       guard dataDescriptor >= 0 else { return }
       defer { close(dataDescriptor) }
       let protectionClass = fcntl(dataDescriptor, F_GETPROTECTIONCLASS)
@@ -260,7 +258,7 @@ extension StoreState {
   }
 
   private func readJournal() -> [UInt8]? {
-    let descriptor = self.fileSystem.open(self.journalPath, O_RDONLY | O_CLOEXEC, 0)
+    let descriptor = self.fileSystem.open(self.paths.journal, O_RDONLY | O_CLOEXEC, 0)
     guard descriptor >= 0 else { return nil }
     defer { _ = self.fileSystem.close(descriptor) }
     guard let size = self.fileSystem.fileSize(descriptor) else { return nil }

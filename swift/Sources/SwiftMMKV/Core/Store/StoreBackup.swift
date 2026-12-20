@@ -22,18 +22,11 @@ extension StoreStorage {
   /// (`isFileValid`).
   static func isValid(id: MMKVStore.ID, in directory: MMKVDirectory) -> Bool {
     guard !id.rawValue.isEmpty, !directory.path.isEmpty else { return false }
-    return StoreRegistry.withLock {
-      let root = StorePaths.normalizedRoot(directory.path)
-      guard let paths = Self.paths(id: id.rawValue, root: root),
-        let dataPath = paths.data,
-        paths.meta != nil
-      else { return false }
-      return Self.isValid(dataPath: dataPath)
+    let root = StorePaths.normalizedRoot(directory.path)
+    guard let paths = StorePaths.resolve(id: id.rawValue, root: root), paths.isComplete else {
+      return false
     }
-  }
-
-  private static func isValid(dataPath: String) -> Bool {
-    StoreSnapshot(dataPath: dataPath) != nil
+    return StoreSnapshot(paths: paths) != nil
   }
 
   // MARK: - Backing up
@@ -48,19 +41,18 @@ extension StoreStorage {
     to backup: MMKVDirectory
   ) throws(MMKVError) -> Bool {
     let (root, backupRoot) = try Self.distinctRoots(directory, backup)
-    guard Self.exists(id: id.rawValue, rootDirectory: directory.path) else { return false }
+    guard !id.rawValue.isEmpty, !directory.path.isEmpty,
+      let source = StorePaths.resolve(id: id.rawValue, root: root), source.isComplete
+    else { return false }
     if Self.openStore(id: id.rawValue, inRoot: backupRoot) != nil {
       throw MMKVErrors.storeIsOpen(id: id, directory: backup)
     }
-    let didBackUp = try Self.entering(Self.openStore(id: id.rawValue, inRoot: root).map { [$0] } ?? [])
-    { _ -> Bool in
-      guard !id.rawValue.isEmpty, !directory.path.isEmpty, !backup.path.isEmpty,
-        let sourcePath = Self.existingDataPath(id: id.rawValue, root: root)
-      else {
-        Log.warning("file with ID [\(id.rawValue)] not exist in path [\(root)]")
-        return false
-      }
-      return Self.backUp(dataPath: sourcePath, to: Self.makeDataPath(id: id.rawValue, root: backupRoot))
+    let stores = Self.openStore(id: id.rawValue, inRoot: root).map { [$0] } ?? []
+    let didBackUp = try Self.entering(stores) { _ in
+      guard !backup.path.isEmpty,
+        let destination = StorePaths.resolve(id: id.rawValue, root: backupRoot)
+      else { return false }
+      return Self.backUp(source, to: destination)
     }
     guard didBackUp else {
       throw MMKVErrors.backupFailed(id: id, directory: directory, backup: backup)
@@ -81,11 +73,15 @@ extension StoreStorage {
     guard openInBackup.isEmpty else {
       throw MMKVErrors.storesAreOpen(ids: openInBackup, directory: backup)
     }
-    let storeCount = try Self.relativePaths(in: directory).count
+    let sources = try Self.relativePaths(in: directory).map { StorePaths(relativePath: $0, root: root) }
+    let storeCount = sources.count
     guard storeCount > 0 else { return 0 }
     let count = try Self.entering(Self.openStores(inRoot: root)) { _ in
       guard !directory.path.isEmpty, !backup.path.isEmpty else { return 0 }
-      return Self.forEachStore(in: root, copiedTo: backupRoot, Self.backUp(dataPath:to:))
+      return sources.count { source in
+        guard let destination = source.destination(in: backupRoot) else { return false }
+        return Self.backUp(source, to: destination)
+      }
     }
     guard count >= storeCount else {
       throw MMKVErrors.storesNotBackedUp(
@@ -97,13 +93,12 @@ extension StoreStorage {
     return count
   }
 
-  private static func backUp(dataPath: String, to destination: String) -> Bool {
-    guard StorePaths.canUseDataPath(destination) else { return false }
-    Log.info("backup one mmkv from [\(dataPath)] to [\(destination)]")
-    return StoreRegistry.withInstance(atDataPath: dataPath) { instance in
+  private static func backUp(_ source: StorePaths, to destination: StorePaths) -> Bool {
+    guard source.isUnambiguous, makeDirectories(destination.directory) else { return false }
+    return StoreRegistry.withInstance(atDataPath: source.data) { instance in
       instance.backUp(to: destination)
     } closed: {
-      let metaPath = StorePaths.metaPath(dataPath: dataPath)
+      let metaPath = source.meta
       let descriptor = open(metaPath, O_RDONLY | O_CLOEXEC)
       guard descriptor >= 0 else { return false }
       defer { close(descriptor) }
@@ -111,7 +106,7 @@ extension StoreStorage {
       let fileLock = FileLock(descriptor: descriptor)
       guard fileLock.lock(.shared) else { return false }
       defer { fileLock.unlock(.shared) }
-      return copyStoreFiles(dataPath: dataPath, metaPath: metaPath, to: destination)
+      return copyStoreFiles(source, to: destination)
     }
   }
 
@@ -127,8 +122,10 @@ extension StoreStorage {
     from backup: MMKVDirectory
   ) throws(MMKVError) -> Bool {
     let (root, backupRoot) = try Self.distinctRoots(directory, backup)
-    guard Self.exists(id: id.rawValue, rootDirectory: backup.path) else { return false }
-    guard Self.isValid(id: id, in: backup) else {
+    guard !id.rawValue.isEmpty, !backup.path.isEmpty,
+      let source = StorePaths.resolve(id: id.rawValue, root: backupRoot), source.isComplete
+    else { return false }
+    guard let snapshot = StoreSnapshot(paths: source) else {
       throw MMKVErrors.backupInvalid(id: id, backup: backup)
     }
     let openStore = Self.openStore(id: id.rawValue, inRoot: root)
@@ -139,19 +136,12 @@ extension StoreStorage {
       }
     }
     let didRestore = try Self.entering(openStore.map { [$0] } ?? []) { instances -> Bool in
+      guard !directory.path.isEmpty,
+        let destination = StorePaths.resolve(id: id.rawValue, root: root),
+        Self.restore(snapshot, to: destination)
+      else { return false }
       restored = instances
-      guard !id.rawValue.isEmpty, !directory.path.isEmpty, !backup.path.isEmpty else { return false }
-      makeDirectories(root)
-      var destination = Self.makeDataPath(id: id.rawValue, root: root)
-      #if os(Android)
-        if Self.tryMigrateLegacyFiles(id: id.rawValue, root: root) == .oldToNewMigrateFail {
-          destination = StorePaths.dataPath(id: Self.legacyID(id: id.rawValue, root: root), root: root)
-        }
-      #endif
-      return Self.restore(
-        dataPath: StorePaths.dataPath(id: id.rawValue, root: backupRoot),
-        to: destination
-      )
+      return true
     }
     guard didRestore else {
       throw MMKVErrors.restoreFailed(id: id, directory: directory, backup: backup)
@@ -168,13 +158,12 @@ extension StoreStorage {
     from backup: MMKVDirectory
   ) throws(MMKVError) -> Int {
     let (root, backupRoot) = try Self.distinctRoots(directory, backup)
-    let relativePaths = try Self.relativePaths(in: backup)
-    guard !relativePaths.isEmpty else { return 0 }
-    // Validate by path so stores whose names are hashes are checked before any overwrite.
-    for path in relativePaths {
-      let dataPath = "\(backupRoot)/\(path)"
-      guard StoreRegistry.withLock({ Self.isValid(dataPath: dataPath) }) else {
-        throw MMKVErrors.backupInvalid(id: MMKVStore.ID(rawValue: path), backup: backup)
+    let sources = try Self.relativePaths(in: backup).map { StorePaths(relativePath: $0, root: backupRoot) }
+    guard !sources.isEmpty else { return 0 }
+    // Include hashed stores in the preflight before overwriting any destination.
+    for source in sources {
+      guard source.isUnambiguous, StoreSnapshot(paths: source) != nil else {
+        throw MMKVErrors.backupInvalid(id: .init(rawValue: source.relativePath), backup: backup)
       }
     }
     var restored = [StoreInstance]()
@@ -184,21 +173,21 @@ extension StoreStorage {
       }
     }
     let count = try Self.entering(Self.openStores(inRoot: root)) { instances in
-      restored = instances
       guard !directory.path.isEmpty, !backup.path.isEmpty else { return 0 }
-      makeDirectories(root)
-      if relativePaths.contains(where: { $0.contains("/") }) {
-        makeDirectories("\(root)/\(StorePaths.specialCharacterDirectoryName)")
-      }
-      return relativePaths.count { path in
-        let destination =
-          path.contains("/") ? "\(root)/\(path)" : Self.makeDataPath(id: path, root: root)
-        return Self.restore(dataPath: "\(backupRoot)/\(path)", to: destination)
+      return sources.count { source in
+        guard let destination = source.destination(in: root),
+          let snapshot = StoreSnapshot(paths: source),
+          Self.restore(snapshot, to: destination)
+        else { return false }
+        if let instance = instances.first(where: { $0.path == destination.data }) {
+          restored.append(instance)
+        }
+        return true
       }
     }
-    guard count >= relativePaths.count else {
+    guard count >= sources.count else {
       throw MMKVErrors.storesNotRestored(
-        count: relativePaths.count - count,
+        count: sources.count - count,
         directory: directory,
         backup: backup
       )
@@ -206,22 +195,12 @@ extension StoreStorage {
     return count
   }
 
-  private static func restore(dataPath source: String, to destination: String) -> Bool {
-    guard StorePaths.canUseDataPath(destination) else { return false }
-    // Validate the exact bytes we will publish, including after a bulk preflight.
-    guard let snapshot = StoreSnapshot(dataPath: source) else { return false }
-    Log.info("restore one mmkv from [\(source)] to [\(destination)]")
-    return StoreRegistry.withInstance(atDataPath: destination) { instance in
+  private static func restore(_ snapshot: StoreSnapshot, to destination: StorePaths) -> Bool {
+    guard makeDirectories(destination.directory) else { return false }
+    return StoreRegistry.withInstance(atDataPath: destination.data) { instance in
       instance.withState { $0.restore(snapshot) }
     } closed: {
-      // A path in specialCharacter already contains the hashed name. Map those exact files
-      // without registering an instance or requiring a key to decode the old records.
-      guard let slash = destination.lastIndex(of: "/") else { return false }
-      let root = String(destination[..<slash])
-      let name = String(destination[destination.index(after: slash)...])
-      let configuration = StoreConfiguration(id: name, rootDirectory: root, isMultiProcess: true)
-      var state = StoreState(configuration, root: root)
-      guard state.path == destination else { return false }
+      var state = StoreState(mapping: destination)
       return state.restore(snapshot)
     }
   }
@@ -266,52 +245,15 @@ extension StoreStorage {
     return body(stores)
   }
 
-  /// The path of the data file of the store with this identifier, if it has one, which on
-  /// Android may be under the name an older MMKV gave it.
-  private static func existingDataPath(id: String, root: String) -> String? {
-    #if os(Android)
-      switch Self.tryMigrateLegacyFiles(id: id, root: root) {
-      case .noneExist: return nil
-      case .oldToNewMigrateFail:
-        return StorePaths.dataPath(id: Self.legacyID(id: id, root: root), root: root)
-      default: break
-      }
-    #endif
-    return StorePaths.dataPath(id: id, root: root)
-  }
+}
 
-  /// The path the data file of the store with this identifier has in `root`, after making the
-  /// directories it is in.
-  private static func makeDataPath(id: String, root: String) -> String {
-    let relative = StorePaths.relativeDataPath(id: id, root: root)
-    makeDirectories(
-      relative.isSpecial ? "\(root)/\(StorePaths.specialCharacterDirectoryName)" : root
+extension StoreState {
+  /// Map an existing path without registering an instance or decoding encrypted records.
+  fileprivate init(mapping paths: StorePaths) {
+    let configuration = StoreConfiguration(
+      id: paths.relativePath, rootDirectory: paths.root, isMultiProcess: true
     )
-    return "\(root)/\(relative.path)"
-  }
-
-  /// Calls `copy` with the data file of every store in `source`, and of every store whose
-  /// identifier is not a file name, and where that file goes in `destination`.
-  ///
-  /// - Returns: The number of stores `copy` returned `true` for.
-  private static func forEachStore(
-    in source: String,
-    copiedTo destination: String,
-    _ copy: (_ dataPath: String, _ destination: String) -> Bool
-  ) -> Int {
-    var count = 0
-    for directory in ["", "/\(StorePaths.specialCharacterDirectoryName)"] {
-      let (sourceDirectory, destinationDirectory) = (source + directory, destination + directory)
-      guard let stores = Self.storeNames(in: sourceDirectory), !stores.isEmpty else { continue }
-      makeDirectories(destinationDirectory)
-      for name in stores {
-        let target =
-          directory.isEmpty
-          ? Self.makeDataPath(id: name, root: destination) : "\(destinationDirectory)/\(name)"
-        if copy("\(sourceDirectory)/\(name)", target) { count += 1 }
-      }
-    }
-    return count
+    self.init(configuration, paths: paths)
   }
 }
 
@@ -320,12 +262,12 @@ extension StoreStorage {
 extension StoreInstance {
   /// Copies this store's files to `destination` and the metadata file beside it, with the store
   /// flushed and its shared file lock held.
-  fileprivate func backUp(to destination: String) -> Bool {
+  fileprivate func backUp(to destination: StorePaths) -> Bool {
     self.withState { state in
       guard state.lockProcess(.shared) else { return false }
       defer { state.unlockProcess(.shared) }
       if !state.needLoadFromFile && !state.sync() { return false }
-      return copyStoreFiles(dataPath: state.path, metaPath: state.crcPath, to: destination)
+      return copyStoreFiles(state.paths, to: destination)
     }
   }
 }
@@ -336,10 +278,9 @@ struct StoreSnapshot {
   let data: [UInt8]
   let metadata: MetaInfo
 
-  init?(dataPath: String) {
-    let metaPath = StorePaths.metaPath(dataPath: dataPath)
-    guard let meta = readWholeFile(atPath: metaPath), meta.count >= MetaInfo.size,
-      let data = readWholeFile(atPath: dataPath), data.count >= fixed32Size
+  init?(paths: StorePaths) {
+    guard let meta = readWholeFile(atPath: paths.meta), meta.count >= MetaInfo.size,
+      let data = readWholeFile(atPath: paths.data), data.count >= fixed32Size
     else { return nil }
     let metaInfo = meta.withUnsafeBytes { MetaInfo(reading: $0.baseAddress!) }
     let valid = data.withUnsafeBytes { data in
@@ -392,12 +333,10 @@ extension StoreState {
 // MARK: - Copying files
 
 /// Copies a store's two files to `destination` and the metadata file beside it.
-private func copyStoreFiles(dataPath: String, metaPath: String, to destination: String) -> Bool {
-  // A journal left beside an earlier copy says nothing about this one, and a load would take it
-  // for the journal of a rewrite that never finished.
-  _ = unlink(StorePaths.journalPath(dataPath: destination))
-  return copyFile(atPath: dataPath, to: destination)
-    && copyFile(atPath: metaPath, to: StorePaths.metaPath(dataPath: destination))
+private func copyStoreFiles(_ source: StorePaths, to destination: StorePaths) -> Bool {
+  _ = unlink(destination.journal)
+  return copyFile(atPath: source.data, to: destination.data)
+    && copyFile(atPath: source.meta, to: destination.meta)
 }
 
 /// Copies the file at `source` to `destination`, which only ever holds the whole of an earlier

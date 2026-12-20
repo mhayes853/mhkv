@@ -12,7 +12,71 @@ import CSwiftMMKVCrypto
 
 /// Where MMKV keeps a store's files, from `encodeFilePath`, `mappedKVPathWithID`,
 /// `crcPathWithPath`, `mmapedKVKey`, and `NameSpace` in MMKV.cpp.
-enum StorePaths {
+struct StorePaths: Sendable {
+  let root: String
+  let relativePath: String
+  let data: String
+  let meta: String
+  let journal: String
+
+  /// A listed path is already encoded. In particular, a hash cannot be turned back into an ID.
+  init(relativePath: String, root: String) {
+    self.root = root
+    self.relativePath = relativePath
+    self.data = "\(root)/\(relativePath)"
+    self.meta = Self.metaPath(dataPath: self.data)
+    self.journal = self.data + ".journal"
+  }
+
+  init(id: String, root: String) {
+    self.init(relativePath: Self.relativeDataPath(id: id, root: root).path, root: root)
+  }
+
+  var directory: String {
+    self.relativePath.contains("/") ? Self.hashedDirectory(in: self.root) : self.root
+  }
+
+  var isComplete: Bool {
+    access(self.data, F_OK) == 0 && access(self.meta, F_OK) == 0
+  }
+
+  static func hashedDirectory(in root: String) -> String {
+    "\(root)/\(Self.specialCharacterDirectoryName)"
+  }
+
+  /// All names to check for an already open store, without migrating anything.
+  static func candidates(id: String, root: String) -> [Self] {
+    let current = Self(id: id, root: root)
+    #if os(Android)
+      return [current, Self(id: Self.instanceKey(id: id, root: root), root: root)]
+    #else
+      return [current]
+    #endif
+  }
+
+  /// Resolve once, before opening the files. On Android use the old name if the move is blocked.
+  static func resolve(id: String, root: String) -> Self? {
+    let paths = Self(id: id, root: root)
+    guard paths.isUnambiguous else { return nil }
+    #if os(Android)
+      let legacy = Self(id: Self.instanceKey(id: id, root: root), root: root)
+      if legacy.data != paths.data, legacy.isComplete, access(paths.data, F_OK) != 0 {
+        guard errno == ENOENT, legacy.isUnambiguous else { return nil }
+        return legacy.migrate(to: paths)
+      }
+    #endif
+    return paths
+  }
+
+  /// Keep opaque names intact. Plain names are IDs, including older unencoded suffixes.
+  func destination(in root: String) -> Self? {
+    if !self.relativePath.contains("/") {
+      return Self.resolve(id: self.relativePath, root: root)
+    }
+    let paths = Self(relativePath: self.relativePath, root: root)
+    return paths.isUnambiguous ? paths : nil
+  }
+
   /// The directory, inside the root, for stores whose identifiers contain special characters.
   static let specialCharacterDirectoryName = "specialCharacter"
 
@@ -45,30 +109,21 @@ enum StorePaths {
 
   /// A legacy store named e.g. notes.crc has its own notes.crc.crc. Refuse to mutate
   /// either store when the same file could serve two purposes. Never guess on I/O errors.
-  static func canUseDataPath(_ path: String) -> Bool {
+  var isUnambiguous: Bool {
+    let path = self.data
     func missing(_ path: String) -> Bool {
       access(path, F_OK) != 0 && (errno == ENOENT || errno == ENAMETOOLONG)
     }
     guard missing(path + ".crc.crc"), missing(path + ".journal.crc") else { return false }
     guard let suffix = Self.reservedSuffix(path) else { return true }
     let parent = String(path.dropLast(suffix.count))
-    return access(path, F_OK) == 0 && access(path + ".crc", F_OK) == 0
+    return self.isComplete
       && missing(parent) && missing(parent + (suffix == ".crc" ? ".journal" : ".crc"))
-  }
-
-  /// The path of a store's data file. `root` must already be normalized by ``normalizedRoot(_:)``.
-  static func dataPath(id: String, root: String) -> String {
-    "\(root)/\(Self.relativeDataPath(id: id, root: root).path)"
   }
 
   /// The path of a store's metadata file.
   static func metaPath(dataPath: String) -> String {
     dataPath + ".crc"
-  }
-
-  /// The path of the journal the library keeps while it rewrites a store's data file.
-  static func journalPath(dataPath: String) -> String {
-    dataPath + ".journal"
   }
 
   /// The key MMKV registers an instance under, so that every open of the same files in a process
@@ -140,3 +195,26 @@ enum StorePaths {
     return String(cString: resolved)
   }
 }
+
+
+#if os(Android)
+  extension StorePaths {
+    /// Older Android versions named stores after a hash of their path. MMKV_Android.cpp
+    /// checks the data file here, though open stores hold the range on their metadata.
+    fileprivate func migrate(to target: Self) -> Self? {
+      let descriptor = open(self.data, O_CLOEXEC | O_RDWR)
+      guard descriptor >= 0 else { return self }
+      defer { close(descriptor) }
+      let lock = FileLock(descriptor: descriptor, kind: .openFileDescription(start: 2, length: 3))
+      guard lock.tryLock(.exclusive).locked else { return self }
+      defer { lock.unlock(.exclusive) }
+      guard makeDirectories(target.directory), rename(self.data, target.data) == 0 else {
+        return self
+      }
+      guard rename(self.meta, target.meta) == 0 else {
+        return rename(target.data, self.data) == 0 ? self : nil
+      }
+      return target
+    }
+  }
+#endif
