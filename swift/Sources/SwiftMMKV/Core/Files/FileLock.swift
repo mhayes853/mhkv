@@ -147,7 +147,17 @@ final class FileLock {
     self.descriptor = -1
   }
 
+  var isHeld: Bool { self.sharedLockCount > 0 || self.exclusiveLockCount > 0 }
+
   // MARK: Platform
+
+  private func applyFlock(_ operation: Int32) -> Int32 {
+    var result: Int32
+    repeat {
+      result = self.fileSystem.flock(self.descriptor, operation)
+    } while result == -1 && errno == EINTR
+    return result
+  }
 
   private func platformLock(
     _ type: LockType,
@@ -158,19 +168,24 @@ final class FileLock {
     case .flock:
       let operation = type == .shared ? LOCK_SH : LOCK_EX
       if unlockFirstIfNeeded {
-        if self.fileSystem.flock(self.descriptor, operation | LOCK_NB) == 0 {
+        if self.applyFlock(operation | LOCK_NB) == 0 {
           return (true, false)
         }
+        guard errno == EWOULDBLOCK else {
+          // A failed flock conversion can drop the shared lock.
+          if self.applyFlock(LOCK_SH) != 0 { self.sharedLockCount = 0 }
+          return (false, false)
+        }
         // Give up the shared lock so that another process upgrading can proceed.
-        _ = self.fileSystem.flock(self.descriptor, LOCK_UN)
+        _ = self.applyFlock(LOCK_UN)
       }
-      if self.fileSystem.flock(self.descriptor, wait ? operation : operation | LOCK_NB) == 0 {
+      if self.applyFlock(wait ? operation : operation | LOCK_NB) == 0 {
         return (true, false)
       }
       let tryAgain = errno == EWOULDBLOCK
       if unlockFirstIfNeeded {
         // Take the shared lock back.
-        _ = self.fileSystem.flock(self.descriptor, LOCK_SH)
+        if self.applyFlock(LOCK_SH) != 0 { self.sharedLockCount = 0 }
       }
       return (false, tryAgain)
     #if os(Linux) || os(Android)
@@ -198,7 +213,7 @@ final class FileLock {
   private func platformUnlock(toShared: Bool) -> Bool {
     switch self.kind {
     case .flock:
-      return self.fileSystem.flock(self.descriptor, toShared ? LOCK_SH : LOCK_UN) == 0
+      return self.applyFlock(toShared ? LOCK_SH : LOCK_UN) == 0
     #if os(Linux) || os(Android)
       case .openFileDescription(let start, let length):
         let lockType = Int16(toShared ? F_RDLCK : F_UNLCK)
@@ -216,7 +231,11 @@ final class FileLock {
       info.l_len = off_t(length)
       info.l_pid = 0
       return withUnsafeMutablePointer(to: &info) {
-        fcntlLock(self.descriptor, command, $0)
+        var result: Int32
+        repeat {
+          result = fcntlLock(self.descriptor, command, $0)
+        } while result == -1 && errno == EINTR
+        return result
       }
     }
   #endif

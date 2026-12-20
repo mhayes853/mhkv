@@ -435,7 +435,7 @@ extension StoreState {
       self.clearAll()
       return true
     }
-    self.lockProcess(.exclusive)
+    guard self.lockProcess(.exclusive) else { return false }
     defer { self.unlockProcess(.exclusive) }
     let prepared = self.prepareEncode()
     let sizeOfDic = prepared.totalSize
@@ -656,7 +656,7 @@ extension StoreState {
   /// the expected capacity (`trim`).
   mutating func trim() {
     guard self.checkWritable() else { return }
-    self.lockProcess(.exclusive)
+    guard self.lockProcess(.exclusive) else { return }
     defer { self.unlockProcess(.exclusive) }
     self.checkLoadData(checkingFileSize: true)
     guard self.checkFileValid() else { return }
@@ -697,7 +697,7 @@ extension StoreState {
   /// (`clearAll`).
   mutating func clearAll(keepSpace: Bool = false) {
     guard self.checkWritable() else { return }
-    self.lockProcess(.exclusive)
+    guard self.lockProcess(.exclusive) else { return }
     defer { self.unlockProcess(.exclusive) }
     self.checkLoadData(checkingFileSize: true)
     guard self.checkFileValid() else { return }

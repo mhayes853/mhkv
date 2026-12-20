@@ -11,6 +11,11 @@
 // Loading a store's files and noticing changes made by other processes, from MMKV_IO.cpp.
 
 extension StoreState {
+  mutating func invalidateLoad() {
+    self.needLoadFromFile = false
+    self.clearMemoryCache()
+  }
+
   /// Reads the metadata, validates the data, and builds the index (`loadFromFile`).
   mutating func loadFromFile() {
     self.hasUndecodableData = false
@@ -66,7 +71,7 @@ extension StoreState {
           needFullWriteback = true
         }
         if needFullWriteback && !self.isReadOnly {
-          self.lockProcess(.exclusive)
+          guard self.lockProcess(.exclusive) else { self.invalidateLoad(); return }
           defer { self.unlockProcess(.exclusive) }
           if self.reloadIfChangedWhileUpgradingLock() {
             return
@@ -75,7 +80,7 @@ extension StoreState {
         }
       } else {
         // The file is empty or unreadable: discard everything.
-        self.lockProcess(.exclusive)
+        guard self.lockProcess(.exclusive) else { self.invalidateLoad(); return }
         defer { self.unlockProcess(.exclusive) }
         if self.reloadIfChangedWhileUpgradingLock() {
           return
@@ -103,9 +108,9 @@ extension StoreState {
       return false
     }
     let checkJournal = (journalSize ?? 0) > 0
-    if checkJournal { self.lockProcess(.exclusive) }
+    if checkJournal && !self.lockProcess(.exclusive) { return false }
     defer { if checkJournal { self.unlockProcess(.exclusive) } }
-    if !self.metaFile.isFileValid {
+    if !self.isMultiProcess && !self.metaFile.isFileValid {
       self.metaFile.reloadFromFile()
     }
     guard self.metaFile.isFileValid else {
@@ -208,14 +213,14 @@ extension StoreState {
   ///   rewrite or measure the whole file pass `true`.
   mutating func checkLoadData(checkingFileSize: Bool = false) {
     if self.needLoadFromFile {
-      self.lockProcess(.shared)
+      guard self.lockProcess(.shared) else { self.invalidateLoad(); return }
       defer { self.unlockProcess(.shared) }
       self.needLoadFromFile = false
       self.loadFromFile()
       return
     }
     guard self.isMultiProcess, self.metaFile.isFileValid else { return }
-    self.lockProcess(.shared)
+    guard self.lockProcess(.shared) else { self.invalidateLoad(); return }
     defer { self.unlockProcess(.shared) }
     let metaInfo = MetaInfo.Summary(reading: self.metaFile.memory!)
     if self.metaInfo.sequence != metaInfo.sequence {

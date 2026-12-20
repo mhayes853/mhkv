@@ -188,7 +188,7 @@ extension StoreState {
     else {
       return
     }
-    self.lockProcess(.shared)
+    guard self.lockProcess(.shared) else { return }
     defer { self.unlockProcess(.shared) }
     guard MetaInfo.Summary(reading: self.metaFile.memory!).describes(self.metaInfo) else { return }
     var tracker = ChangeTracker(

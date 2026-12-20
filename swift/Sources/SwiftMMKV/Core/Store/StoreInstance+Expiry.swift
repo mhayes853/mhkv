@@ -43,7 +43,7 @@ extension StoreState {
   @discardableResult
   mutating func enableAutoKeyExpire(_ expiredInSeconds: UInt32) -> Bool {
     guard self.checkWritable() else { return false }
-    self.lockProcess(.exclusive)
+    guard self.lockProcess(.exclusive) else { return false }
     defer { self.unlockProcess(.exclusive) }
     self.checkLoadData(checkingFileSize: true)
     guard self.isFileValid, self.metaFile.isFileValid else {
@@ -114,7 +114,7 @@ extension StoreState {
   @discardableResult
   mutating func disableAutoKeyExpire() -> Bool {
     guard self.checkWritable() else { return false }
-    self.lockProcess(.exclusive)
+    guard self.lockProcess(.exclusive) else { return false }
     defer { self.unlockProcess(.exclusive) }
     self.checkLoadData(checkingFileSize: true)
     guard self.isFileValid, self.metaFile.isFileValid else {
@@ -148,13 +148,13 @@ extension StoreState {
   /// The bytes of `key`'s value without its expiry time. An expired key is removed and reads as
   /// empty (`getDataWithoutMTimeForKey`).
   mutating func getDataWithoutMTimeForKey(_ key: UnsafeRawBufferPointer) -> RawValue {
-    self.lockProcess(.shared)
+    guard self.lockProcess(.shared) else { return .empty }
     defer { self.unlockProcess(.shared) }
     self.checkLoadData()
     let raw = self.getRawDataForKey(key)
     guard self.hasExpired(raw) else { return Self.withoutExpirationTime(raw) }
     guard self.checkWritable() else { return .empty }
-    self.lockProcess(.exclusive)
+    guard self.lockProcess(.exclusive) else { return .empty }
     defer { self.unlockProcess(.exclusive) }
     // Upgrading the lock can let another process write the key first, and its value must stay.
     // The C++ core removes the key without looking again.
@@ -190,7 +190,7 @@ extension StoreState {
     guard self.enableKeyExpire, self.indexCount != 0, let memory = self.file.memory else {
       return 0
     }
-    self.lockProcess(.shared)
+    guard self.lockProcess(.shared) else { return 0 }
     defer { self.unlockProcess(.shared) }
     let now = Self.currentTimeInSeconds()
     if let crypter = self.crypter {

@@ -121,7 +121,7 @@ extension StoreStorage {
       defer { close(descriptor) }
       // Every opener of the store locks its metadata file to write.
       let fileLock = FileLock(descriptor: descriptor)
-      fileLock.lock(.shared)
+      guard fileLock.lock(.shared) else { return false }
       defer { fileLock.unlock(.shared) }
       return copyStoreFiles(dataPath: dataPath, metaPath: metaPath, to: destination)
     }
@@ -233,7 +233,7 @@ extension StoreStorage {
       guard descriptor >= 0 else { return false }
       defer { close(descriptor) }
       let fileLock = FileLock(descriptor: descriptor)
-      fileLock.lock(.exclusive)
+      guard fileLock.lock(.exclusive) else { return false }
       defer { fileLock.unlock(.exclusive) }
       // The journal of a rewrite the old data never finished says nothing about the new data.
       _ = unlink(StorePaths.journalPath(dataPath: destination))
@@ -339,7 +339,7 @@ extension StoreInstance {
   /// flushed and its shared file lock held.
   fileprivate func backUp(to destination: String) -> Bool {
     self.withState { state in
-      state.lockProcess(.shared)
+      guard state.lockProcess(.shared) else { return false }
       defer { state.unlockProcess(.shared) }
       state.sync()
       return copyStoreFiles(dataPath: state.path, metaPath: state.crcPath, to: destination)
@@ -350,7 +350,7 @@ extension StoreInstance {
   /// its exclusive file lock held, and has the next operation load them.
   fileprivate func restore(fromDataPath source: String, meta: [UInt8]) -> Bool {
     self.withState { state in
-      state.lockProcess(.exclusive)
+      guard state.lockProcess(.exclusive) else { return false }
       defer { state.unlockProcess(.exclusive) }
       guard !state.isReadOnly, state.metaFile.isFileValid, let metaMemory = state.metaFile.memory
       else {

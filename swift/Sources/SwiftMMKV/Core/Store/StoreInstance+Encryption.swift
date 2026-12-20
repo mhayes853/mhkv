@@ -418,7 +418,7 @@ extension StoreState {
   /// Re-encrypts the store with `key`, or decrypts it when `key` is `nil` (`reKey`).
   mutating func rekey(key: [UInt8]?, isAES256: Bool) -> Bool {
     guard self.checkWritable() else { return false }
-    self.lockProcess(.exclusive)
+    guard self.lockProcess(.exclusive) else { return false }
     defer { self.unlockProcess(.exclusive) }
     self.checkLoadData(checkingFileSize: true)
     guard self.checkFileValid(), self.checkDecodable() else { return false }

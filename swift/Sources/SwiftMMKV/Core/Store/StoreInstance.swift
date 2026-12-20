@@ -190,13 +190,7 @@ struct StoreState: ~Copyable {
   /// data except by ``clearAll(keepSpace:)``.
   var hasUndecodableData = false
 
-  /// A multi-process store's lock on its metadata file; `nil` for a single-process store.
-  private let fileLock: FileLock?
-  #if os(Android)
-    /// Held shared for the instance's life, so that Android's MMKV knows the file is in use and
-    /// does not migrate it to another name.
-    private let migrationLock: FileLock?
-  #endif
+  fileprivate var processLockFailed = false
 
   let recoverOnError: Bool
   let itemSizeLimit: UInt32
@@ -252,32 +246,21 @@ struct StoreState: ~Copyable {
     )
     #if os(Android)
       // Android keeps the metadata file open, and always locks it with flock.
-      var metaFile = MemoryFile(
+      let metaFile = MemoryFile(
         path: crcPath,
         expectedCapacity: pageSize,
         isReadOnly: configuration.isReadOnly,
         isMayflyFD: false,
         fileSystem: configuration.fileSystem
       )
-      let migrationLock = FileLock(
-        descriptor: metaFile.fileDescriptor,
-        kind: .openFileDescription(start: 2, length: 3),
-        fileSystem: configuration.fileSystem
-      )
-      _ = migrationLock.tryLock(.shared)
-      self.migrationLock = migrationLock
     #else
-      var metaFile = MemoryFile(
+      let metaFile = MemoryFile(
         path: crcPath,
         isReadOnly: configuration.isReadOnly,
         isMayflyFD: !configuration.isMultiProcess,
         fileSystem: configuration.fileSystem
       )
     #endif
-    self.fileLock =
-      configuration.isMultiProcess
-      ? FileLock(descriptor: metaFile.fileDescriptor, fileSystem: configuration.fileSystem)
-      : nil
     self.metaFile = metaFile
     self.recoverOnError = configuration.recoverOnError
     self.itemSizeLimit = configuration.itemSizeLimit
@@ -362,13 +345,13 @@ struct StoreState: ~Copyable {
 
   /// Takes the file lock of `type`. A single-process store has none.
   @inline(__always)
-  func lockProcess(_ type: LockType) {
-    self.fileLock?.lock(type)
+  mutating func lockProcess(_ type: LockType) -> Bool {
+    !self.isMultiProcess || (!self.processLockFailed && self.metaFile.lock(type))
   }
 
   @inline(__always)
   func unlockProcess(_ type: LockType) {
-    self.fileLock?.unlock(type)
+    if self.isMultiProcess { self.metaFile.unlock(type) }
   }
 }
 
@@ -477,7 +460,7 @@ extension StoreState {
     forKey key: UnsafeRawBufferPointer,
     _ body: (UnsafeRawBufferPointer) throws(CodingError) -> R
   ) -> R? {
-    self.lockProcess(.shared)
+    guard self.lockProcess(.shared) else { return nil }
     defer { self.unlockProcess(.shared) }
     let data = self.getDataForKey(key)
     guard data.count > 0 else { return nil }
@@ -532,7 +515,7 @@ extension StoreState {
         self.setDataForKey(data, key, expireDuration: expiresInSeconds, isDataHolder: false)
       } ?? false
     default:
-      self.lockProcess(.exclusive)
+      guard self.lockProcess(.exclusive) else { return false }
       defer { self.unlockProcess(.exclusive) }
       self.checkLoadData()
       let expiry: UInt32? =
@@ -592,7 +575,7 @@ extension StoreState {
     if !isDataHolder && data.isEmpty {
       return false
     }
-    self.lockProcess(.exclusive)
+    guard self.lockProcess(.exclusive) else { return false }
     defer { self.unlockProcess(.exclusive) }
     self.checkLoadData()
     guard self.enableKeyExpire else {
@@ -672,7 +655,7 @@ extension StoreState {
   private mutating func forEachLiveKey(reserve: (Int) -> Void, _ body: (String) -> Void) {
     // A plain-text store's keys are read from the file, which another process must not rewrite
     // or shrink meanwhile. Take the shared lock once; only filter expired keys when enabled.
-    self.lockProcess(.shared)
+    guard self.lockProcess(.shared) else { return }
     defer { self.unlockProcess(.shared) }
     self.checkLoadData()
     if self.enableKeyExpire {
@@ -698,7 +681,7 @@ extension StoreState {
     if self.isReadOnly {
       self.filterExpiredKeys()
     } else {
-      self.lockProcess(.exclusive)
+      guard self.lockProcess(.exclusive) else { return }
       defer { self.unlockProcess(.exclusive) }
       // The rewrite keeps only the records this instance knows of, so it must know of them all.
       self.checkLoadData()
@@ -708,7 +691,7 @@ extension StoreState {
 
   mutating func contains(_ key: UnsafeRawBufferPointer) -> Bool {
     // Looking a key up compares it with the keys in the file, as ``allKeys()`` reads them.
-    self.lockProcess(.shared)
+    guard self.lockProcess(.shared) else { return false }
     defer { self.unlockProcess(.shared) }
     self.checkLoadData()
     if !self.enableKeyExpire {
@@ -751,14 +734,14 @@ extension StoreState {
   @discardableResult
   mutating func removeValue(forKey key: UnsafeRawBufferPointer) -> Bool {
     guard !key.isEmpty, self.checkWritable() else { return false }
-    self.lockProcess(.exclusive)
+    guard self.lockProcess(.exclusive) else { return false }
     defer { self.unlockProcess(.exclusive) }
     self.checkLoadData()
     return self.removeDataForKey(key)
   }
 
   mutating func removeValues(forKeys keys: [String]) -> Bool {
-    self.lockProcess(.exclusive)
+    guard self.lockProcess(.exclusive) else { return false }
     defer { self.unlockProcess(.exclusive) }
     self.checkLoadData(checkingFileSize: true)
     var deleteCount = 0
@@ -825,7 +808,23 @@ extension StoreInstance {
   /// While the store is suspended, and once it is closed, `body` runs without the lock, and
   /// every operation in it is turned away.
   func withExclusiveLock<R, E: Error>(_ body: () throws(E) -> R) throws(E) -> R {
-    guard self.lockExclusive(isHeldAcrossCalls: false) else { return try body() }
+    guard self.gate.enterScope(isHeldAcrossCalls: false) else { return try body() }
+    self.state.lock()
+    guard self.state.withLock({ $0.lockProcess(.exclusive) }) else {
+      // The generic body still needs to return a value. Refuse even nested operations
+      // for the entire scope, including after a transient lock failure.
+      let previous = self.state.withLock { state in
+        defer { state.processLockFailed = true }
+        return state.processLockFailed
+      }
+      defer {
+        self.state.withLock { $0.processLockFailed = previous }
+        self.state.unlock()
+        self.gate.leaveScope(isHeldAcrossCalls: false)
+      }
+      return try body()
+    }
+    self.listeners.beginDeferringChanges()
     defer { self.unlockExclusive(isHeldAcrossCalls: false) }
     return try body()
   }
@@ -841,7 +840,11 @@ extension StoreInstance {
   func lockExclusive(isHeldAcrossCalls: Bool = true) -> Bool {
     guard self.gate.enterScope(isHeldAcrossCalls: isHeldAcrossCalls) else { return false }
     self.state.lock()
-    self.withState { $0.lockProcess(.exclusive) }
+    guard self.state.withLock({ $0.lockProcess(.exclusive) }) else {
+      self.state.unlock()
+      self.gate.leaveScope(isHeldAcrossCalls: isHeldAcrossCalls)
+      return false
+    }
     self.listeners.beginDeferringChanges()
     return true
   }
@@ -988,7 +991,7 @@ extension StoreInstance {
   ///   if the store is suspended or closed.
   func disableExpiry() -> Bool? {
     let didDisable = self.perform { state in
-      state.lockProcess(.exclusive)
+      guard state.lockProcess(.exclusive) else { return false }
       defer { state.unlockProcess(.exclusive) }
       // The rewrite keeps every key the index holds, and it holds an expired key until it is
       // asked to look for them.
@@ -1051,7 +1054,7 @@ extension StoreInstance {
 extension StoreState {
   mutating func sync(synchronously: Bool = true) {
     guard !self.needLoadFromFile, self.isFileValid else { return }
-    self.lockProcess(.exclusive)
+    guard self.lockProcess(.exclusive) else { return }
     defer { self.unlockProcess(.exclusive) }
     self.file.msync(synchronously: synchronously)
     self.metaFile.msync(synchronously: synchronously)
@@ -1071,7 +1074,7 @@ extension StoreState {
     // Releasing memory unmaps the data, but does not flush or confirm earlier writes.
     // Leave a store that has never loaded alone.
     guard self.hasStartedLoading, !self.isReadOnly else { return }
-    self.lockProcess(.exclusive)
+    guard self.lockProcess(.exclusive) else { return }
     defer { self.unlockProcess(.exclusive) }
     // What another process appended is part of what the drive is given.
     self.checkLoadData()
@@ -1117,12 +1120,10 @@ extension StoreInstance {
     let (first, second) = sourceFirst ? (source, self) : (self, source)
     let count = first.withState { first in
       second.withState { second in
-        first.lockProcess(.exclusive)
-        second.lockProcess(.exclusive)
-        defer {
-          second.unlockProcess(.exclusive)
-          first.unlockProcess(.exclusive)
-        }
+        guard first.lockProcess(.exclusive) else { return 0 }
+        defer { first.unlockProcess(.exclusive) }
+        guard second.lockProcess(.exclusive) else { return 0 }
+        defer { second.unlockProcess(.exclusive) }
         return sourceFirst
           ? StoreState.importAll(into: &second, from: &first)
           : StoreState.importAll(into: &first, from: &second)

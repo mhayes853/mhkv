@@ -25,6 +25,21 @@ struct MemoryFile: ~Copyable {
   private let fileSystem: FileSystem
   private var descriptor: Int32 = -1
 
+  // Only a file with a persistent descriptor can hold a lock between operations.
+  private var fileLock: FileLock?
+  #if os(Android)
+    private var migrationLock: FileLock?
+  #endif
+
+  mutating func lock(_ type: LockType) -> Bool {
+    if !self.isFileValid { self.reloadFromFile() }
+    return self.isFileValid && self.fileLock?.lock(type) == true
+  }
+
+  func unlock(_ type: LockType) {
+    self.fileLock?.unlock(type)
+  }
+
   /// The mapping, or `nil` if the file is not mapped.
   private(set) var memory: UnsafeMutableRawPointer?
 
@@ -49,6 +64,9 @@ struct MemoryFile: ~Copyable {
     if let memory = self.memory {
       _ = self.fileSystem.munmap(memory, self.size)
     }
+    #if os(Android)
+      self.migrationLock?.destroyAndUnlock()
+    #endif
     if self.descriptor >= 0 {
       _ = self.fileSystem.close(self.descriptor)
     }
@@ -93,9 +111,13 @@ struct MemoryFile: ~Copyable {
   }
 
   private mutating func closeDescriptor() {
-    if self.descriptor >= 0 && self.fileSystem.close(self.descriptor) == 0 {
-      self.descriptor = -1
-    }
+    guard self.descriptor >= 0 else { return }
+    self.fileLock = nil
+    #if os(Android)
+      self.migrationLock = nil
+    #endif
+    _ = self.fileSystem.close(self.descriptor)
+    self.descriptor = -1
   }
 
   /// Resizes the file to `size` rounded up to a whole number of pages, zero-fills what it grew
@@ -197,11 +219,27 @@ struct MemoryFile: ~Copyable {
   /// The data file's own descriptor is locked while this happens, shared to read its size and
   /// exclusive to grow it, so two copies of MMKV opening the same file do not both resize it.
   mutating func reloadFromFile(expectedCapacity: Int = 0) {
+    guard self.fileLock?.isHeld != true else { return }
     if self.isFileValid {
       self.clearMemoryCache()
     }
     guard self.openIfNeeded() else { return }
     let fileLock = FileLock(descriptor: self.descriptor, fileSystem: self.fileSystem)
+    if !self.isMayflyFD {
+      self.fileLock = fileLock
+      #if os(Android)
+        // Keep Android's migration lock for exactly the lifetime of this descriptor.
+        if self.migrationLock == nil {
+          let migration = FileLock(
+            descriptor: self.descriptor,
+            kind: .openFileDescription(start: 2, length: 3),
+            fileSystem: self.fileSystem
+          )
+          guard migration.tryLock(.shared).locked else { return }
+          self.migrationLock = migration
+        }
+      #endif
+    }
     guard fileLock.lock(.shared) else { return }
     defer { fileLock.unlock(.shared) }
     // An unknown size must never make an existing file look empty to truncate and zeroFill.

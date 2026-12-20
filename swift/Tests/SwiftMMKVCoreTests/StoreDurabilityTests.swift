@@ -5,6 +5,62 @@ import Testing
 
 // What a store keeps when another process writes at the worst moment.
 @Suite struct StoreDurabilityTests {
+  @Test func `Reopened Metadata Is Locked And Interrupted Locks Are Retried`() {
+    let root = temporaryDirectory()
+    let blocked = LockedValue(true)
+    let metadata = LockedValue(Int32(-1))
+    let attempts = LockedValue(0)
+    var fs = FileSystem.live
+    fs.open = { path, flags, mode in
+      if path.hasSuffix(".crc") && blocked.get() {
+        errno = EIO
+        return -1
+      }
+      let fd = FileSystem.live.open(path, flags, mode)
+      if path.hasSuffix(".crc") { metadata.set(fd) }
+      return fd
+    }
+    fs.flock = { fd, operation in
+      if fd == metadata.get() && operation == LOCK_EX {
+        attempts.set(attempts.get() + 1)
+        if attempts.get() == 1 {
+          errno = EINTR
+          return -1
+        }
+      }
+      return FileSystem.live.flock(fd, operation)
+    }
+    let store = makeStore(root: root, isMultiProcess: true, fileSystem: fs)
+    #expect(!store.set(.int32(1), forKey: "key", expiresInSeconds: 0))
+    blocked.set(false)
+    #expect(store.set(.int32(2), forKey: "key", expiresInSeconds: 0))
+    #expect(attempts.get() >= 2)
+  }
+
+  @Test func `A Failed Process Lock Refuses Writes For The Whole Scope`() {
+    let root = temporaryDirectory()
+    let fail = LockedValue(false)
+    var fs = FileSystem.live
+    fs.flock = { fd, operation in
+      if fail.get() && operation == LOCK_EX {
+        fail.set(false)
+        errno = EIO
+        return -1
+      }
+      return FileSystem.live.flock(fd, operation)
+    }
+    let store = makeStore(root: root, isMultiProcess: true, fileSystem: fs)
+    #expect(store.set(.int32(1), forKey: "key", expiresInSeconds: 0))
+    fail.set(true)
+    #expect(!store.set(.int32(2), forKey: "key", expiresInSeconds: 0))
+    fail.set(true)
+    store.withExclusiveLock {
+      #expect(!store.set(.int32(3), forKey: "key", expiresInSeconds: 0))
+    }
+    #expect(store.int32(forKey: "key") == 1)
+    #expect(store.set(.int32(4), forKey: "key", expiresInSeconds: 0))
+  }
+
   @Test func `Loading An Empty Store Keeps What Another Process Wrote While It Waited`() {
     let root = temporaryDirectory()
     let other = makeStore(root: root, isMultiProcess: true)

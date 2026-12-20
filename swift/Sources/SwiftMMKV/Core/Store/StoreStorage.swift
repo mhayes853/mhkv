@@ -39,8 +39,7 @@ enum StoreStorage {
       else {
         return false
       }
-      Self.removeFiles(dataPath: paths.data, metaPath: paths.meta, fileSystem: fileSystem)
-      return true
+      return Self.removeFiles(dataPath: paths.data, metaPath: paths.meta, fileSystem: fileSystem)
     }
   }
 
@@ -59,7 +58,7 @@ enum StoreStorage {
       }
       let didRemove = Self.remove(id: id.rawValue, rootDirectory: directory.path)
       // Clean up any stray journal left behind without a data file.
-      for dataPath in dataPaths {
+      for dataPath in dataPaths where FileIdentity(path: dataPath) == nil {
         _ = unlink(StorePaths.journalPath(dataPath: dataPath))
       }
       return didRemove
@@ -84,11 +83,11 @@ enum StoreStorage {
       let hasData = FileIdentity(path: dataPath) != nil
       let hasMeta = FileIdentity(path: metaPath) != nil
       guard hasData || hasMeta else { return false }
-      Self.removeFiles(
+      guard Self.removeFiles(
         dataPath: hasData ? dataPath : nil,
         metaPath: hasMeta ? metaPath : nil,
         fileSystem: .live
-      )
+      ) else { return false }
       _ = unlink(StorePaths.journalPath(dataPath: dataPath))
       return true
     }
@@ -100,33 +99,26 @@ enum StoreStorage {
     dataPath: String?,
     metaPath: String?,
     fileSystem: FileSystem
-  ) {
-    defer {
+  ) -> Bool {
+    func removeData() {
       if let dataPath {
+        _ = fileSystem.unlink(dataPath)
         _ = fileSystem.unlink(StorePaths.journalPath(dataPath: dataPath))
       }
     }
     guard let metaPath else {
-      if let dataPath {
-        _ = fileSystem.unlink(dataPath)
-      }
-      return
+      removeData()
+      return true
     }
     let descriptor = fileSystem.open(metaPath, O_CLOEXEC | O_RDONLY, S_IRWXU)
-    guard descriptor >= 0 else {
-      if let dataPath {
-        _ = fileSystem.unlink(dataPath)
-      }
-      return
-    }
+    guard descriptor >= 0 else { return false }
     defer { _ = fileSystem.close(descriptor) }
     let fileLock = FileLock(descriptor: descriptor, fileSystem: fileSystem)
-    fileLock.lock(.exclusive)
-    if let dataPath {
-      _ = fileSystem.unlink(dataPath)
-    }
+    guard fileLock.lock(.exclusive) else { return false }
+    defer { fileLock.unlock(.exclusive) }
+    removeData()
     _ = fileSystem.unlink(metaPath)
-    fileLock.unlock(.exclusive)
+    return true
   }
 
   // MARK: - Listing and open stores
