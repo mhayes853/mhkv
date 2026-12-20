@@ -78,7 +78,7 @@ extension StoreState {
         )
         (base + Self.journalHeaderSize).copyMemory(from: data, byteCount: dataSize)
         return self.fileSystem.lseek(descriptor, 0, SEEK_SET) == 0
-          && self.writeAll(descriptor, UnsafeRawBufferPointer(buffer))
+          && self.fileSystem.writeAll(descriptor, UnsafeRawBufferPointer(buffer))
       }
     } else {
       didWrite = withUnsafeTemporaryAllocation(
@@ -92,12 +92,12 @@ extension StoreState {
           as: UInt32.self
         )
         return self.fileSystem.lseek(descriptor, 0, SEEK_SET) == 0
-          && self.writeAll(descriptor, UnsafeRawBufferPointer(header))
-          && self.writeAll(descriptor, UnsafeRawBufferPointer(start: data, count: dataSize))
+          && self.fileSystem.writeAll(descriptor, UnsafeRawBufferPointer(header))
+          && self.fileSystem.writeAll(descriptor, UnsafeRawBufferPointer(start: data, count: dataSize))
       }
     }
     guard didWrite, self.fileSystem.flushToDrive(descriptor) == 0,
-      !opening || self.syncJournalDirectory()
+      !opening || self.fileSystem.syncDirectory(self.paths.directory)
     else {
       Log.warning("[\(self.id)] cannot write the rewrite journal, errno: \(errno)")
       // What was written of it must not be taken for a journal.
@@ -109,13 +109,6 @@ extension StoreState {
     self.metaInfo.writeSequence(to: meta)
     guard self.metaFile.syncToDrive() else { return nil }
     return RewriteJournal(original: original, size: Self.journalHeaderSize + dataSize)
-  }
-
-  private func syncJournalDirectory() -> Bool {
-    let fd = self.fileSystem.open(self.paths.directory, O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0)
-    guard fd >= 0 else { return false }
-    defer { _ = self.fileSystem.close(fd) }
-    return self.fileSystem.flushToDrive(fd) == 0
   }
 
   /// The caller has flushed the data and written metadata with the journal still active.
@@ -179,23 +172,6 @@ extension StoreState {
 
   /// The metadata, then the size of what follows.
   private static var journalHeaderSize: Int { MetaInfo.size + fixed32Size }
-
-  private func writeAll(_ descriptor: Int32, _ bytes: UnsafeRawBufferPointer) -> Bool {
-    var written = 0
-    while written < bytes.count {
-      let count = self.fileSystem.write(
-        descriptor,
-        bytes.baseAddress! + written,
-        bytes.count - written
-      )
-      if count < 0 && errno == EINTR {
-        continue
-      }
-      guard count > 0 else { return false }
-      written += count
-    }
-    return true
-  }
 
   // MARK: - Recovering from it
 

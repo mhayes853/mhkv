@@ -8,12 +8,8 @@
   import Musl
 #endif
 
-// Copying stores to and from a backup directory, from MMKV's backupOneToDirectory,
-// backupAllToDirectory, restoreOneFromDirectory, and restoreAllFromDirectory in MMKV.cpp, its
-// static isFileValid in MMKV_IO.cpp, and copyFile and copyFileContent in MemoryFile.cpp.
-//
-// A backup is a copy of a store's two files under the same names, taken with the store's file
-// lock held, so a backup directory is itself a directory of stores.
+// A backup is an ordinary store. Capture the source under its own lock, then release it
+// before locking the destination, so copies in opposite directions cannot deadlock.
 
 extension StoreStorage {
   // MARK: - Validity
@@ -26,7 +22,7 @@ extension StoreStorage {
     guard let paths = StorePaths.resolve(id: id.rawValue, root: root), paths.isComplete else {
       return false
     }
-    return StoreSnapshot(paths: paths) != nil
+    return StoreSnapshot.read(paths) != nil
   }
 
   // MARK: - Backing up
@@ -74,8 +70,7 @@ extension StoreStorage {
       throw MMKVErrors.storesAreOpen(ids: openInBackup, directory: backup)
     }
     let sources = try Self.relativePaths(in: directory).map { StorePaths(relativePath: $0, root: root) }
-    let storeCount = sources.count
-    guard storeCount > 0 else { return 0 }
+    guard !sources.isEmpty else { return 0 }
     let count = try Self.entering(Self.openStores(inRoot: root)) { _ in
       guard !directory.path.isEmpty, !backup.path.isEmpty else { return 0 }
       return sources.count { source in
@@ -83,9 +78,9 @@ extension StoreStorage {
         return Self.backUp(source, to: destination)
       }
     }
-    guard count >= storeCount else {
+    guard count >= sources.count else {
       throw MMKVErrors.storesNotBackedUp(
-        count: storeCount - count,
+        count: sources.count - count,
         directory: directory,
         backup: backup
       )
@@ -94,19 +89,14 @@ extension StoreStorage {
   }
 
   private static func backUp(_ source: StorePaths, to destination: StorePaths) -> Bool {
-    guard source.isUnambiguous, makeDirectories(destination.directory) else { return false }
-    return StoreRegistry.withInstance(atDataPath: source.data) { instance in
-      instance.backUp(to: destination)
+    guard let snapshot = StoreSnapshot.read(source, flushing: true),
+      makeDirectories(destination.directory)
+    else { return false }
+    // Recheck at publication. An instance may have opened since the directory preflight.
+    return StoreRegistry.withInstance(atDataPath: destination.data) { _ in
+      false
     } closed: {
-      let metaPath = source.meta
-      let descriptor = open(metaPath, O_RDONLY | O_CLOEXEC)
-      guard descriptor >= 0 else { return false }
-      defer { close(descriptor) }
-      // Every opener of the store locks its metadata file to write.
-      let fileLock = FileLock(descriptor: descriptor)
-      guard fileLock.lock(.shared) else { return false }
-      defer { fileLock.unlock(.shared) }
-      return copyStoreFiles(source, to: destination)
+      snapshot.publish(to: destination)
     }
   }
 
@@ -125,7 +115,7 @@ extension StoreStorage {
     guard !id.rawValue.isEmpty, !backup.path.isEmpty,
       let source = StorePaths.resolve(id: id.rawValue, root: backupRoot), source.isComplete
     else { return false }
-    guard let snapshot = StoreSnapshot(paths: source) else {
+    guard let snapshot = StoreSnapshot.read(source) else {
       throw MMKVErrors.backupInvalid(id: id, backup: backup)
     }
     let openStore = Self.openStore(id: id.rawValue, inRoot: root)
@@ -162,7 +152,7 @@ extension StoreStorage {
     guard !sources.isEmpty else { return 0 }
     // Include hashed stores in the preflight before overwriting any destination.
     for source in sources {
-      guard source.isUnambiguous, StoreSnapshot(paths: source) != nil else {
+      guard StoreSnapshot.read(source) != nil else {
         throw MMKVErrors.backupInvalid(id: .init(rawValue: source.relativePath), backup: backup)
       }
     }
@@ -176,7 +166,7 @@ extension StoreStorage {
       guard !directory.path.isEmpty, !backup.path.isEmpty else { return 0 }
       return sources.count { source in
         guard let destination = source.destination(in: root),
-          let snapshot = StoreSnapshot(paths: source),
+          let snapshot = StoreSnapshot.read(source),
           Self.restore(snapshot, to: destination)
         else { return false }
         if let instance = instances.first(where: { $0.path == destination.data }) {
@@ -244,39 +234,86 @@ extension StoreStorage {
     }
     return body(stores)
   }
-
 }
 
 extension StoreState {
   /// Map an existing path without registering an instance or decoding encrypted records.
-  fileprivate init(mapping paths: StorePaths) {
+  fileprivate init(mapping paths: StorePaths, fileSystem: FileSystem = .live) {
     let configuration = StoreConfiguration(
-      id: paths.relativePath, rootDirectory: paths.root, isMultiProcess: true
+      id: paths.relativePath, rootDirectory: paths.root, isMultiProcess: true, fileSystem: fileSystem
     )
     self.init(configuration, paths: paths)
   }
-}
 
-// MARK: - Open stores
-
-extension StoreInstance {
-  /// Copies this store's files to `destination` and the metadata file beside it, with the store
-  /// flushed and its shared file lock held.
-  fileprivate func backUp(to destination: StorePaths) -> Bool {
-    self.withState { state in
-      guard state.lockProcess(.shared) else { return false }
-      defer { state.unlockProcess(.shared) }
-      if !state.needLoadFromFile && !state.sync() { return false }
-      return copyStoreFiles(state.paths, to: destination)
-    }
+  /// A snapshot must never apply the normal discard policy to damaged data.
+  fileprivate mutating func recoverSnapshot() -> StoreSnapshot? {
+    guard !self.isReadOnly, self.lockProcess(.exclusive) else { return nil }
+    defer { self.unlockProcess(.exclusive) }
+    self.invalidateLoad()
+    defer { self.invalidateLoad() }
+    guard self.prepareFilesForLoad() else { return nil }
+    return StoreSnapshot(paths: self.paths)
   }
 }
+
+// MARK: - Snapshots
 
 /// The bytes and metadata of one validated backup. The checksum covers the stored bytes,
 /// so this works for encrypted stores without knowing their key.
 struct StoreSnapshot {
   let data: [UInt8]
   let metadata: MetaInfo
+  private let metadataBytes: [UInt8]
+
+  /// Use the instance's recursive lock when available, including inside withExclusiveLock.
+  /// Valid files need only read access. If the pair is torn, try journal recovery under
+  /// the exclusive lock and revalidate the resulting bytes before returning them.
+  static func read(_ paths: StorePaths, flushing: Bool = false) -> Self? {
+    guard paths.isUnambiguous, paths.isComplete else { return nil }
+    return StoreRegistry.withInstance(atDataPath: paths.data) { instance in
+      instance.withState { state -> Self? in
+        let lock: LockType = flushing ? .exclusive : .shared
+        guard state.lockProcess(lock) else { return nil }
+        defer { state.unlockProcess(lock) }
+        if flushing && !state.needLoadFromFile && !state.sync() { return nil }
+        if let snapshot = Self(paths: paths) { return snapshot }
+        guard Self.hasMatchingJournal(paths) else { return nil }
+        return state.recoverSnapshot()
+      }
+    } closed: {
+      do {
+        let fd = open(paths.meta, O_RDONLY | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        let lock = FileLock(descriptor: fd)
+        guard lock.lock(.shared) else { return nil }
+        defer { lock.unlock(.shared) }
+        if let snapshot = Self(paths: paths) { return snapshot }
+        guard Self.hasMatchingJournal(paths) else { return nil }
+      }
+      // Drop the separate shared descriptor before acquiring the mapping's lock.
+      var state = StoreState(mapping: paths)
+      return state.recoverSnapshot()
+    }
+  }
+
+  // A leftover journal must never turn an ordinary validation failure into a writable
+  // open. Check the sequence before mapping anything. Recovery rechecks it under lock.
+  private static func hasMatchingJournal(_ paths: StorePaths) -> Bool {
+    guard let header = readHeader(at: paths.journal), let meta = readHeader(at: paths.meta)
+    else { return false }
+    return header.sequence == meta.sequence
+  }
+
+  private static func readHeader(at path: String) -> MetaInfo? {
+    let fd = open(path, O_RDONLY | O_CLOEXEC)
+    guard fd >= 0 else { return nil }
+    defer { close(fd) }
+    return withUnsafeTemporaryAllocation(byteCount: MetaInfo.size, alignment: 8) { bytes in
+      guard pread(fd, bytes.baseAddress!, bytes.count, 0) == bytes.count else { return nil }
+      return MetaInfo(reading: bytes.baseAddress!)
+    }
+  }
 
   init?(paths: StorePaths) {
     guard let meta = readWholeFile(atPath: paths.meta), meta.count >= MetaInfo.size,
@@ -295,6 +332,7 @@ struct StoreSnapshot {
     guard valid else { return nil }
     self.data = data
     self.metadata = metaInfo
+    self.metadataBytes = meta
   }
 }
 
@@ -330,71 +368,49 @@ extension StoreState {
   }
 }
 
-// MARK: - Copying files
+// MARK: - Publishing backups
 
-/// Copies a store's two files to `destination` and the metadata file beside it.
-private func copyStoreFiles(_ source: StorePaths, to destination: StorePaths) -> Bool {
-  _ = unlink(destination.journal)
-  return copyFile(atPath: source.data, to: destination.data)
-    && copyFile(atPath: source.meta, to: destination.meta)
-}
-
-/// Copies the file at `source` to `destination`, which only ever holds the whole of an earlier
-/// copy or of this one (`copyFile`).
-///
-/// The copy is made beside `destination` and renamed over it. MMKV makes it in the temporary
-/// directory instead, and when that is on another volume, where a rename fails, copies it a
-/// second time, over the destination in place.
-private func copyFile(atPath source: String, to destination: String) -> Bool {
-  var template = Array("\(destination).XXXXXX".utf8CString)
-  let descriptor = template.withUnsafeMutableBufferPointer { mkstemp($0.baseAddress!) }
-  guard descriptor >= 0 else {
-    Log.error("fail to create a temporary file beside [\(destination)], errno: \(errno)")
-    return false
-  }
-  let temporaryPath = template.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
-  let didCopy = copyContents(ofFileAtPath: source, to: descriptor)
-  close(descriptor)
-  guard didCopy, rename(temporaryPath, destination) == 0 else {
-    if didCopy {
-      Log.error("fail to rename [\(temporaryPath)] to [\(destination)], errno: \(errno)")
+extension StoreSnapshot {
+  /// Existing backups use the same journal and exclusive metadata lock as restores.
+  /// Failure to inspect an existing backup must never send it down the creation path.
+  func publish(to paths: StorePaths, fileSystem: FileSystem = .live) -> Bool {
+    guard paths.isUnambiguous else { return false }
+    if fileSystem.fileSizeAtPath(paths.data) != nil {
+      var destination = StoreState(mapping: paths, fileSystem: fileSystem)
+      return destination.restore(self)
     }
-    _ = unlink(temporaryPath)
-    return false
+    guard errno == ENOENT else { return false }
+    return self.publishFirstCopy(to: paths, fileSystem: fileSystem)
   }
-  return true
-}
 
-/// Writes the contents of the file at `source` to `descriptor`, from its start
-/// (`copyFileContent`).
-private func copyContents(ofFileAtPath source: String, to descriptor: Int32) -> Bool {
-  guard descriptor >= 0 else { return false }
-  let sourceDescriptor = open(source, O_RDONLY | O_CLOEXEC)
-  guard sourceDescriptor >= 0 else { return false }
-  defer { close(sourceDescriptor) }
-  guard lseek(descriptor, 0, SEEK_SET) >= 0 else { return false }
-  return withUnsafeTemporaryAllocation(byteCount: 64 * 1_024, alignment: 16) { buffer in
-    while true {
-      let count = read(sourceDescriptor, buffer.baseAddress!, buffer.count)
-      if count == 0 {
-        return true
-      }
-      guard count > 0 else {
-        if errno == EINTR { continue }
-        Log.error("fail to read file [\(source)], errno: \(errno)")
-        return false
-      }
-      var written = 0
-      while written < count {
-        let result = write(descriptor, buffer.baseAddress! + written, count - written)
-        guard result > 0 else {
-          if result < 0 && errno == EINTR { continue }
-          Log.error("fail to write a copy of [\(source)], errno: \(errno)")
-          return false
-        }
-        written += result
-      }
+  /// No previous pair exists to journal. Stage and flush the data, then make the metadata
+  /// durable before adding the data name. A metadata-only copy is invisible to listing and
+  /// restore and can be retried. Linking refuses to overwrite a concurrent creator's file.
+  private func publishFirstCopy(to paths: StorePaths, fileSystem: FileSystem) -> Bool {
+    var template = Array("\(paths.data).XXXXXX".utf8CString)
+    let fd = template.withUnsafeMutableBufferPointer { mkstemp($0.baseAddress!) }
+    guard fd >= 0 else { return false }
+    let temporary = template.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
+    defer {
+      close(fd)
+      _ = unlink(temporary)
     }
+    guard self.data.withUnsafeBytes({ fileSystem.writeAll(fd, $0) }),
+      fileSystem.flushToDrive(fd) == 0
+    else { return false }
+
+    let meta = fileSystem.open(paths.meta, O_RDWR | O_CREAT | O_CLOEXEC, S_IRUSR | S_IWUSR)
+    guard meta >= 0 else { return false }
+    defer { _ = fileSystem.close(meta) }
+    let lock = FileLock(descriptor: meta, fileSystem: fileSystem)
+    guard lock.lock(.exclusive) else { return false }
+    defer { lock.unlock(.exclusive) }
+    guard fileSystem.fileSizeAtPath(paths.data) == nil, errno == ENOENT,
+      self.metadataBytes.withUnsafeBytes({ fileSystem.writeAll(meta, $0) }),
+      fileSystem.flushToDrive(meta) == 0, fileSystem.syncDirectory(paths.directory),
+      link(temporary, paths.data) == 0
+    else { return false }
+    return fileSystem.syncDirectory(paths.directory)
   }
 }
 

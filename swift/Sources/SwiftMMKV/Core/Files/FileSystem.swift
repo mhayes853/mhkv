@@ -35,6 +35,30 @@ struct FileSystem: Sendable {
   var flock: @Sendable (_ descriptor: Int32, _ operation: Int32) -> Int32
   var unlink: @Sendable (_ path: String) -> Int32
 
+  func syncDirectory(_ path: String) -> Bool {
+    let fd = self.open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0)
+    guard fd >= 0 else { return false }
+    defer { _ = self.close(fd) }
+    return self.flushToDrive(fd) == 0
+  }
+
+  func writeAll(_ descriptor: Int32, _ bytes: UnsafeRawBufferPointer) -> Bool {
+    var written = 0
+    while written < bytes.count {
+      let count = self.write(
+        descriptor,
+        bytes.baseAddress! + written,
+        bytes.count - written
+      )
+      if count < 0 && errno == EINTR {
+        continue
+      }
+      guard count > 0 else { return false }
+      written += count
+    }
+    return true
+  }
+
   static let live = FileSystem(
     open: systemOpen,
     close: systemClose,
