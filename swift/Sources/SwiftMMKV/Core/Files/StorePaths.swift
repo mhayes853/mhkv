@@ -32,8 +32,10 @@ struct StorePaths: Sendable {
     self.init(relativePath: Self.relativeDataPath(id: id, root: root).path, root: root)
   }
 
+  var isHashed: Bool { self.relativePath.contains("/") }
+
   var directory: String {
-    self.relativePath.contains("/") ? Self.hashedDirectory(in: self.root) : self.root
+    self.isHashed ? Self.hashedDirectory(in: self.root) : self.root
   }
 
   var isComplete: Bool {
@@ -68,14 +70,7 @@ struct StorePaths: Sendable {
     return paths
   }
 
-  /// Keep opaque names intact. Plain names are IDs, including older unencoded suffixes.
-  func destination(in root: String) -> Self? {
-    if !self.relativePath.contains("/") {
-      return Self.resolve(id: self.relativePath, root: root)
-    }
-    let paths = Self(relativePath: self.relativePath, root: root)
-    return paths.isUnambiguous ? paths : nil
-  }
+  // MARK: - Identifier encoding and conflicts
 
   /// The directory, inside the root, for stores whose identifiers contain special characters.
   static let specialCharacterDirectoryName = "specialCharacter"
@@ -84,7 +79,7 @@ struct StorePaths: Sendable {
   /// identifier. MMKV tests each byte with `strchr`, which also matches a NUL byte.
   private static let specialCharacters = Set("\\/:*?\"<>|".utf8).union([0])
 
-  private static func reservedSuffix(_ name: String) -> String? {
+  static func reservedSuffix(_ name: String) -> String? {
     let lower = name.lowercased()
     if lower.hasSuffix(".crc") { return ".crc" }
     if lower.hasSuffix(".journal") { return ".journal" }
@@ -125,6 +120,8 @@ struct StorePaths: Sendable {
   static func metaPath(dataPath: String) -> String {
     dataPath + ".crc"
   }
+
+  // MARK: - Registry keys and root normalization
 
   /// The key MMKV registers an instance under, so that every open of the same files in a process
   /// shares one instance.
@@ -195,7 +192,6 @@ struct StorePaths: Sendable {
     return String(cString: resolved)
   }
 }
-
 
 #if os(Android)
   extension StorePaths {

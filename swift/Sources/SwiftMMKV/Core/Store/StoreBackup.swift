@@ -69,12 +69,13 @@ extension StoreStorage {
     guard openInBackup.isEmpty else {
       throw MMKVErrors.storesAreOpen(ids: openInBackup, directory: backup)
     }
-    let sources = try Self.relativePaths(in: directory).map { StorePaths(relativePath: $0, root: root) }
+    let sources = try StorePaths.list(in: directory)
     guard !sources.isEmpty else { return 0 }
+    let target = try StorePaths.CopyDestination(root: backupRoot, sources: sources)
     let count = try Self.entering(Self.openStores(inRoot: root)) { _ in
       guard !directory.path.isEmpty, !backup.path.isEmpty else { return 0 }
       return sources.count { source in
-        guard let destination = source.destination(in: backupRoot) else { return false }
+        guard let destination = target.paths(for: source) else { return false }
         return Self.backUp(source, to: destination)
       }
     }
@@ -147,8 +148,8 @@ extension StoreStorage {
     in directory: MMKVDirectory,
     from backup: MMKVDirectory
   ) throws(MMKVError) -> Int {
-    let (root, backupRoot) = try Self.distinctRoots(directory, backup)
-    let sources = try Self.relativePaths(in: backup).map { StorePaths(relativePath: $0, root: backupRoot) }
+    let (root, _) = try Self.distinctRoots(directory, backup)
+    let sources = try StorePaths.list(in: backup)
     guard !sources.isEmpty else { return 0 }
     // Include hashed stores in the preflight before overwriting any destination.
     for source in sources {
@@ -162,10 +163,11 @@ extension StoreStorage {
         instance.listeners.notifyWholeStore(.restoredFromBackup)
       }
     }
+    let target = try StorePaths.CopyDestination(root: root, sources: sources)
     let count = try Self.entering(Self.openStores(inRoot: root)) { instances in
       guard !directory.path.isEmpty, !backup.path.isEmpty else { return 0 }
       return sources.count { source in
-        guard let destination = source.destination(in: root),
+        guard let destination = target.paths(for: source),
           let snapshot = StoreSnapshot.read(source),
           Self.restore(snapshot, to: destination)
         else { return false }
@@ -240,7 +242,10 @@ extension StoreState {
   /// Map an existing path without registering an instance or decoding encrypted records.
   fileprivate init(mapping paths: StorePaths, fileSystem: FileSystem = .live) {
     let configuration = StoreConfiguration(
-      id: paths.relativePath, rootDirectory: paths.root, isMultiProcess: true, fileSystem: fileSystem
+      id: paths.relativePath,
+      rootDirectory: paths.root,
+      isMultiProcess: true,
+      fileSystem: fileSystem
     )
     self.init(configuration, paths: paths)
   }

@@ -126,9 +126,9 @@ extension MMKVDirectory {
     /// The path of the store's data file relative to the directory.
     public let relativePath: String
 
-    fileprivate init(relativePath: String) {
-      self.relativePath = relativePath
-      self.id = relativePath.contains("/") ? nil : MMKVStore.ID(rawValue: relativePath)
+    fileprivate init(paths: StorePaths) {
+      self.relativePath = paths.relativePath
+      self.id = paths.isHashed ? nil : MMKVStore.ID(rawValue: paths.relativePath)
     }
 
     /// Whether this is the store with the given identifier. This can be answered for a store
@@ -151,7 +151,7 @@ extension MMKVDirectory {
   ///   read.
   public var stores: [StoreEntry] {
     get throws(MMKVError) {
-      try StoreStorage.relativePaths(in: self).sorted().map(StoreEntry.init)
+      try StorePaths.list(in: self).sorted { $0.relativePath < $1.relativePath }.map(StoreEntry.init)
     }
   }
 

@@ -66,7 +66,10 @@ enum StoreStorage {
   ) throws(MMKVError) -> Bool {
     guard !directory.path.isEmpty else { return false }
     return try StoreRegistry.withLock { () throws(MMKVError) in
-      let paths = StorePaths(relativePath: relativePath, root: StorePaths.normalizedRoot(directory.path))
+      let paths = StorePaths(
+        relativePath: relativePath,
+        root: StorePaths.normalizedRoot(directory.path)
+      )
       if let open = StoreRegistry.instance(atAnyOfDataPaths: [paths.data]) {
         throw MMKVErrors.storeIsOpen(id: MMKVStore.ID(rawValue: open.id), directory: directory)
       }
@@ -98,37 +101,17 @@ enum StoreStorage {
 
   // MARK: - Listing and open stores
 
-  /// The path of every store's data file relative to `directory`, in no particular order.
-  static func relativePaths(in directory: MMKVDirectory) throws(MMKVError) -> [String] {
-    let hashedDirectory = StorePaths.hashedDirectory(in: directory.path)
-    guard
-      let names = Self.storeNames(in: directory.path),
-      let hashedNames = Self.storeNames(in: hashedDirectory)
-    else {
-      throw MMKVErrors.directoryUnreadable(directory)
-    }
-    return names + hashedNames.map { "\(StorePaths.specialCharacterDirectoryName)/\($0)" }
-  }
-
-  /// The names in `directory` that are a regular file with a regular `.crc` file beside them,
-  /// or `nil` if the directory exists but cannot be read.
-  static func storeNames(in directory: String) -> [String]? {
-    guard let names = fileNames(inDirectoryAtPath: directory) else { return nil }
-    let regular = Set(names.filter { isRegularFile(atPath: "\(directory)/\($0)") })
-    return names.filter {
-      regular.contains($0) && regular.contains(StorePaths.metaPath(dataPath: $0))
-    }
-  }
-
   /// The identifier the open store whose data file is at `relativePath` in `directory` was
   /// opened with.
   static func openID(forRelativePath relativePath: String, in directory: MMKVDirectory)
     -> MMKVStore.ID?
   {
-    let dataPath = "\(StorePaths.normalizedRoot(directory.path))/\(relativePath)"
-    return StoreRegistry.instance(atAnyOfDataPaths: [dataPath]).map {
-      MMKVStore.ID(rawValue: $0.id)
-    }
+    let root = StorePaths.normalizedRoot(directory.path)
+    let paths = StorePaths(relativePath: relativePath, root: root)
+    return StoreRegistry.instance(atAnyOfDataPaths: [paths.data])
+      .map {
+        MMKVStore.ID(rawValue: $0.id)
+      }
   }
 
   /// The open store with `id` in normalized `root`.

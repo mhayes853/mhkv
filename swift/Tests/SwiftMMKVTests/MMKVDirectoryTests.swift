@@ -67,6 +67,10 @@ import Testing
     let backup = MMKVDirectory(path: temporaryRootDirectory())
     #expect(try directory.backUpAllStores(to: backup) == 1)
     #expect(backup.isStoreValid(id: id))
+    store.set("changed", forKey: "value")
+    #expect(try directory.restoreAllStores(from: backup) == 1)
+    #expect(store["value", as: String.self] == "original")
+    #expect(try directory.stores.count == 1)
   }
 
   @Test func `Contains A Store Once Its Files Exist`() throws {

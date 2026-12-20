@@ -73,7 +73,8 @@ import Testing
   private func snapshot(value: Int32) throws -> StoreSnapshot {
     let root = temporaryDirectory()
     let store = StoreInstance(
-      StoreConfiguration(id: "store", rootDirectory: root, isMultiProcess: false), root: root
+      StoreConfiguration(id: "store", rootDirectory: root, isMultiProcess: false),
+      root: root
     )
     try #require(store.set(.int32(value), forKey: "value", expiresInSeconds: 0))
     return try #require(StoreSnapshot(paths: store.paths))
