@@ -79,6 +79,91 @@ import Testing
     expectEveryKey(in: store)
   }
 
+  enum JournalFailure: CaseIterable, Sendable {
+    case stat, open, fileSize, read, earlyEOF, grow
+  }
+
+  @Test(arguments: JournalFailure.allCases, [false, true])
+  func `A Failed Recovery Keeps The Files For The Next Operation`(
+    failure: JournalFailure,
+    isMultiProcess: Bool
+  ) throws {
+    let rewrite = try Rewrite(isMultiProcess: isMultiProcess, includeLargeValue: failure == .grow) {
+      _ = $0.removeValues(forKeys: Self.removed)
+    }
+    // The rewrite stopped after moving the records, before publishing their metadata.
+    let data = failure == .grow ? Array(rewrite.after.data.prefix(pageSize)) : rewrite.after.data
+    var meta = rewrite.before.meta
+    // Even metadata repairs must wait until the journal can be read.
+    if failure == .open { meta[4] = UInt8(MetaInfo.Version.holder) }
+    let root = try rewrite.makeFiles(data: data, meta: meta, hasJournal: true)
+    let journalPath = "\(root)/store.journal"
+    let failing = LockedValue(true)
+    let journalFD = LockedValue<Int32>(-1)
+    var fs = FileSystem.live
+    fs.fileSizeAtPath = { path in
+      if path == journalPath, failure == .stat, failing.get() {
+        errno = EIO
+        return nil
+      }
+      return FileSystem.live.fileSizeAtPath(path)
+    }
+    fs.open = { path, flags, mode in
+      if path == journalPath, failure == .open, failing.get() {
+        errno = EACCES
+        return -1
+      }
+      let fd = FileSystem.live.open(path, flags, mode)
+      if path == journalPath { journalFD.set(fd) }
+      return fd
+    }
+    fs.fileSize = { fd in
+      if fd == journalFD.get(), failure == .fileSize, failing.get() {
+        errno = EIO
+        return nil
+      }
+      return FileSystem.live.fileSize(fd)
+    }
+    fs.read = { fd, buffer, count in
+      if fd == journalFD.get(), failing.get() {
+        if failure == .read {
+          errno = EIO
+          return -1
+        }
+        if failure == .earlyEOF {
+          // The journal on disk is complete, but only its first bytes reach the reader.
+          if count < rewrite.journal.count { return 0 }
+          return FileSystem.live.read(fd, buffer, 8)
+        }
+      }
+      return FileSystem.live.read(fd, buffer, count)
+    }
+    fs.ftruncate = { fd, size in
+      if failure == .grow, failing.get() {
+        errno = ENOSPC
+        return -1
+      }
+      return FileSystem.live.ftruncate(fd, size)
+    }
+
+    let store = makeStore(root: root, isMultiProcess: isMultiProcess, fileSystem: fs)
+    #expect(!store.set(.int32(1), forKey: "other", expiresInSeconds: 0))
+    #expect(try readFile(atPath: "\(root)/store") == data)
+    #expect(try readFile(atPath: "\(root)/store.crc") == meta)
+    #expect(try readFile(atPath: journalPath) == rewrite.journal)
+
+    failing.set(false)
+    expectEveryKey(in: store)
+    #expect(!store.contains("other"))
+    if failure == .grow {
+      #expect(store.string(forKey: "large") == String(repeating: "x", count: pageSize))
+    }
+    #expect(store.set(.int32(2), forKey: "later", expiresInSeconds: 0))
+    let reopened = makeStore(root: root, isMultiProcess: isMultiProcess)
+    expectEveryKey(in: reopened)
+    #expect(reopened.int32(forKey: "later") == 2)
+  }
+
   @Test func `A Stopped Change Of Key Leaves The Store Readable With The Old Key`() throws {
     let (old, new) = (Array("the old key".utf8), Array("the new key".utf8))
     let rewrite = try Rewrite(encryptionKey: old) { _ = $0.rekey(key: new, isAES256: false) }
@@ -205,6 +290,7 @@ private struct Rewrite {
   init(
     encryptionKey: [UInt8]? = nil,
     isMultiProcess: Bool = false,
+    includeLargeValue: Bool = false,
     _ rewrite: (StoreInstance) -> Void
   ) throws {
     let root = self.root
@@ -235,6 +321,14 @@ private struct Rewrite {
     )
     for index in 0..<50 {
       _ = store.set(.int32(Int32(index)), forKey: "key-\(index)", expiresInSeconds: 0)
+    }
+    if includeLargeValue {
+      let bytes = [UInt8](repeating: 120, count: pageSize)
+      try #require(
+        bytes.withUnsafeBytes {
+          store.set(.bytes($0), forKey: "large", expiresInSeconds: 0)
+        }
+      )
     }
     isRewriting.set(true)
     rewrite(store)

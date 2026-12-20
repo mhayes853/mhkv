@@ -14,7 +14,13 @@ extension StoreState {
   /// Reads the metadata, validates the data, and builds the index (`loadFromFile`).
   mutating func loadFromFile() {
     self.hasUndecodableData = false
-    guard self.prepareFilesForLoad() else { return }
+    guard self.prepareFilesForLoad() else {
+      // Callers can still try to write after a failed load. Drop the data mapping so they
+      // cannot overwrite recoverable records, and retry under the lock on the next operation.
+      self.file.clearMemoryCache()
+      self.needLoadFromFile = true
+      return
+    }
     if self.metaInfo.version >= MetaInfo.Version.randomIV {
       self.crypter?.resetIV(self.metaInfo.rawVector)
     }
@@ -91,8 +97,12 @@ extension StoreState {
   private mutating func prepareFilesForLoad() -> Bool {
     // Upgrading for journal recovery can let another process resize or rewrite the store.
     // Read both the mapping size and the metadata after that window has closed.
-    let checkJournal =
-      !self.isReadOnly && (self.fileSystem.fileSizeAtPath(self.journalPath) ?? 0) > 0
+    let journalSize = self.isReadOnly ? 0 : self.fileSystem.fileSizeAtPath(self.journalPath)
+    guard journalSize != nil || errno == ENOENT else {
+      Log.error("[\(self.id)] cannot check the rewrite journal, errno: \(errno)")
+      return false
+    }
+    let checkJournal = (journalSize ?? 0) > 0
     if checkJournal { self.lockProcess(.exclusive) }
     defer { if checkJournal { self.unlockProcess(.exclusive) } }
     if !self.metaFile.isFileValid {
@@ -110,25 +120,22 @@ extension StoreState {
     }
     guard self.file.isFileValid else {
       Log.error("file [\(self.path)] not valid")
-      self.needLoadFromFile = true
       return false
     }
     if !self.hasStartedLoading {
-      // A read error can be transient. Keep both files and the metadata lock, refuse writes
-      // through the data mapping, and try the load again on the next operation.
       guard Self.canRead(&self.metaFile, fileSystem: self.fileSystem),
         Self.canRead(&self.file, fileSystem: self.fileSystem)
-      else {
-        self.file.clearMemoryCache()
-        self.needLoadFromFile = true
-        return false
-      }
+      else { return false }
       self.hasStartedLoading = true
     }
-    self.loadMetaInfoAndCheck()
-    if checkJournal && self.isFileValid && self.recoverInterruptedRewrite() {
-      self.loadMetaInfoAndCheck()
+    // Metadata checks can repair the file. Leave it untouched until recovery has succeeded
+    // or we know the journal does not apply.
+    self.metaInfo = MetaInfo(reading: self.metaFile.memory!)
+    if checkJournal && self.recoverInterruptedRewrite() == .failed {
+      Log.error("[\(self.id)] cannot recover the rewrite journal, deferring load")
+      return false
     }
+    self.checkMetaInfo()
     return true
   }
 
@@ -281,8 +288,7 @@ extension StoreState {
 
   // MARK: - Metadata
 
-  mutating func loadMetaInfoAndCheck() {
-    self.metaInfo = MetaInfo(reading: self.metaFile.memory!)
+  private mutating func checkMetaInfo() {
     self.enableKeyExpire =
       self.metaInfo.version >= MetaInfo.Version.flag
       && self.metaInfo.version < MetaInfo.Version.holder

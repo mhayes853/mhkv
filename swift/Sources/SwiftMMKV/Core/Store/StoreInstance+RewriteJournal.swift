@@ -163,12 +163,17 @@ extension StoreState {
 
   // MARK: - Recovering from it
 
-  /// Puts back what the journal holds if a rewrite did not end. Called
-  /// as a load starts, with the exclusive lock held, the metadata read and the data file mapped.
-  ///
-  /// - Returns: Whether the metadata was changed, which the load must then read again.
-  mutating func recoverInterruptedRewrite() -> Bool {
-    guard let journal = self.readJournal(), let meta = self.metaFile.memory else { return false }
+  enum RewriteRecovery {
+    case unnecessary
+    case recovered
+    case failed
+  }
+
+  /// Called with the exclusive lock held and both files mapped. On success, the in-memory
+  /// metadata matches the recovered file. On failure, the caller must stop before applying
+  /// the corruption policy to data that the journal may still recover.
+  mutating func recoverInterruptedRewrite() -> RewriteRecovery {
+    guard let journal = self.readJournal(), let meta = self.metaFile.memory else { return .failed }
     var journalMeta = MetaInfo()
     var dataSize = 0
     var isWhole = false
@@ -188,7 +193,7 @@ extension StoreState {
     }
     // A journal that was not written whole was not followed by a rewrite, and one with another
     // sequence number is left over from a rewrite that ended.
-    guard isWhole, journalMeta.sequence == self.metaInfo.sequence else { return false }
+    guard isWhole, journalMeta.sequence == self.metaInfo.sequence else { return .unnecessary }
 
     // The rewrite's last writes are the size, the checksum, and then the sequence number. If the
     // size and checksum match the data, everything but the sequence number was written.
@@ -199,14 +204,14 @@ extension StoreState {
     {
       self.metaInfo.sequence &+= 1
       self.metaInfo.writeSequence(to: meta)
-      return true
+      return .recovered
     }
 
     Log.warning("[\(self.id)] a rewrite was interrupted, restoring \(dataSize) bytes")
     if self.file.size < dataSize {
-      guard self.file.truncate(to: dataSize) else { return false }
+      guard self.file.truncate(to: dataSize) else { return .failed }
     }
-    guard let data = self.file.memory else { return false }
+    guard let data = self.file.memory else { return .failed }
     journal.withUnsafeBytes {
       data.copyMemory(from: $0.baseAddress! + Self.journalHeaderSize, byteCount: dataSize)
     }
@@ -216,7 +221,7 @@ extension StoreState {
     restored.sequence = self.metaInfo.sequence &+ 1
     restored.write(to: meta)
     self.metaInfo = restored
-    return true
+    return .recovered
   }
 
   private func readJournal() -> [UInt8]? {
@@ -233,10 +238,11 @@ extension StoreState {
       if read < 0 && errno == EINTR {
         continue
       }
-      guard read > 0 else { break }
+      // A short file read in full can be an unfinished journal. A short read of a larger
+      // file leaves us unable to decide whether that journal is needed.
+      guard read > 0 else { return nil }
       count += read
     }
-    bytes.removeLast(size - count)
     return bytes
   }
 }
