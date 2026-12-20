@@ -33,8 +33,11 @@ enum StorePaths {
   static func relativeDataPath(id: String, root: String? = nil) -> (path: String, isSpecial: Bool) {
     if !id.utf8.contains(where: Self.specialCharacters.contains) {
       if Self.reservedSuffix(id) == nil { return (id, false) }
-      if let root, access("\(root)/\(id).crc", F_OK) == 0 {
-        return (id, false)
+      if let root {
+        // A lookup failure must not silently open an empty hashed store over a legacy ID.
+        if access("\(root)/\(id).crc", F_OK) == 0 || (errno != ENOENT && errno != ENAMETOOLONG) {
+          return (id, false)
+        }
       }
     }
     return ("\(Self.specialCharacterDirectoryName)/\(Self.md5Hex(id))", true)

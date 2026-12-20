@@ -58,8 +58,12 @@ enum StoreStorage {
       }
       guard dataPaths.allSatisfy(StorePaths.canUseDataPath) else { return false }
       let didRemove = Self.remove(id: id.rawValue, rootDirectory: directory.path)
-      // Clean up any stray journal left behind without a data file.
-      for dataPath in dataPaths where FileIdentity(path: dataPath) == nil {
+      // Only an absent pair proves the journal is orphaned. A failed open or lock
+      // can leave the metadata and the only recoverable copy of the records behind.
+      for dataPath in dataPaths {
+        guard access(dataPath, F_OK) != 0, errno == ENOENT,
+          access(StorePaths.metaPath(dataPath: dataPath), F_OK) != 0, errno == ENOENT
+        else { continue }
         _ = unlink(StorePaths.journalPath(dataPath: dataPath))
       }
       return didRemove
@@ -85,11 +89,13 @@ enum StoreStorage {
       let hasData = FileIdentity(path: dataPath) != nil
       let hasMeta = FileIdentity(path: metaPath) != nil
       guard hasData || hasMeta else { return false }
-      guard Self.removeFiles(
-        dataPath: hasData ? dataPath : nil,
-        metaPath: hasMeta ? metaPath : nil,
-        fileSystem: .live
-      ) else { return false }
+      guard
+        Self.removeFiles(
+          dataPath: hasData ? dataPath : nil,
+          metaPath: hasMeta ? metaPath : nil,
+          fileSystem: .live
+        )
+      else { return false }
       _ = unlink(StorePaths.journalPath(dataPath: dataPath))
       return true
     }
