@@ -474,6 +474,9 @@ extension MMKVStore {
   /// }
   /// ```
   ///
+  /// If the process lock cannot be acquired, the closure still runs, with reads and writes
+  /// refused for the entire scope. Check the return value of any write you depend on.
+  ///
   /// ## Batches
   ///
   /// The lock is taken once however much `body` does, which for a multi-process store means

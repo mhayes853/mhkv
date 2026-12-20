@@ -64,6 +64,7 @@ struct MemoryFile: ~Copyable {
     if let memory = self.memory {
       _ = self.fileSystem.munmap(memory, self.size)
     }
+    if let fileLock = self.fileLock, fileLock.isHeld { fileLock.destroyAndUnlock() }
     #if os(Android)
       self.migrationLock?.destroyAndUnlock()
     #endif
@@ -201,6 +202,9 @@ struct MemoryFile: ~Copyable {
     // The old address is a hint, so a remapped file tends to stay where it was.
     guard let memory = self.fileSystem.mmap(self.memory, self.size, protection, self.descriptor)
     else {
+      // The surrounding reload still has deferred unlocks. Invalidate their descriptor
+      // before close can make its number available to another file.
+      fileLock?.destroyAndUnlock()
       self.memory = nil
       self.clearMemoryCache()
       return false

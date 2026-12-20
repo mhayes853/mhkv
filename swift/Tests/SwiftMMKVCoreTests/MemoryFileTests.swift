@@ -101,6 +101,29 @@ import Testing
     #expect(file.memory!.load(as: UInt8.self) == 0xab)
   }
 
+  @Test(arguments: [true, false])
+  func `A Failed Mapping Never Unlocks A Closed Descriptor`(mayfly: Bool) {
+    let closed = LockedValue(false)
+    let lateUnlock = LockedValue(false)
+    var fs = FileSystem.live
+    fs.mmap = { _, _, _, _ in nil }
+    fs.close = { fd in
+      closed.set(true)
+      return FileSystem.live.close(fd)
+    }
+    fs.flock = { fd, operation in
+      if closed.get() { lateUnlock.set(true) }
+      return FileSystem.live.flock(fd, operation)
+    }
+    let file = MemoryFile(
+      path: temporaryFile(), isReadOnly: false, isMayflyFD: mayfly, fileSystem: fs
+    )
+    let mapped = file.isFileValid
+    #expect(!mapped)
+    #expect(closed.get())
+    #expect(!lateUnlock.get())
+  }
+
   @Test func `Writes Through The Mapping Reach The File`() throws {
     let path = temporaryFile()
     let file = MemoryFile(path: path, isReadOnly: false, isMayflyFD: true)
