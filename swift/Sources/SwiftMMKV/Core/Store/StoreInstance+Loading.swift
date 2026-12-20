@@ -76,7 +76,7 @@ extension StoreState {
           if self.reloadIfChangedWhileUpgradingLock() {
             return
           }
-          self.fullWriteback()
+          guard self.fullWriteback() else { return }
         }
       } else {
         // The file is empty or unreadable: discard everything.

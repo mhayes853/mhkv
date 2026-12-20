@@ -30,9 +30,7 @@ struct FileSystem: Sendable {
   var munmap: @Sendable (_ address: UnsafeMutableRawPointer, _ size: Int) -> Int32
   var msync:
     @Sendable (_ address: UnsafeMutableRawPointer, _ size: Int, _ flags: Int32) -> Int32
-  /// Has the drive write out what it holds of a file that has been synced to it. Apple's drives
-  /// keep synced data in a cache of their own until asked; elsewhere syncing already waits for
-  /// the drive, and this does nothing.
+  /// Flushes writes to a descriptor, including ordinary writes to the rewrite journal.
   var flushToDrive: @Sendable (_ descriptor: Int32) -> Int32
   var flock: @Sendable (_ descriptor: Int32, _ operation: Int32) -> Int32
   var unlink: @Sendable (_ path: String) -> Int32
@@ -58,10 +56,10 @@ struct FileSystem: Sendable {
     flushToDrive: { descriptor in
       #if canImport(Darwin)
         // Not every file system can do a full sync.
-        return fcntl(descriptor, F_FULLFSYNC) == -1 ? fsync(descriptor) : 0
-      #else
-        return 0
+        if fcntl(descriptor, F_FULLFSYNC) == 0 { return 0 }
+        guard errno == ENOTSUP || errno == EINVAL || errno == ENOTTY else { return -1 }
       #endif
+      return fsync(descriptor)
     },
     flock: systemFlock,
     unlink: systemUnlink

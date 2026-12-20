@@ -16,8 +16,9 @@
 // stops part way leaves a store that fails its integrity check, and every key is discarded.
 //
 // Before a rewrite touches the data, the library copies the metadata and the data to a journal
-// beside the store, `<store>.journal`. The rewrite ends by writing the metadata, the sequence
-// number last, and then empties the journal. A load that finds a journal with the metadata's
+// beside the store, `<store>.journal`. The journal and its directory entry reach disk before
+// the metadata marks it active. The data and then the new metadata reach disk before a final
+// sequence change retires the journal. A load that finds a journal with the metadata's
 // sequence number knows the rewrite did not end, and puts the journal's metadata and data back.
 // Either way the store is what it was before the rewrite or what the rewrite made it.
 //
@@ -32,23 +33,25 @@
 extension StoreState {
   // MARK: - Writing the journal
 
+  struct RewriteJournal {
+    let original: MetaInfo
+    let size: Int
+  }
+
   /// Copies the metadata and the data, as they are before a rewrite, to the journal.
   ///
-  /// The sequence number goes up first, so that every other process loads again once this one
-  /// lets go of the file lock, and finds the journal if the rewrite did not end.
-  ///
-  /// - Returns: The size of the journal, to pass to ``endRewriteJournal(size:)`` once the rewrite
-  ///   ends, or `nil` if there is no journal: the store has no data, or the journal cannot be
-  ///   written. The rewrite then goes ahead as the C++ core's does.
-  mutating func beginRewriteJournal() -> Int? {
-    guard self.actualSize > 0, !self.isReadOnly, self.metaFile.isFileValid,
-      let data = self.file.memory, let meta = self.metaFile.memory
-    else {
-      return nil
-    }
-    self.metaInfo.sequence &+= 1
-    self.metaInfo.writeSequence(to: meta)
-    if self.journalDescriptor < 0 {
+  /// The journal gets the next sequence number. Publish that number in the metadata only
+  /// once the entire journal is durable. A failed preparation must stop the rewrite.
+  mutating func beginRewriteJournal() -> RewriteJournal? {
+    guard !self.isReadOnly, self.metaFile.isFileValid,
+      let data = self.file.memory, let meta = self.metaFile.memory,
+      self.actualSize <= self.file.size - fixed32Size,
+      let length = UInt32(exactly: fixed32Size + self.actualSize)
+    else { return nil }
+    var original = MetaInfo(reading: meta)
+    original.sequence &+= 1
+    let opening = self.journalDescriptor < 0
+    if opening {
       self.journalDescriptor = self.fileSystem.open(
         self.journalPath,
         O_WRONLY | O_CREAT | O_CLOEXEC,
@@ -65,11 +68,11 @@ extension StoreState {
     let didWrite: Bool
     if dataSize <= Self.coalescedJournalWriteLimit {
       let totalSize = Self.journalHeaderSize + dataSize
-      didWrite = withUnsafeTemporaryAllocation(byteCount: totalSize, alignment: 4) { buffer in
+      didWrite = withUnsafeTemporaryAllocation(byteCount: totalSize, alignment: 8) { buffer in
         let base = buffer.baseAddress!
-        base.copyMemory(from: meta, byteCount: MetaInfo.size)
+        original.write(to: base)
         buffer.storeBytes(
-          of: UInt32(truncatingIfNeeded: dataSize).littleEndian,
+          of: length.littleEndian,
           toByteOffset: MetaInfo.size,
           as: UInt32.self
         )
@@ -80,11 +83,11 @@ extension StoreState {
     } else {
       didWrite = withUnsafeTemporaryAllocation(
         byteCount: Self.journalHeaderSize,
-        alignment: 4
+        alignment: 8
       ) { header in
-        header.baseAddress!.copyMemory(from: meta, byteCount: MetaInfo.size)
+        original.write(to: header.baseAddress!)
         header.storeBytes(
-          of: UInt32(truncatingIfNeeded: dataSize).littleEndian,
+          of: length.littleEndian,
           toByteOffset: MetaInfo.size,
           as: UInt32.self
         )
@@ -93,19 +96,54 @@ extension StoreState {
           && self.writeAll(descriptor, UnsafeRawBufferPointer(start: data, count: dataSize))
       }
     }
-    guard didWrite else {
+    guard didWrite, self.fileSystem.flushToDrive(descriptor) == 0,
+      !opening || self.syncJournalDirectory()
+    else {
       Log.warning("[\(self.id)] cannot write the rewrite journal, errno: \(errno)")
       // What was written of it must not be taken for a journal.
       _ = self.fileSystem.ftruncate(descriptor, 0)
       self.closeRewriteJournal()
       return nil
     }
-    return Self.journalHeaderSize + dataSize
+    self.metaInfo.sequence = original.sequence
+    self.metaInfo.writeSequence(to: meta)
+    guard self.metaFile.syncToDrive() else { return nil }
+    return RewriteJournal(original: original, size: Self.journalHeaderSize + dataSize)
+  }
+
+  private func syncJournalDirectory() -> Bool {
+    guard let slash = self.journalPath.lastIndex(of: "/") else { return false }
+    let directory = String(self.journalPath[...slash])
+    let fd = self.fileSystem.open(directory, O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0)
+    guard fd >= 0 else { return false }
+    defer { _ = self.fileSystem.close(fd) }
+    return self.fileSystem.flushToDrive(fd) == 0
+  }
+
+  /// The caller has flushed the data and written metadata with the journal still active.
+  /// Keep the journal until both the metadata and its final sequence change have flushed.
+  mutating func commitRewrite() -> Bool {
+    guard self.metaFile.syncToDrive(), let meta = self.metaFile.memory else { return false }
+    self.metaInfo.sequence &+= 1
+    self.metaInfo.writeSequence(to: meta)
+    return self.metaFile.syncToDrive()
+  }
+
+  /// On a reported failure keep the old key and flags usable. The next load recovers the
+  /// data under the active sequence, even when the new checksum had already been written.
+  mutating func finishRewrite(_ journal: RewriteJournal) -> Bool {
+    guard self.commitRewrite() else {
+      journal.original.write(to: self.metaFile.memory!)
+      self.invalidateLoad()
+      return false
+    }
+    self.endRewriteJournal(size: journal.size)
+    return true
   }
 
   /// Called once a rewrite has ended and the metadata's sequence number has moved on from its
   /// journal's. A large journal is emptied, so that a store does not take twice its size on disk.
-  func endRewriteJournal(size: Int) {
+  private func endRewriteJournal(size: Int) {
     if size > Self.largestJournalKept {
       _ = self.fileSystem.ftruncate(self.journalDescriptor, 0)
     }
@@ -202,8 +240,7 @@ extension StoreState {
       CRC32.checksum(0, UnsafeRawBufferPointer(start: data + fixed32Size, count: size))
         == self.metaInfo.crcDigest
     {
-      self.metaInfo.sequence &+= 1
-      self.metaInfo.writeSequence(to: meta)
+      guard self.file.syncToDrive(), self.commitRewrite() else { return .failed }
       return .recovered
     }
 
@@ -215,12 +252,10 @@ extension StoreState {
     journal.withUnsafeBytes {
       data.copyMemory(from: $0.baseAddress! + Self.journalHeaderSize, byteCount: dataSize)
     }
-    // The sequence number is written last here too, so stopping part way leaves the journal in
-    // force, and it moves on so that other processes load again.
-    var restored = journalMeta
-    restored.sequence = self.metaInfo.sequence &+ 1
-    restored.write(to: meta)
-    self.metaInfo = restored
+    guard self.file.syncToDrive() else { return .failed }
+    journalMeta.write(to: meta)
+    self.metaInfo = journalMeta
+    guard self.commitRewrite() else { return .failed }
     return .recovered
   }
 

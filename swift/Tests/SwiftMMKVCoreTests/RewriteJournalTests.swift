@@ -10,6 +10,50 @@ import Testing
   private static let keys = (0..<50).map { "key-\($0)" }
   private static let removed = Array(keys.prefix(25))
 
+  // Journal, directory, active sequence, data, metadata, then final sequence.
+  @Test(arguments: 1...6)
+  func `A Failed Flush During Rekey Keeps The Old Key Usable`(failure: Int) throws {
+    let root = temporaryDirectory()
+    let calls = LockedValue(0)
+    var fs = FileSystem.live
+    fs.flushToDrive = { descriptor in
+      calls.set(calls.get() + 1)
+      if calls.get() == failure {
+        errno = EIO
+        return -1
+      }
+      return FileSystem.live.flushToDrive(descriptor)
+    }
+    let store = makeStore(root: root, fileSystem: fs)
+    #expect(store.set(.int32(42), forKey: "original", expiresInSeconds: 0))
+    let before = try readFile(atPath: "\(root)/store")
+    #expect(store.rekey(key: [1, 2, 3], isAES256: false) == false)
+    #expect(calls.get() == failure)
+    if failure <= 3 {
+      #expect(try readFile(atPath: "\(root)/store") == before)
+    }
+    #expect(store.int32(forKey: "original") == 42)
+    #expect(makeStore(root: root).int32(forKey: "original") == 42)
+  }
+
+  @Test func `A Failed Journal Write Stops The Rewrite`() {
+    let root = temporaryDirectory()
+    var fs = FileSystem.live
+    let full = LockedValue(false)
+    fs.write = { fd, bytes, count in
+      if !full.get() { return FileSystem.live.write(fd, bytes, count) }
+      errno = ENOSPC
+      return -1
+    }
+    let store = makeStore(root: root, fileSystem: fs)
+    #expect(store.set(.int32(1), forKey: "first", expiresInSeconds: 0))
+    #expect(store.set(.int32(2), forKey: "second", expiresInSeconds: 0))
+    full.set(true)
+    #expect(!store.removeValues(forKeys: ["first", "missing"]))
+    #expect(store.int32(forKey: "first") == 1)
+    #expect(makeStore(root: root).int32(forKey: "second") == 2)
+  }
+
   @Test func `A Rewrite Stopped Part Way Leaves The Store As It Was`() throws {
     let rewrite = try Rewrite { _ = $0.removeValues(forKeys: Self.removed) }
     // The first half of the data rewritten, the rest and the metadata not.
@@ -297,9 +341,9 @@ private struct Rewrite {
     let captured = LockedValue<(journal: [UInt8], before: Files)?>(nil)
     let isRewriting = LockedValue(false)
     var fileSystem = FileSystem.live
-    // The journal is whole once its last write returns, before the rewrite touches the data.
-    fileSystem.write = { descriptor, buffer, count in
-      let written = FileSystem.live.write(descriptor, buffer, count)
+    // Capture the old data after the active journal sequence has reached the metadata.
+    fileSystem.flushToDrive = { descriptor in
+      let result = FileSystem.live.flushToDrive(descriptor)
       if isRewriting.get(), captured.get() == nil,
         let journal = try? readFile(atPath: "\(root)/store.journal"),
         journal.count > MetaInfo.size + 4,
@@ -309,9 +353,11 @@ private struct Rewrite {
           data: try! readFile(atPath: "\(root)/store"),
           meta: try! readFile(atPath: "\(root)/store.crc")
         )
-        captured.set((journal, before))
+        if before.meta[8..<12] == journal[8..<12] {
+          captured.set((journal, before))
+        }
       }
-      return written
+      return result
     }
     let store = makeStore(
       root: root,
