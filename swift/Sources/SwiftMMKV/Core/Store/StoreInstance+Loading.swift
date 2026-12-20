@@ -99,7 +99,7 @@ extension StoreState {
     self.needLoadFromFile = false
   }
 
-  private mutating func prepareFilesForLoad() -> Bool {
+  mutating func prepareFilesForLoad() -> Bool {
     // Upgrading for journal recovery can let another process resize or rewrite the store.
     // Read both the mapping size and the metadata after that window has closed.
     let journalSize = self.isReadOnly ? 0 : self.fileSystem.fileSizeAtPath(self.journalPath)

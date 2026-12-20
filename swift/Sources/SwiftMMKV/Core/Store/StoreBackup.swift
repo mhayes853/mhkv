@@ -33,20 +33,7 @@ extension StoreStorage {
   }
 
   private static func isValid(dataPath: String) -> Bool {
-    let metaPath = StorePaths.metaPath(dataPath: dataPath)
-    guard let meta = readWholeFile(atPath: metaPath), meta.count >= MetaInfo.size,
-      let data = readWholeFile(atPath: dataPath), data.count >= fixed32Size
-    else { return false }
-    let metaInfo = meta.withUnsafeBytes { MetaInfo(reading: $0.baseAddress!) }
-    return data.withUnsafeBytes { data in
-      let actualSize =
-        metaInfo.version >= MetaInfo.Version.actualSize
-        ? Int(metaInfo.actualSize)
-        : Int(UInt32(littleEndian: data.loadUnaligned(as: UInt32.self)))
-      guard actualSize <= data.count - fixed32Size else { return false }
-      let contents = UnsafeRawBufferPointer(rebasing: data[fixed32Size..<fixed32Size + actualSize])
-      return CRC32.checksum(0, contents) == metaInfo.crcDigest
-    }
+    StoreSnapshot(dataPath: dataPath) != nil
   }
 
   // MARK: - Backing up
@@ -217,31 +204,21 @@ extension StoreStorage {
   }
 
   private static func restore(dataPath source: String, to destination: String) -> Bool {
-    let sourceMetaPath = StorePaths.metaPath(dataPath: source)
-    // What a restore needs of its source (`isValidRestoreSource`).
-    guard let dataSize = FileSystem.live.fileSizeAtPath(source), dataSize >= fixed32Size,
-      let meta = readWholeFile(atPath: sourceMetaPath), meta.count >= MetaInfo.size
-    else {
-      return false
-    }
+    // Validate the exact bytes we will publish, including after a bulk preflight.
+    guard let snapshot = StoreSnapshot(dataPath: source) else { return false }
     Log.info("restore one mmkv from [\(source)] to [\(destination)]")
     return StoreRegistry.withInstance(atDataPath: destination) { instance in
-      instance.restore(fromDataPath: source, meta: meta)
+      instance.withState { $0.restore(snapshot) }
     } closed: {
-      let metaPath = StorePaths.metaPath(dataPath: destination)
-      let descriptor = open(metaPath, O_RDWR | O_CREAT | O_CLOEXEC, S_IRWXU)
-      guard descriptor >= 0 else { return false }
-      defer { close(descriptor) }
-      let fileLock = FileLock(descriptor: descriptor)
-      guard fileLock.lock(.exclusive) else { return false }
-      defer { fileLock.unlock(.exclusive) }
-      // The journal of a rewrite the old data never finished says nothing about the new data.
-      _ = unlink(StorePaths.journalPath(dataPath: destination))
-      let dataDescriptor = open(destination, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, S_IRWXU)
-      guard dataDescriptor >= 0 else { return false }
-      defer { close(dataDescriptor) }
-      return copyContents(ofFileAtPath: source, to: dataDescriptor, truncating: false)
-        && copyContents(ofFileAtPath: sourceMetaPath, to: descriptor, truncating: true)
+      // A path in specialCharacter already contains the hashed name. Map those exact files
+      // without registering an instance or requiring a key to decode the old records.
+      guard let slash = destination.lastIndex(of: "/") else { return false }
+      let root = String(destination[..<slash])
+      let name = String(destination[destination.index(after: slash)...])
+      let configuration = StoreConfiguration(id: name, rootDirectory: root, isMultiProcess: true)
+      var state = StoreState(configuration, root: root)
+      guard state.path == destination else { return false }
+      return state.restore(snapshot)
     }
   }
 
@@ -345,36 +322,64 @@ extension StoreInstance {
       return copyStoreFiles(dataPath: state.path, metaPath: state.crcPath, to: destination)
     }
   }
+}
 
-  /// Overwrites this store's files with the data file at `source` and the metadata `meta`, with
-  /// its exclusive file lock held, and has the next operation load them.
-  fileprivate func restore(fromDataPath source: String, meta: [UInt8]) -> Bool {
-    self.withState { state in
-      guard state.lockProcess(.exclusive) else { return false }
-      defer { state.unlockProcess(.exclusive) }
-      guard !state.isReadOnly, state.metaFile.isFileValid, let metaMemory = state.metaFile.memory
-      else {
-        return false
-      }
-      state.sync()
-      // The journal of a rewrite the old data never finished says nothing about the new data.
-      state.closeRewriteJournal()
-      _ = state.fileSystem.unlink(state.journalPath)
-      let didCopy = copyContents(
-        ofFileAtPath: source,
-        to: state.file.fileDescriptor,
-        truncating: true
-      )
-      state.file.cleanMayflyFD()
-      if didCopy {
-        meta.withUnsafeBytes { metaMemory.copyMemory(from: $0.baseAddress!, byteCount: MetaInfo.size) }
-      }
-      state.clearMemoryCache()
-      // An instance that has not loaded yet skips that, but may have mapped the file, whose size
-      // has changed.
-      state.file.clearMemoryCache()
-      return didCopy
+/// The bytes and metadata of one validated backup. The checksum covers the stored bytes,
+/// so this works for encrypted stores without knowing their key.
+struct StoreSnapshot {
+  let data: [UInt8]
+  let metadata: MetaInfo
+
+  init?(dataPath: String) {
+    let metaPath = StorePaths.metaPath(dataPath: dataPath)
+    guard let meta = readWholeFile(atPath: metaPath), meta.count >= MetaInfo.size,
+      let data = readWholeFile(atPath: dataPath), data.count >= fixed32Size
+    else { return nil }
+    let metaInfo = meta.withUnsafeBytes { MetaInfo(reading: $0.baseAddress!) }
+    let valid = data.withUnsafeBytes { data in
+      let actualSize =
+        metaInfo.version >= MetaInfo.Version.actualSize
+        ? Int(metaInfo.actualSize)
+        : Int(UInt32(littleEndian: data.loadUnaligned(as: UInt32.self)))
+      guard actualSize <= data.count - fixed32Size else { return false }
+      let contents = UnsafeRawBufferPointer(rebasing: data[fixed32Size..<fixed32Size + actualSize])
+      return CRC32.checksum(0, contents) == metaInfo.crcDigest
     }
+    guard valid else { return nil }
+    self.data = data
+    self.metadata = metaInfo
+  }
+}
+
+extension StoreState {
+  /// Keep both mapped files in place. A peer holding the original metadata descriptor
+  /// must observe a new sequence even if the backup came from that same sequence.
+  mutating func restore(_ snapshot: StoreSnapshot) -> Bool {
+    guard !self.isReadOnly, self.lockProcess(.exclusive) else { return false }
+    defer { self.unlockProcess(.exclusive) }
+    self.invalidateLoad()
+    defer { self.invalidateLoad() }
+    guard self.prepareFilesForLoad() else { return false }
+    // Prefer a valid confirmed prefix if the last append was interrupted. A damaged
+    // destination can still be replaced by an intact backup.
+    var valid = false
+    var needsRewrite = false
+    self.checkDataValid(&valid, &needsRewrite)
+    self.actualSize = min(self.actualSize, self.file.size - fixed32Size)
+    guard let journal = self.beginRewriteJournal() else { return false }
+    if self.file.size < snapshot.data.count {
+      guard self.file.truncate(to: snapshot.data.count) else { return false }
+    }
+    guard let data = self.file.memory, let meta = self.metaFile.memory else { return false }
+    snapshot.data.withUnsafeBytes {
+      data.copyMemory(from: $0.baseAddress!, byteCount: $0.count)
+    }
+    guard self.file.syncToDrive() else { return false }
+    var replacement = snapshot.metadata
+    replacement.sequence = journal.original.sequence
+    replacement.write(to: meta)
+    self.metaInfo = replacement
+    return self.finishRewrite(journal)
   }
 }
 
@@ -403,7 +408,7 @@ private func copyFile(atPath source: String, to destination: String) -> Bool {
     return false
   }
   let temporaryPath = template.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
-  let didCopy = copyContents(ofFileAtPath: source, to: descriptor, truncating: false)
+  let didCopy = copyContents(ofFileAtPath: source, to: descriptor)
   close(descriptor)
   guard didCopy, rename(temporaryPath, destination) == 0 else {
     if didCopy {
@@ -417,21 +422,13 @@ private func copyFile(atPath source: String, to destination: String) -> Bool {
 
 /// Writes the contents of the file at `source` to `descriptor`, from its start
 /// (`copyFileContent`).
-///
-/// - Parameter truncating: Whether to cut the file off where the contents end, for a file that
-///   may have been longer.
-private func copyContents(
-  ofFileAtPath source: String,
-  to descriptor: Int32,
-  truncating: Bool
-) -> Bool {
+private func copyContents(ofFileAtPath source: String, to descriptor: Int32) -> Bool {
   guard descriptor >= 0 else { return false }
   let sourceDescriptor = open(source, O_RDONLY | O_CLOEXEC)
   guard sourceDescriptor >= 0 else { return false }
   defer { close(sourceDescriptor) }
   guard lseek(descriptor, 0, SEEK_SET) >= 0 else { return false }
-  var total = 0
-  let didCopy = withUnsafeTemporaryAllocation(byteCount: 64 * 1_024, alignment: 16) { buffer in
+  return withUnsafeTemporaryAllocation(byteCount: 64 * 1_024, alignment: 16) { buffer in
     while true {
       let count = read(sourceDescriptor, buffer.baseAddress!, buffer.count)
       if count == 0 {
@@ -452,15 +449,8 @@ private func copyContents(
         }
         written += result
       }
-      total += count
     }
   }
-  guard didCopy else { return false }
-  if truncating && ftruncate(descriptor, off_t(total)) != 0 {
-    Log.error("fail to truncate a copy of [\(source)] to \(total), errno: \(errno)")
-    return false
-  }
-  return true
 }
 
 /// The contents of the file at `path`, or `nil` if it cannot be read.

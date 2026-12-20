@@ -36,6 +36,37 @@ import Testing
     #expect(makeStore(root: root).int32(forKey: "original") == 42)
   }
 
+  @Test(arguments: [4, 5, 6])
+  func `A Peer Recovers An Interrupted Restore And Sees A Subsequent Restore`(failure: Int)
+    throws
+  {
+    let source = temporaryDirectory()
+    let backup = makeStore(root: source)
+    #expect(backup.set(.int32(99), forKey: "new", expiresInSeconds: 0))
+    let snapshot = try #require(StoreSnapshot(dataPath: "\(source)/store"))
+
+    let root = temporaryDirectory()
+    let peer = makeStore(root: root, isMultiProcess: true)
+    #expect(peer.set(.int32(42), forKey: "old", expiresInSeconds: 0))
+    let calls = LockedValue(0)
+    var fs = FileSystem.live
+    fs.flushToDrive = { fd in
+      calls.set(calls.get() + 1)
+      if calls.get() == failure {
+        errno = EIO
+        return -1
+      }
+      return FileSystem.live.flushToDrive(fd)
+    }
+    let store = makeStore(root: root, isMultiProcess: true, fileSystem: fs)
+    #expect(!store.withState { $0.restore(snapshot) })
+    #expect(peer.int32(forKey: "old") == 42)
+    #expect(!peer.contains("new"))
+    #expect(store.withState { $0.restore(snapshot) })
+    #expect(peer.int32(forKey: "new") == 99)
+    #expect(!peer.contains("old"))
+  }
+
   @Test func `A Failed Journal Write Stops The Rewrite`() {
     let root = temporaryDirectory()
     var fs = FileSystem.live
