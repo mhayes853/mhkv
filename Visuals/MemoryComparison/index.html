@@ -232,7 +232,7 @@ footer code{color:var(--muted)}
     <div class="filemap"><div class="r-file" style="flex:6080;background:rgba(57,135,229,.18)"></div><div class="r-file" style="flex:2112"></div></div>
     <div class="filelabels"><span>6.0 MB of records, resident after loading</span><span>2.1 MB not yet written</span></div>
     <p class="note">On a disk, these pages are clean once written back, so the system can drop them, and iOS does not count them against an app. On a tmpfs, such as <code>/tmp</code> on the Linux machine measured here, they are always dirty and show up in private dirty memory, which inflates <code>MemoryReport</code>'s Linux footprint column by about the file's size for both cores. The heap figures above don't include them.</p>
-    <p class="note"><strong>Keeping writes after releasing memory.</strong> Calling <code>releaseMemory()</code> drops the mapping. A later <code>sync()</code> remaps the previously loaded store, flushes its data and records the confirmed length and checksum. If a later append is lost, the reader can recover the intact prefix. <a href="../DataLossPrevention/index.html#checkpoint">See what survives a power loss.</a></p>
+    <p class="note"><strong>Keeping writes after releasing memory.</strong> Calling <code>releaseMemory()</code> drops the mapping. A later <code>try store.sync()</code> remaps the previously loaded store, flushes its data and records the confirmed length and checksum. A failed flush throws <code>.syncFailed</code>. After a successful sync, the reader can recover the intact prefix if a later append is lost. <a href="../DataLossPrevention/index.html#checkpoint">See what survives a power loss.</a></p>
   </div>
 </section>
 

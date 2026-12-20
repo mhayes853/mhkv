@@ -140,17 +140,19 @@ Suspension (`SuspensionGate`) lives above the engine and needs nothing from it.
 
 The Swift core reads and writes the same two files in the same format, and the C++ core reads
 whatever it writes. The [data loss walkthrough](../Visuals/DataLossPrevention/index.html)
-shows what the Swift core can recover after a lost append, an interrupted rewrite or a lock
-upgrade. It also links to the regression tests and lists the remaining risks.
+shows what the Swift core can recover after a lost append, an interrupted rewrite or restore,
+or a lock upgrade. It also links to the regression tests and lists the remaining risks.
 
-- **Rewrites are journaled.** A full write-back moves records in place, and until the metadata
-  describes the result the file matches no checksum, so a process that stops part way leaves a
-  store at risk of losing every key. The Swift core tries to copy the metadata and used data to
-  `<store>.journal` first. If the process stops and the data fails its checksum, a writable load
-  can restore a complete journal with the matching sequence. A completed rewrite advances the
-  sequence, so a small journal left on disk is ignored. Large journals are truncated. The C++
-  core ignores the journal. A failed journal write still allows a rewrite, and a power loss
-  can interrupt disk writes. See `StoreInstance+RewriteJournal.swift`.
+- **Rewrites and restores are journaled.** Before replacing records in place, the Swift core
+  flushes the original metadata and used data to `<store>.journal`, syncs its directory entry,
+  then flushes the active sequence in the metadata. Failure stops the rewrite. The replacement
+  data reaches disk before the new metadata, and a final sequence change retires the journal.
+  A writable Swift load can recover an interrupted rewrite from a complete, matching journal
+  when the data fails its checksum. The C++ core ignores the journal. Backup publication still
+  renames two files separately. See `StoreInstance+RewriteJournal.swift`.
+- **New IDs ending in `.crc` or `.journal` use hashed names.** This protects metadata and
+  journals even on case-insensitive filesystems. The C++ core looks for plain names instead.
+  Swift keeps unambiguous older plain pairs in place and refuses conflicting opens.
 - **An update to a store’s only key appends a record.** The C++ core rewrites a
   single-process store from the start when its only key is set again, which loses the key if
   the process stops between the data and the metadata.
@@ -159,6 +161,7 @@ upgrade. It also links to the regression tests and lists the remaining risks.
   which the C++ core only does when it rewrites the file. Without that, a loss of power that
   leaves the metadata ahead of the data rolls the store back to its last rewrite. After
   `releaseMemory()`, the Swift core remaps a previously loaded store to make this checkpoint.
+  Call `try store.sync()` and handle `.syncFailed` if the checkpoint could not be confirmed.
   Recovery depends on successful flushes and an intact confirmed prefix.
 - **A wrong encryption key is noticed.** Data that matches its checksum but cannot be decoded
   was encrypted with another key. The C++ core treats it as an empty store, and its next write
@@ -166,7 +169,8 @@ upgrade. It also links to the regression tests and lists the remaining risks.
   already opened.
 - **Lock upgrades look again.** Upgrading a shared file lock to an exclusive one can let
   another process write in between. Where the C++ core then writes what it decided beforehand,
-  the Swift core first loads what changed.
+  the Swift core first loads what changed. The metadata mapping owns the process lock.
+  Interrupted acquisitions retry and failed acquisitions prevent writes.
 - **`clearAll` records the empty store before it shrinks the file**, and `keys` and `contains`
   hold the shared file lock while they read keys out of the mapping.
 

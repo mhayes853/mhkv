@@ -33,7 +33,7 @@ button {cursor:pointer;color:inherit;background:none;border:0;font:600 14px/1.3 
 button:focus-visible,a:focus-visible {outline:2px solid var(--ring);outline-offset:-3px}
 button:disabled {opacity:.42;cursor:default}
 button:hover:enabled {background:var(--secondary)}
-.choices {display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--border)}
+.choices {display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--border)}
 .choices button {min-height:52px;color:var(--muted-foreground)}
 .choices [aria-pressed=true] {color:var(--chart-1);box-shadow:inset 0 -3px var(--chart-1);background:color-mix(in srgb,var(--chart-1) 8%,transparent)}
 .steps {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:16px 8px 0}
@@ -71,6 +71,7 @@ strong {color:var(--foreground);font-weight:600}
 footer {margin-top:32px;border-top:1px solid var(--border);padding-top:16px;font-size:13px;color:var(--muted-foreground)}
 footer a {display:inline-block;margin:5px 12px 0 0}
 @media(max-width:590px) {
+  .choices {grid-template-columns:repeat(2,1fr)}
   dl {grid-template-columns:1fr}
   .snapshot {padding:14px}
   .diagram {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -96,6 +97,7 @@ footer a {display:inline-block;margin:5px 12px 0 0}
     <button data-case="checkpoint">Power loss</button>
     <button data-case="journal">Interrupted rewrite</button>
     <button data-case="locks">Lock upgrade</button>
+    <button data-case="restore">Interrupted restore</button>
   </div>
   <div class="steps" role="group" aria-label="Jump to a step"></div>
   <div class="snapshot" aria-live="polite" aria-atomic="true">
@@ -112,7 +114,7 @@ footer a {display:inline-block;margin:5px 12px 0 0}
 </section>
 
 <section id="checks">
-  <h2>Eight ways the Swift core protects stored data</h2>
+  <h2>How the Swift core protects stored data</h2>
   <p>The store checks what it can read before it resizes a file, migrates records or restores a backup.</p>
   <dl>
     <div>
@@ -127,7 +129,7 @@ footer a {display:inline-block;margin:5px 12px 0 0}
     </div>
     <div>
       <dt>03 · Sync and recover</dt>
-      <dd><strong>Released memory.</strong> After <code>releaseMemory()</code>, a synchronous <code>sync()</code> reloads a previously loaded store so it can flush and confirm earlier writes.</dd>
+      <dd><strong>Released memory.</strong> After <code>releaseMemory()</code>, <code>try store.sync()</code> reloads a previously loaded store so it can flush and confirm earlier writes.</dd>
       <dd><strong>Another writer.</strong> Journal recovery takes the exclusive lock before it reads metadata and checks the mapping size. A larger write made while waiting stays visible.</dd>
     </div>
     <div>
@@ -135,14 +137,23 @@ footer a {display:inline-block;margin:5px 12px 0 0}
       <dd><strong>Missing encryption key.</strong> If intact data cannot be decoded, the first expiring write cannot migrate the store. That would rewrite it from an empty index.</dd>
       <dd><strong>Damaged backup.</strong> Bulk restore checks every listed copy before overwriting any store. It uses the file path even for IDs such as <code>a/b</code> that MMKV stores under a hash.</dd>
     </div>
+    <div>
+      <dt>05 · Lock and name files</dt>
+      <dd><strong>Process locks.</strong> The metadata mapping owns its lock. Reopening the file creates a fresh lock. Interrupted calls retry, and a failed acquisition stops the write.</dd>
+      <dd><strong>Reserved filenames.</strong> New IDs such as <code>notes.crc</code> use the hashed directory so they cannot replace another store’s metadata or journal.</dd>
+    </div>
+    <div>
+      <dt>06 · Confirm a rewrite</dt>
+      <dd><strong>Before moving records.</strong> The writer flushes the journal and its directory entry, then the active sequence. If any step fails, the old records stay in place.</dd>
+      <dd><strong>After moving records.</strong> The writer flushes the data, then metadata, then the final sequence. That last step retires the journal. In-place restores follow the same order.</dd>
+    </div>
   </dl>
 </section>
 <section class="limits" id="limits">
-  <h2>Where data can still be lost</h2>
-  <p><strong>Rewrites.</strong> If the journal cannot be written, the rewrite can proceed without it. Power can also fail before the journal or the rewritten files reach disk.</p>
-  <p><strong>Backups and restores.</strong> Restore checks the source checksum first. An interruption during copying can still leave data and metadata from different versions.</p>
-  <p><strong>File names.</strong> A store named <code>notes.crc</code> or <code>notes.journal</code> shares a path with a file used by <code>notes</code>.</p>
-  <p><strong>Failed flushes.</strong> The examples assume successful flushes. The public <code>sync()</code> API does not report an I/O failure to the caller.</p>
+  <h2>What still needs care</h2>
+  <p><strong>Failed flushes.</strong> If <code>try store.sync()</code> throws <code>.syncFailed</code>, the checkpoint is unconfirmed. Retry before relying on it after power loss.</p>
+  <p><strong>Backup replacement.</strong> Each file is renamed separately. An interruption between renames can leave a new data file beside old metadata. Restore rejects a mismatched checksum.</p>
+  <p><strong>Other readers.</strong> Recovery needs a writable Swift open. The C++ core ignores the journal and uses plain names for IDs ending in <code>.crc</code> or <code>.journal</code>.</p>
 </section>
 <footer>
   Regression tests in the repository<br>
@@ -151,6 +162,7 @@ footer a {display:inline-block;margin:5px 12px 0 0}
   <a href="../../swift/Tests/SwiftMMKVCoreTests/RewriteJournalTests.swift">Rewrite recovery</a>
   <a href="../../swift/Tests/SwiftMMKVTests/MMKVStoreEncryptionTests.swift">Encryption</a>
   <a href="../../swift/Tests/SwiftMMKVTests/MMKVBackupTests.swift">Restore</a>
+  <a href="../../swift/Tests/SwiftMMKVTests/MMKVDirectoryTests.swift">Store names</a>
 </footer>
 </main>
 <script>
@@ -168,7 +180,7 @@ const cases = {
   checkpoint: [
     {
       label:"Sync", title:"Two keys reach the drive",
-      text:"After releaseMemory(), sync() remaps the data. It flushes the data first, then records the confirmed length and CRC in the metadata and flushes that file.",
+      text:"After releaseMemory(), try store.sync() remaps the data. It flushes the data first, then records the confirmed length and CRC in the metadata and flushes that file.",
       rows:[
         ["Data on disk", ...pair, gap],
         ["Current metadata", block("a + b · CRC matches", "safe", 2), gap],
@@ -215,7 +227,7 @@ const cases = {
     },
     {
       label:"Copy", title:"The journal saves the original records",
-      text:"Before compacting, the writer advances the sequence and copies the metadata and used data into the journal. The sequence ties this copy to this rewrite.",
+      text:"The writer flushes the original metadata and records to the journal, then flushes sequence 9 to activate it. Compaction can now start.",
       rows:[["Data file", ...original], ["Metadata", full("Sequence 9 · CRC matches", "safe")], copy]
     },
     {
@@ -229,11 +241,49 @@ const cases = {
     },
     {
       label:"Recover", title:"The next writable open restores the earlier file",
-      text:"The reader checks the journal’s checksum and sequence, restores the saved records and metadata, then advances the sequence. If the rewritten data had matched its metadata, the reader would have kept it.",
+      text:"The reader checks the journal’s checksum and sequence, flushes the saved records and metadata in that order, then advances and flushes the sequence. If the rewritten data had matched its metadata, the reader would have kept it.",
       rows:[
         ["Data file", ...original],
         ["Metadata", full("Sequence 10 · CRC matches", "safe")],
         ["Journal", full("Sequence 9 · ignored", "empty")]
+      ]
+    }
+  ],
+  restore: [
+    {
+      label:"Validate", title:"The backup contains an earlier value",
+      text:"The reader checks the backup’s size and checksum against the exact bytes it will copy. If the check fails, the destination stays untouched.",
+      rows:[
+        ["Live store", full("a = 9 · sequence 12")],
+        ["Backup", full("a = 1 · CRC matches", "safe")],
+        ["Journal", full("Inactive", "empty")]
+      ]
+    },
+    {
+      label:"Protect", title:"The journal saves the current value",
+      text:"The writer holds the destination’s exclusive lock. It saves the live records and metadata to disk and activates sequence 13 before copying the backup into the mapping.",
+      rows:[
+        ["Live store", full("a = 9")],
+        ["Metadata", full("Sequence 13 · CRC matches", "safe")],
+        ["Journal", full("Sequence 13 · a = 9", "safe")]
+      ]
+    },
+    {
+      label:"Stop", title:"Power fails before the new metadata reaches disk",
+      text:"The data now contains the backup value. The old checksum still describes a = 9. The active journal preserves the pre-restore records.",
+      rows:[
+        ["Data file", full("a = 1 · copied from backup", "wait")],
+        ["Metadata", full("Sequence 13 · CRC fails", "fail")],
+        ["Journal", full("Sequence 13 · a = 9", "safe")]
+      ]
+    },
+    {
+      label:"Recover", title:"The next writer recovers the live value",
+      text:"A writable Swift open checks the journal, restores a = 9, then flushes the data and metadata before retiring sequence 13. The restore can be retried.",
+      rows:[
+        ["Data file", full("a = 9", "safe")],
+        ["Metadata", full("Sequence 14 · CRC matches", "safe")],
+        ["Journal", full("Sequence 13 · ignored", "empty")]
       ]
     }
   ],

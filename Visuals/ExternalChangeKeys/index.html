@@ -260,7 +260,7 @@ footer{max-width:1140px;margin:0 auto;padding:0 20px 40px;color:var(--dim);font-
 <section class="scene" id="flow">
   <div class="sh"><span class="num">02</span><h2>From another process's write to a listener</h2></div>
   <p class="lede">At the start of each operation, a multi-process store reads the <code>.crc</code> meta file and compares it with what it last loaded. MMKV already does this to decide whether to reload. The new work is the teal steps, which only run while something is subscribed to the store. <code>StoreInstance+Loading.swift</code> (<code>checkLoadData</code>) and <code>StoreInstance+ChangeTracking.swift</code> hold the code.</p>
-  <p class="lede"><strong>If another writer grows the file.</strong> While a reader waits for exclusive access to check a rewrite journal, the file can outgrow its mapping. The Swift core checks the size and metadata under the new lock so it keeps the other writer’s records. <a href="../DataLossPrevention/index.html#locks">Step through the lock upgrade.</a></p>
+  <p class="lede"><strong>If another writer grows the file.</strong> While a reader waits for exclusive access to check a rewrite journal, the file can outgrow its mapping. The metadata mapping owns the lock. Interrupted lock calls retry and a failed acquisition stops the operation. The Swift core checks the size and metadata under the new lock so it keeps the other writer’s records. <a href="../DataLossPrevention/index.html#locks">Step through the lock upgrade.</a></p>
   <div class="card">
     <div class="legend">
       <span><i class="sw" style="--c:var(--writer)"></i>another process</span>
