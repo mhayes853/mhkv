@@ -5,6 +5,11 @@ enum MMKVErrors {
     message: "The encryption key is empty or longer than its cipher allows."
   )
 
+  static let syncFailed = MMKVError(
+    code: .syncFailed,
+    message: "The store could not confirm that its data and metadata reached disk."
+  )
+
   static let rekeyFailed = MMKVError(
     code: .rekeyFailed,
     message: "The store could not be re-encrypted. A read-only store cannot be."

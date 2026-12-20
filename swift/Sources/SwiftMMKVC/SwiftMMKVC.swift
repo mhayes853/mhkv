@@ -286,6 +286,7 @@ private func status<T>(
     case .storeIsSuspended: SWIFTMMKV_STORE_IS_SUSPENDED
     case .disableExpiryFailed: SWIFTMMKV_DISABLE_EXPIRY_FAILED
     case .storeIsClosed: SWIFTMMKV_STORE_IS_CLOSED
+    case .syncFailed: SWIFTMMKV_SYNC_FAILED
     case .wrongEncryptionKey: SWIFTMMKV_WRONG_ENCRYPTION_KEY
     default: SWIFTMMKV_UNKNOWN_ERROR
     }
@@ -323,6 +324,8 @@ public func swiftmmkv_status_message(_ status: swiftmmkv_status) -> UnsafePointe
     case SWIFTMMKV_UNKNOWN_ERROR:
       "The operation failed in a way this version of the interface has no status for."
     case SWIFTMMKV_STORE_IS_CLOSED: "The store is closed."
+    case SWIFTMMKV_SYNC_FAILED:
+      "The store could not confirm that its data and metadata reached disk."
     case SWIFTMMKV_WRONG_ENCRYPTION_KEY:
       "The store was written with another encryption key than the one it was opened with."
     default: "An unknown status."
@@ -1109,8 +1112,8 @@ public func swiftmmkv_store_release_memory(_ store: OpaquePointer) {
 }
 
 @c @implementation
-public func swiftmmkv_store_sync(_ store: OpaquePointer) {
-  store.store.sync()
+public func swiftmmkv_store_sync(_ store: OpaquePointer) -> swiftmmkv_status {
+  status { () throws(MMKVError) in try store.store.sync() }
 }
 
 @c @implementation

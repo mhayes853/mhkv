@@ -312,7 +312,7 @@ extension UpstreamSingleKeyIVTests {
     let ciphertext: [UInt8]
 
     init(_ instance: Instance) throws {
-      instance.store.sync()
+      try instance.store.sync()
       let metadata = try instance.files.metadata()
       let data = try instance.files.data()
       let end = 4 + Int(metadata.actualSize)

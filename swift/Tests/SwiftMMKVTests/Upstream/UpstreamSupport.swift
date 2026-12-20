@@ -85,7 +85,7 @@ struct StoreFiles {
 func copyFiles(of store: MMKVStore, in rootDirectory: String, to newID: MMKVStore.ID) throws
   -> StoreFiles
 {
-  store.sync()
+  try store.sync()
   try copyStoreFiles(id: store.id, to: newID, in: rootDirectory)
   return StoreFiles(id: newID, rootDirectory: rootDirectory)
 }

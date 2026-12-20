@@ -298,6 +298,26 @@ import Testing
     }
   }
 
+  @Test(arguments: [1, 2])
+  func `Sync Reports A Failed Data Or Metadata Flush And Can Retry`(failure: Int) {
+    let calls = LockedValue(0)
+    var fs = FileSystem.live
+    fs.flushToDrive = { fd in
+      calls.set(calls.get() + 1)
+      if calls.get() == failure {
+        errno = EIO
+        return -1
+      }
+      return FileSystem.live.flushToDrive(fd)
+    }
+    let store = makeStore(root: temporaryDirectory(), isMultiProcess: true, fileSystem: fs)
+    #expect(store.set(.int32(1), forKey: "key", expiresInSeconds: 0))
+    #expect(store.sync() == false)
+    #expect(calls.get() == failure)
+    #expect(store.sync() == true)
+    #expect(calls.get() == failure + 2)
+  }
+
   @Test func `Clearing Records The Empty Store Before The File Shrinks`() throws {
     let root = temporaryDirectory()
     // The size of the data that the metadata recorded each time the data file was resized.

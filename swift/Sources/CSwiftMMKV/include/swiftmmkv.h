@@ -45,7 +45,7 @@ extern "C" {
 
 /// The version of this interface. It changes when a function or constant is removed or changes
 /// meaning, and not when one is added.
-#define SWIFTMMKV_ABI_VERSION 2
+#define SWIFTMMKV_ABI_VERSION 3
 
 /// The `SWIFTMMKV_ABI_VERSION` of the library that is linked, to compare with that of the
 /// header a binding was built against.
@@ -117,6 +117,8 @@ typedef int32_t swiftmmkv_status;
 /// The store's file is intact but was written with another encryption key than the one it was
 /// opened with, or with a key when it was opened without one. Nothing in the file is changed.
 #define SWIFTMMKV_WRONG_ENCRYPTION_KEY 20
+/// The store could not confirm that its data and metadata reached disk.
+#define SWIFTMMKV_SYNC_FAILED 21
 
 /// A description of `status` in English. The string is static and must not be freed.
 const char *_Nonnull swiftmmkv_status_message(swiftmmkv_status status);
@@ -680,7 +682,9 @@ void swiftmmkv_store_release_memory(swiftmmkv_store *_Nonnull store);
 /// Blocks until the store's contents are flushed to disk. The operating system flushes a
 /// memory-mapped file by itself, even if the process crashes, so this only matters when the
 /// device may lose power.
-void swiftmmkv_store_sync(swiftmmkv_store *_Nonnull store);
+/// Returns SWIFTMMKV_SYNC_FAILED if the flush could not be confirmed, or the corresponding
+/// status if the store is closed or suspended.
+swiftmmkv_status swiftmmkv_store_sync(swiftmmkv_store *_Nonnull store);
 /// Whether the store's file records when each key expires, which it does from the first write
 /// that expires until `swiftmmkv_store_disable_expiry`. A suspended store answers false.
 bool swiftmmkv_store_is_expiry_enabled(swiftmmkv_store *_Nonnull store);

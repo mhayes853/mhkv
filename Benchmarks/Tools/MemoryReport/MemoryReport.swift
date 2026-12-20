@@ -163,7 +163,7 @@ enum Store {
   func sync() {
     switch self {
     case .cxx(let store): store.sync()
-    case .swift(let store): store.sync()
+    case .swift(let store): try! store.sync()
     }
   }
 

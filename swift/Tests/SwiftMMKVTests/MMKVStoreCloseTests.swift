@@ -27,7 +27,7 @@ import Testing
     store.removeValues(underKey: "")
     store.trim()
     store.releaseMemory()
-    store.sync()
+    expectError(.storeIsClosed) { try store.sync() }
     store.checkForExternalChanges()
     #expect(store.importAll(from: try makeStore()) == 0)
     #expect(try makeStore().importAll(from: store) == 0)

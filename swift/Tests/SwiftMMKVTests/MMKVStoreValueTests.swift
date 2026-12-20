@@ -276,7 +276,7 @@ import Testing
     let rootDirectory = temporaryRootDirectory()
     let writable = try makeStore(id: "writable", rootDirectory: rootDirectory)
     writable.set("value", forKey: "key")
-    writable.sync()
+    try writable.sync()
 
     // A separate copy of the files, because MMKV hands back the already-open writable instance
     // for the same identifier.

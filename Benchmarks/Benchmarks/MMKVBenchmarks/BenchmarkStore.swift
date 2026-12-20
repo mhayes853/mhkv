@@ -57,7 +57,7 @@ extension MMKVStore: BenchmarkStore {
   var allKeys: Set<String> { self.keys }
   var keyCount: Int { self.count }
   func clear(keepingCapacity: Bool) { self.removeAll(keepingCapacity: keepingCapacity) }
-  func flush() { self.sync() }
+  func flush() { try! self.sync() }
 }
 
 extension ReferenceStore: BenchmarkStore {

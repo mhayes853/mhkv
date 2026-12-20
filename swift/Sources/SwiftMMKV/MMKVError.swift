@@ -55,6 +55,9 @@ extension MMKVError {
     /// with ``MMKVDirectory/removeStore(id:)`` to start again.
     public static let wrongEncryptionKey = Self(rawValue: "wrong-encryption-key")
 
+    /// The store could not confirm that its data and metadata reached disk.
+    public static let syncFailed = Self(rawValue: "sync-failed")
+
     /// The store could not be re-encrypted, for example because it is read-only.
     public static let rekeyFailed = Self(rawValue: "rekey-failed")
 

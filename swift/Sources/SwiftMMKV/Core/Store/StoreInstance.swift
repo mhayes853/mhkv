@@ -1008,15 +1008,12 @@ extension StoreInstance {
   /// Writes the files' mapped memory to disk (`sync`). A synchronous sync does not return until
   /// the drive has it, and then everything written so far survives a loss of power, whatever is
   /// written afterwards.
-  func sync(synchronously: Bool = true) {
-    self.perform {
-      if synchronously {
-        $0.checkpoint()
-      } else {
-        $0.sync(synchronously: false)
-      }
+  @discardableResult
+  func sync(synchronously: Bool = true) -> Bool? {
+    defer { self.externalChanges?.flushPendingPost() }
+    return self.perform {
+      synchronously ? $0.checkpoint() : $0.sync(synchronously: false)
     }
-    self.externalChanges?.flushPendingPost()
   }
 
   /// Compacts the file and shrinks it by halves while it is more than twice its data, but not below
@@ -1052,12 +1049,13 @@ extension StoreInstance {
 }
 
 extension StoreState {
-  mutating func sync(synchronously: Bool = true) {
-    guard !self.needLoadFromFile, self.isFileValid else { return }
-    guard self.lockProcess(.exclusive) else { return }
+  @discardableResult
+  mutating func sync(synchronously: Bool = true) -> Bool {
+    guard self.lockProcess(.exclusive) else { return false }
     defer { self.unlockProcess(.exclusive) }
-    self.file.msync(synchronously: synchronously)
-    self.metaFile.msync(synchronously: synchronously)
+    guard !self.needLoadFromFile, self.isFileValid else { return false }
+    return self.file.msync(synchronously: synchronously)
+      && self.metaFile.msync(synchronously: synchronously)
   }
 
   /// Makes the data as it is now what a load falls back to, once the drive has it.
@@ -1070,15 +1068,15 @@ extension StoreState {
   /// The data goes to the drive first, so the fallback never describes data the drive lacks. Any
   /// size and checksum the data once had stay valid until the next rewrite, which records its
   /// own, because records are only ever appended in between.
-  mutating func checkpoint() {
+  mutating func checkpoint() -> Bool {
     // Releasing memory unmaps the data, but does not flush or confirm earlier writes.
     // Leave a store that has never loaded alone.
-    guard self.hasStartedLoading, !self.isReadOnly else { return }
-    guard self.lockProcess(.exclusive) else { return }
+    guard self.hasStartedLoading, !self.isReadOnly else { return true }
+    guard self.lockProcess(.exclusive) else { return false }
     defer { self.unlockProcess(.exclusive) }
     // What another process appended is part of what the drive is given.
     self.checkLoadData()
-    guard self.isFileValid, self.file.syncToDrive() else { return }
+    guard !self.needLoadFromFile, self.isFileValid, self.file.syncToDrive() else { return false }
     let size = UInt32(truncatingIfNeeded: self.actualSize)
     if !self.hasUndecodableData
       && (self.metaInfo.lastActualSize != size || self.metaInfo.lastCRCDigest != self.crcDigest)
@@ -1087,7 +1085,7 @@ extension StoreState {
       self.metaInfo.lastCRCDigest = self.crcDigest
       self.metaInfo.writeLastConfirmed(to: self.metaFile.memory!)
     }
-    self.metaFile.syncToDrive()
+    return self.metaFile.syncToDrive()
   }
 }
 

@@ -12,7 +12,7 @@ import Testing
   }
 
   @Test func `Every Status Has A Message Of Its Own`() {
-    let statuses = SWIFTMMKV_OK...SWIFTMMKV_WRONG_ENCRYPTION_KEY
+    let statuses = SWIFTMMKV_OK...SWIFTMMKV_SYNC_FAILED
     let messages = statuses.map { String(cString: swiftmmkv_status_message($0)) }
     let unknown = String(cString: swiftmmkv_status_message(9999))
 
@@ -1525,6 +1525,7 @@ import Testing
     #expect(swiftmmkv_store_is_closed(store.handle) == false)
 
     swiftmmkv_store_close(store.handle)
+    #expect(swiftmmkv_store_sync(store.handle) == SWIFTMMKV_STORE_IS_CLOSED)
     swiftmmkv_store_close(store.handle)
 
     #expect(swiftmmkv_store_is_closed(store.handle) == true)
@@ -1624,7 +1625,7 @@ import Testing
 
     swiftmmkv_store_trim(store.handle)
     swiftmmkv_store_release_memory(store.handle)
-    swiftmmkv_store_sync(store.handle)
+    #expect(swiftmmkv_store_sync(store.handle) == SWIFTMMKV_OK)
 
     #expect(store.string(forKey: "username") == "blob")
   }

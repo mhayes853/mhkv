@@ -469,6 +469,12 @@ if store.byteSize > 4 * 1024 * 1024 {
 }
 ```
 
+Call `try store.sync()` when a write needs to survive a power loss. It flushes the data before
+confirming the size and checksum in the metadata, even after `releaseMemory()`. A
+`.syncFailed` error means the flush could not be confirmed. You can retry it. Suspended and
+closed stores throw their usual errors. In C, check the status returned by
+`swiftmmkv_store_sync` (ABI version 3).
+
 A store also keeps its contents in memory. `releaseMemory()` lets go of that, and of the store's
 mapping of its file, without losing anything: the next read or write loads the file again. Call
 it for a large or seldom used store when the system reports that memory is short.

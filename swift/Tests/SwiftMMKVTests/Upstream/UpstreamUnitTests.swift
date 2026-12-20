@@ -184,7 +184,7 @@ import Testing
 
     #expect(store.value(forKey: key, as: String.self) == value)
     #expect(!store.contains("other"))
-    store.sync()
+    try store.sync()
     #expect(try !StoreFiles(id: "oversized", rootDirectory: rootDirectory).metadata().hasExpiration)
   }
 
@@ -420,7 +420,7 @@ import Testing
     let store = try makeStore(id: "source", rootDirectory: rootDirectory, encryption: encryption)
     #expect(store.set(UInt32(123), forKey: "expired", expiry: .after(.seconds(1))))
     #expect(store.set("live", forKey: "live"))
-    store.sync()
+    try store.sync()
     try await Task.sleep(for: oneSecondExpiry)
 
     // Each check is the first operation on a read-only instance of its own.

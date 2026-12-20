@@ -257,7 +257,7 @@
       for _ in 0..<8 {
         store.set(large, forKey: "large-0")
       }
-      store.sync()
+      try store.sync()
       #expect(classes() == expected)
 
       try store.rekey(.aes128(key: "secret"))

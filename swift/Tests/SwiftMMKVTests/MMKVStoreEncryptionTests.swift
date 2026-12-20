@@ -23,7 +23,7 @@ import Testing
 
     store.set(Self.secret, forKey: "key")
     store.set(42.0, forKey: "number")
-    store.sync()
+    try store.sync()
 
     #expect(store.value(forKey: "key", as: String.self) == Self.secret)
     #expect(store.value(forKey: "number", as: Double.self) == 42)
@@ -35,7 +35,7 @@ import Testing
     let store = try makeStore(id: "plain", rootDirectory: rootDirectory)
 
     store.set(Self.secret, forKey: "key")
-    store.sync()
+    try store.sync()
 
     #expect(try self.fileContainsSecret(rootDirectory: rootDirectory, id: "plain"))
   }
@@ -46,13 +46,13 @@ import Testing
     store.set(Self.secret, forKey: "key")
 
     try store.rekey(.aes256(key: "a new key"))
-    store.sync()
+    try store.sync()
     #expect(store.value(forKey: "key", as: String.self) == Self.secret)
     #expect(try !self.fileContainsSecret(rootDirectory: rootDirectory, id: "rekey"))
     #expect(store.configuration.encryption == .aes256(key: "a new key"))
 
     try store.rekey(nil)
-    store.sync()
+    try store.sync()
     #expect(store.value(forKey: "key", as: String.self) == Self.secret)
     #expect(try self.fileContainsSecret(rootDirectory: rootDirectory, id: "rekey"))
     #expect(store.configuration.encryption == nil)
@@ -131,7 +131,7 @@ import Testing
     expectError(.rekeyFailed) {
       try store.rekey(.aes128(key: "another key"))
     }
-    store.sync()
+    try store.sync()
     #expect(try self.storeFiles(rootDirectory: rootDirectory, id: id) == files)
     #expect(throws: MMKVError.self) { try makeStore(id: id, rootDirectory: rootDirectory) }
 
@@ -150,7 +150,7 @@ import Testing
     )
     source.set(Self.secret, forKey: "key")
     source.set(42.0, forKey: "number")
-    source.sync()
+    try source.sync()
     try copyStoreFiles(id: "source", to: "copy", in: rootDirectory)
     return (rootDirectory, "copy")
   }

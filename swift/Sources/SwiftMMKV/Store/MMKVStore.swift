@@ -919,12 +919,15 @@ extension MMKVStore {
   /// Blocks until the store's contents are flushed to disk.
   ///
   /// The operating system flushes a memory-mapped file by itself, even if the process crashes,
-  /// so this only matters when the device may lose power. Everything written before a sync
-  /// survives that, whatever is written afterwards. Having the drive write out its cache takes
-  /// milliseconds, so sync after writes that must not be lost rather than after every write.
-  public func sync() {
-    self.instance.sync()
-    self.instance.operationDidFinish()
+  /// so this matters when the device may lose power. Sync after writes that must survive
+  /// a power loss. A read-only store has nothing to flush.
+  ///
+  /// - Throws: ``MMKVError/Code/syncFailed`` if the store could not confirm the flush,
+  ///   ``MMKVError/Code/storeIsSuspended`` or ``MMKVError/Code/storeIsClosed`` if unavailable.
+  public func sync() throws(MMKVError) {
+    defer { self.instance.operationDidFinish() }
+    guard let synced = self.instance.sync() else { throw MMKVErrors.unavailable(self.instance) }
+    guard synced else { throw MMKVErrors.syncFailed }
   }
 
   /// Whether the store's file records when each key expires, which it does from the first
