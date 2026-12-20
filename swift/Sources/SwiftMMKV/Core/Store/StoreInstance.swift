@@ -222,7 +222,7 @@ struct StoreState: ~Copyable {
     self.isMultiProcess = configuration.isMultiProcess
     self.isReadOnly = configuration.isReadOnly
     self.fileSystem = configuration.fileSystem
-    let relative = StorePaths.relativeDataPath(id: configuration.id)
+    let relative = StorePaths.relativeDataPath(id: configuration.id, root: root)
     if relative.isSpecial {
       // encodeFilePath creates the directory whether or not the store is read-only.
       makeDirectories("\(root)/\(StorePaths.specialCharacterDirectoryName)")

@@ -48,6 +48,10 @@ enum StoreRegistry {
           makeDirectories(special)
         }
       }
+      let dataPath = StorePaths.dataPath(id: configuration.id.rawValue, root: root)
+      guard StorePaths.canUseDataPath(dataPath) else {
+        throw MMKVErrors.openFailed(id: configuration.id, directory: configuration.directory)
+      }
       var storeConfiguration = StoreConfiguration(configuration)
       #if os(Android)
         // An older MMKV on Android named a store's files after a hash of their path. They are

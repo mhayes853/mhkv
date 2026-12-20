@@ -20,18 +20,42 @@ enum StorePaths {
   /// identifier. MMKV tests each byte with `strchr`, which also matches a NUL byte.
   private static let specialCharacters = Set("\\/:*?\"<>|".utf8).union([0])
 
-  /// The path of a store's data file relative to its root, and whether it is in the special
-  /// character directory.
-  static func relativeDataPath(id: String) -> (path: String, isSpecial: Bool) {
-    if id.utf8.contains(where: Self.specialCharacters.contains) {
-      return ("\(Self.specialCharacterDirectoryName)/\(Self.md5Hex(id))", true)
+  private static func reservedSuffix(_ name: String) -> String? {
+    let lower = name.lowercased()
+    if lower.hasSuffix(".crc") { return ".crc" }
+    if lower.hasSuffix(".journal") { return ".journal" }
+    return nil
+  }
+
+  /// New identifiers that could name another store's metadata or journal use the existing
+  /// hashed layout, even on a case-sensitive volume. Preserve an older plain name only
+  /// when it has its own metadata. The sidecar alone belongs to the other store.
+  static func relativeDataPath(id: String, root: String? = nil) -> (path: String, isSpecial: Bool) {
+    if !id.utf8.contains(where: Self.specialCharacters.contains) {
+      if Self.reservedSuffix(id) == nil { return (id, false) }
+      if let root, access("\(root)/\(id).crc", F_OK) == 0 {
+        return (id, false)
+      }
     }
-    return (id, false)
+    return ("\(Self.specialCharacterDirectoryName)/\(Self.md5Hex(id))", true)
+  }
+
+  /// A legacy store named e.g. notes.crc has its own notes.crc.crc. Refuse to mutate
+  /// either store when the same file could serve two purposes. Never guess on I/O errors.
+  static func canUseDataPath(_ path: String) -> Bool {
+    func missing(_ path: String) -> Bool {
+      access(path, F_OK) != 0 && (errno == ENOENT || errno == ENAMETOOLONG)
+    }
+    guard missing(path + ".crc.crc"), missing(path + ".journal.crc") else { return false }
+    guard let suffix = Self.reservedSuffix(path) else { return true }
+    let parent = String(path.dropLast(suffix.count))
+    return access(path, F_OK) == 0 && access(path + ".crc", F_OK) == 0
+      && missing(parent) && missing(parent + (suffix == ".crc" ? ".journal" : ".crc"))
   }
 
   /// The path of a store's data file. `root` must already be normalized by ``normalizedRoot(_:)``.
   static func dataPath(id: String, root: String) -> String {
-    "\(root)/\(Self.relativeDataPath(id: id).path)"
+    "\(root)/\(Self.relativeDataPath(id: id, root: root).path)"
   }
 
   /// The path of a store's metadata file.

@@ -98,6 +98,7 @@ extension StoreStorage {
   }
 
   private static func backUp(dataPath: String, to destination: String) -> Bool {
+    guard StorePaths.canUseDataPath(destination) else { return false }
     Log.info("backup one mmkv from [\(dataPath)] to [\(destination)]")
     return StoreRegistry.withInstance(atDataPath: dataPath) { instance in
       instance.backUp(to: destination)
@@ -189,8 +190,9 @@ extension StoreStorage {
       if relativePaths.contains(where: { $0.contains("/") }) {
         makeDirectories("\(root)/\(StorePaths.specialCharacterDirectoryName)")
       }
-      return relativePaths.count {
-        Self.restore(dataPath: "\(backupRoot)/\($0)", to: "\(root)/\($0)")
+      return relativePaths.count { path in
+        let destination = path.contains("/") ? "\(root)/\(path)" : Self.makeDataPath(id: path, root: root)
+        return Self.restore(dataPath: "\(backupRoot)/\(path)", to: destination)
       }
     }
     guard count >= relativePaths.count else {
@@ -204,6 +206,7 @@ extension StoreStorage {
   }
 
   private static func restore(dataPath source: String, to destination: String) -> Bool {
+    guard StorePaths.canUseDataPath(destination) else { return false }
     // Validate the exact bytes we will publish, including after a bulk preflight.
     guard let snapshot = StoreSnapshot(dataPath: source) else { return false }
     Log.info("restore one mmkv from [\(source)] to [\(destination)]")
@@ -279,7 +282,7 @@ extension StoreStorage {
   /// The path the data file of the store with this identifier has in `root`, after making the
   /// directories it is in.
   private static func makeDataPath(id: String, root: String) -> String {
-    let relative = StorePaths.relativeDataPath(id: id)
+    let relative = StorePaths.relativeDataPath(id: id, root: root)
     makeDirectories(
       relative.isSpecial ? "\(root)/\(StorePaths.specialCharacterDirectoryName)" : root
     )
@@ -300,9 +303,10 @@ extension StoreStorage {
       let (sourceDirectory, destinationDirectory) = (source + directory, destination + directory)
       guard let stores = Self.storeNames(in: sourceDirectory), !stores.isEmpty else { continue }
       makeDirectories(destinationDirectory)
-      for name in stores
-      where copy("\(sourceDirectory)/\(name)", "\(destinationDirectory)/\(name)") {
-        count += 1
+      for name in stores {
+        let target = directory.isEmpty
+          ? Self.makeDataPath(id: name, root: destination) : "\(destinationDirectory)/\(name)"
+        if copy("\(sourceDirectory)/\(name)", target) { count += 1 }
       }
     }
     return count

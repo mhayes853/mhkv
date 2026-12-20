@@ -525,6 +525,12 @@ because it contains one of `\ / : * ? " < > |`, is stored under a hash of itself
 for such a store has no `id`. `entry.isStore(id:)` still recognises it, and it can still be
 removed.
 
+New identifiers ending in `.crc` or `.journal` use the same hashed layout, regardless of case.
+This keeps `notes.crc` and `notes.journal` separate from the files used by `notes`. No lookup
+table is needed. The C++ core uses plain names for these suffixes, so avoid them for shared
+stores. Swift keeps an existing plain pair in place and refuses to open a conflicting store.
+If the same file could belong to both stores, resolve the overlap before opening either.
+
 A store that is open in this process cannot be removed: `removeStore(id:)` throws an
 `MMKVError` with the code `.storeIsOpen`. A store stays open once an `MMKVStore` has been
 created for it, until it is closed, so close a store before removing it, or empty an open one

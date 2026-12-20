@@ -119,7 +119,8 @@ extension MMKVDirectory {
     ///
     /// A store's files are named after its identifier. An identifier that cannot be a file
     /// name, because it contains one of `\ / : * ? " < > |`, is replaced by a hash of itself,
-    /// which cannot be turned back into the identifier.
+    /// which cannot be turned back into the identifier. New identifiers ending in `.crc`
+    /// or `.journal` also use this layout to protect the files of other stores.
     public let id: MMKVStore.ID?
 
     /// The path of the store's data file relative to the directory.
@@ -133,7 +134,7 @@ extension MMKVDirectory {
     /// Whether this is the store with the given identifier. This can be answered for a store
     /// whose ``id`` is `nil` too, because the identifier's hash can be compared.
     public func isStore(id: MMKVStore.ID) -> Bool {
-      StorePaths.relativeDataPath(id: id.rawValue).path == self.relativePath
+      self.id == id || StorePaths.relativeDataPath(id: id.rawValue).path == self.relativePath
     }
   }
 

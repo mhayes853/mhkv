@@ -16,6 +16,58 @@ import Testing
 }
 
 @Suite struct MMKVDirectoryStoreTests {
+  @Test(arguments: ["notes.crc", "notes.journal", "notes.CrC", "notes.JOURNAL"])
+  func `Reserved Suffixes Stay Separate From The Parent Store`(name: String) throws {
+    let directory = MMKVDirectory(path: temporaryRootDirectory())
+    let parent = try makeStore(id: "notes", rootDirectory: directory.path)
+    parent.set("parent", forKey: "value")
+    parent.set("first", forKey: "a")
+    parent.set("second", forKey: "b")
+    parent.removeAll { $0 != "value" }
+    let id = MMKVStore.ID(rawValue: name)
+    let child = try makeStore(id: id, rootDirectory: directory.path)
+    child.set("child", forKey: "value")
+    let entry = try #require(try directory.stores.first { $0.isStore(id: id) })
+    #expect(entry.id == nil)
+    #expect(entry.relativePath.hasPrefix("specialCharacter/"))
+    #expect(directory.isStoreValid(id: "notes"))
+    #expect(directory.isStoreValid(id: id))
+
+    let backup = MMKVDirectory(path: temporaryRootDirectory())
+    #expect(try directory.backUpAllStores(to: backup) == 2)
+    child.close()
+    #expect(try directory.removeStore(id: id))
+    #expect(try directory.restoreStore(id: id, from: backup))
+    let restored = try makeStore(id: id, rootDirectory: directory.path)
+    #expect(restored["value", as: String.self] == "child")
+    parent.releaseMemory()
+    #expect(parent["value", as: String.self] == "parent")
+  }
+
+  @Test(arguments: ["notes.crc", "notes.journal"])
+  func `An Existing Plain Name Is Preserved And Blocks Conflicting Operations`(name: String)
+    throws
+  {
+    let directory = MMKVDirectory(path: temporaryRootDirectory())
+    let old = try makeStore(id: "old", rootDirectory: directory.path)
+    old.set("original", forKey: "value")
+    old.close()
+    for suffix in ["", ".crc"] {
+      try FileManager.default.moveItem(
+        atPath: "\(directory.path)/old\(suffix)", toPath: "\(directory.path)/\(name)\(suffix)"
+      )
+    }
+    let id = MMKVStore.ID(rawValue: name)
+    #expect(try directory.stores.first?.isStore(id: id) == true)
+    expectError(.openFailed) { try makeStore(id: "notes", rootDirectory: directory.path) }
+    #expect(try !directory.removeStore(id: "notes"))
+    let store = try makeStore(id: id, rootDirectory: directory.path)
+    #expect(store["value", as: String.self] == "original")
+    let backup = MMKVDirectory(path: temporaryRootDirectory())
+    #expect(try directory.backUpAllStores(to: backup) == 1)
+    #expect(backup.isStoreValid(id: id))
+  }
+
   @Test func `Contains A Store Once Its Files Exist`() throws {
     let rootDirectory = temporaryRootDirectory()
     let directory = MMKVDirectory(path: rootDirectory)

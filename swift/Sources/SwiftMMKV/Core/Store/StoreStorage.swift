@@ -56,6 +56,7 @@ enum StoreStorage {
       if StoreRegistry.instance(atAnyOfDataPaths: dataPaths) != nil {
         throw MMKVErrors.storeIsOpen(id: id, directory: directory)
       }
+      guard dataPaths.allSatisfy(StorePaths.canUseDataPath) else { return false }
       let didRemove = Self.remove(id: id.rawValue, rootDirectory: directory.path)
       // Clean up any stray journal left behind without a data file.
       for dataPath in dataPaths where FileIdentity(path: dataPath) == nil {
@@ -80,6 +81,7 @@ enum StoreStorage {
       if let open = StoreRegistry.instance(atAnyOfDataPaths: [dataPath]) {
         throw MMKVErrors.storeIsOpen(id: MMKVStore.ID(rawValue: open.id), directory: directory)
       }
+      guard StorePaths.canUseDataPath(dataPath) else { return false }
       let hasData = FileIdentity(path: dataPath) != nil
       let hasMeta = FileIdentity(path: metaPath) != nil
       guard hasData || hasMeta else { return false }
@@ -213,6 +215,7 @@ enum StoreStorage {
       }
     #endif
     let dataPath = StorePaths.dataPath(id: realID, root: root)
+    guard StorePaths.canUseDataPath(dataPath) else { return nil }
     let metaPath = StorePaths.metaPath(dataPath: dataPath)
     return (
       access(dataPath, F_OK) == 0 ? dataPath : nil,
@@ -243,6 +246,7 @@ enum StoreStorage {
     }
     let path = StorePaths.dataPath(id: legacy, root: root)
     let targetPath = StorePaths.dataPath(id: id, root: root)
+    guard StorePaths.canUseDataPath(targetPath) else { return .noneExist }
     let oldExists = access(path, F_OK) == 0
     let newExists = access(targetPath, F_OK) == 0
     guard oldExists else {
