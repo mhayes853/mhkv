@@ -1005,9 +1005,7 @@ extension StoreInstance {
     return didDisable
   }
 
-  /// Writes the files' mapped memory to disk (`sync`). A synchronous sync does not return until
-  /// the drive has it, and then everything written so far survives a loss of power, whatever is
-  /// written afterwards.
+  /// Returns false on a lock or flush failure and nil when the store is unavailable.
   @discardableResult
   func sync(synchronously: Bool = true) -> Bool? {
     defer { self.externalChanges?.flushPendingPost() }

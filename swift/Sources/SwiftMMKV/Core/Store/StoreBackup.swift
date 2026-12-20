@@ -322,7 +322,7 @@ extension StoreInstance {
     self.withState { state in
       guard state.lockProcess(.shared) else { return false }
       defer { state.unlockProcess(.shared) }
-      state.sync()
+      if !state.needLoadFromFile && !state.sync() { return false }
       return copyStoreFiles(dataPath: state.path, metaPath: state.crcPath, to: destination)
     }
   }
