@@ -160,10 +160,10 @@ enum Store {
     }
   }
 
-  func sync() {
+  func sync() throws {
     switch self {
     case .cxx(let store): store.sync()
-    case .swift(let store): try! store.sync()
+    case .swift(let store): try store.sync()
     }
   }
 
@@ -215,7 +215,7 @@ struct Case {
     for index in 0..<keyCount {
       store.set(value(index), forKey: key(index))
     }
-    store.sync()
+    try store.sync()
     return directory
   }
 

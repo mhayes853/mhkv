@@ -205,7 +205,7 @@ private func registerOpenBenchmarks<Store: BenchmarkStore>(_: Store.Type) {
         encryptionKey: encryptionKey,
         fill: setString
       )
-      store.flush()
+      try store.flush()
       template.value = directory
     }
   }

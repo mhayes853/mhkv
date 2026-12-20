@@ -26,7 +26,7 @@ protocol BenchmarkStore: AnyObject, Sendable {
   var allKeys: Set<String> { get }
   var keyCount: Int { get }
   func clear(keepingCapacity: Bool)
-  func flush()
+  func flush() throws
 }
 
 extension MMKVStore: BenchmarkStore {
@@ -57,7 +57,7 @@ extension MMKVStore: BenchmarkStore {
   var allKeys: Set<String> { self.keys }
   var keyCount: Int { self.count }
   func clear(keepingCapacity: Bool) { self.removeAll(keepingCapacity: keepingCapacity) }
-  func flush() { try! self.sync() }
+  func flush() throws { try self.sync() }
 }
 
 extension ReferenceStore: BenchmarkStore {
