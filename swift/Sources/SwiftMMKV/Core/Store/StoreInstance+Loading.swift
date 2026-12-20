@@ -71,7 +71,10 @@ extension StoreState {
           needFullWriteback = true
         }
         if needFullWriteback && !self.isReadOnly {
-          guard self.lockProcess(.exclusive) else { self.invalidateLoad(); return }
+          guard self.lockProcess(.exclusive) else {
+            self.invalidateLoad()
+            return
+          }
           defer { self.unlockProcess(.exclusive) }
           if self.reloadIfChangedWhileUpgradingLock() {
             return
@@ -80,7 +83,10 @@ extension StoreState {
         }
       } else {
         // The file is empty or unreadable: discard everything.
-        guard self.lockProcess(.exclusive) else { self.invalidateLoad(); return }
+        guard self.lockProcess(.exclusive) else {
+          self.invalidateLoad()
+          return
+        }
         defer { self.unlockProcess(.exclusive) }
         if self.reloadIfChangedWhileUpgradingLock() {
           return
@@ -213,14 +219,20 @@ extension StoreState {
   ///   rewrite or measure the whole file pass `true`.
   mutating func checkLoadData(checkingFileSize: Bool = false) {
     if self.needLoadFromFile {
-      guard self.lockProcess(.shared) else { self.invalidateLoad(); return }
+      guard self.lockProcess(.shared) else {
+        self.invalidateLoad()
+        return
+      }
       defer { self.unlockProcess(.shared) }
       self.needLoadFromFile = false
       self.loadFromFile()
       return
     }
     guard self.isMultiProcess, self.metaFile.isFileValid else { return }
-    guard self.lockProcess(.shared) else { self.invalidateLoad(); return }
+    guard self.lockProcess(.shared) else {
+      self.invalidateLoad()
+      return
+    }
     defer { self.unlockProcess(.shared) }
     let metaInfo = MetaInfo.Summary(reading: self.metaFile.memory!)
     if self.metaInfo.sequence != metaInfo.sequence {

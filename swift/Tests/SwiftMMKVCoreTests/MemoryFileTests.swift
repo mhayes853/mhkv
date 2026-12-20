@@ -116,7 +116,10 @@ import Testing
       return FileSystem.live.flock(fd, operation)
     }
     let file = MemoryFile(
-      path: temporaryFile(), isReadOnly: false, isMayflyFD: mayfly, fileSystem: fs
+      path: temporaryFile(),
+      isReadOnly: false,
+      isMayflyFD: mayfly,
+      fileSystem: fs
     )
     let mapped = file.isFileValid
     #expect(!mapped)

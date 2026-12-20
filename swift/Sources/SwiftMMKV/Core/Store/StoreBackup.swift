@@ -191,7 +191,8 @@ extension StoreStorage {
         makeDirectories("\(root)/\(StorePaths.specialCharacterDirectoryName)")
       }
       return relativePaths.count { path in
-        let destination = path.contains("/") ? "\(root)/\(path)" : Self.makeDataPath(id: path, root: root)
+        let destination =
+          path.contains("/") ? "\(root)/\(path)" : Self.makeDataPath(id: path, root: root)
         return Self.restore(dataPath: "\(backupRoot)/\(path)", to: destination)
       }
     }
@@ -304,7 +305,8 @@ extension StoreStorage {
       guard let stores = Self.storeNames(in: sourceDirectory), !stores.isEmpty else { continue }
       makeDirectories(destinationDirectory)
       for name in stores {
-        let target = directory.isEmpty
+        let target =
+          directory.isEmpty
           ? Self.makeDataPath(id: name, root: destination) : "\(destinationDirectory)/\(name)"
         if copy("\(sourceDirectory)/\(name)", target) { count += 1 }
       }

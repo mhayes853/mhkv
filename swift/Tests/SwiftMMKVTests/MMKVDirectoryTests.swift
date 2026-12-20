@@ -54,7 +54,8 @@ import Testing
     old.close()
     for suffix in ["", ".crc"] {
       try FileManager.default.moveItem(
-        atPath: "\(directory.path)/old\(suffix)", toPath: "\(directory.path)/\(name)\(suffix)"
+        atPath: "\(directory.path)/old\(suffix)",
+        toPath: "\(directory.path)/\(name)\(suffix)"
       )
     }
     let id = MMKVStore.ID(rawValue: name)
