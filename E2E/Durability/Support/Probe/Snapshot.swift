@@ -11,7 +11,7 @@ func verifySnapshot<T: Equatable>(
   swift: (MMKVStore, String) -> T?,
   reference: (ReferenceStore, String) -> T?
 ) throws {
-  try validate(root)
+  try validate(root, empty: expected.isEmpty)
   func verify(_ keys: Set<String>, read: (String) -> T?) throws {
     let wanted = Set(expected.keys)
     try check(

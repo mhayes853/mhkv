@@ -9,11 +9,11 @@ private func metadata(_ bytes: Data) throws -> MMKVFileMetadata {
   return meta
 }
 
-func validate(_ root: URL) throws {
+func validate(_ root: URL, empty: Bool = false) throws {
   let meta = try metadata(Data(contentsOf: root.appendingPathComponent("store.crc")))
   let data = try Data(contentsOf: root.appendingPathComponent("store"))
   try check(
-    meta.actualSize > 0 && data.withUnsafeBytes(meta.matches),
+    (meta.actualSize == 0) == empty && data.withUnsafeBytes(meta.matches),
     "invalid published data or checksum"
   )
 }
