@@ -1,5 +1,4 @@
 import Foundation
-
 @_spi(DurabilityTesting) import SwiftMMKV
 
 // Validate the published prefix without opening the store or running recovery again.
