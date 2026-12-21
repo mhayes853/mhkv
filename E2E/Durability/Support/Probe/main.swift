@@ -46,7 +46,7 @@ func validate(_ root: URL) throws {
 }
 
 enum Fixture: String {
-  case single
+  case single, pair
 
   func verify(count: Int, read: (String) -> Int32?) throws {
     func expect(_ key: String, _ expected: Int32) throws {
@@ -57,6 +57,11 @@ enum Fixture: String {
     case .single:
       try check(count == 1, "expected one key, got \(count)")
       try expect("first", 1)
+    case .pair:
+      try check(count == 2, "expected two keys, got \(count)")
+      try expect("first", 1)
+      try expect("second", 2)
+      try check(read("third") == nil, "lost append is still visible")
     }
   }
 }
@@ -70,6 +75,8 @@ func run(_ arguments: [String]) throws {
   switch arguments[0] {
   case "overwrite":
     try overwrite(root, URL(fileURLWithPath: argument, isDirectory: true))
+  case "lost-append":
+    try lostAppend(root, URL(fileURLWithPath: argument, isDirectory: true))
   case "recover", "reference":
     guard let fixture = Fixture(rawValue: argument) else { throw Failure("unknown fixture") }
     if arguments[0] == "recover" {
