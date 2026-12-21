@@ -25,10 +25,30 @@ func openSwift(_ root: URL, shared: Bool = false, readOnly: Bool = false) throws
   )
 }
 
-enum Fixture: String {
-  case single, pair, rows, shared
+enum Fixture {
+  case single, pair
+  case rows(generation: Int)
+  case shared
 
-  var isMultiProcess: Bool { self == .rows || self == .shared }
+  init(_ arguments: ArraySlice<String>) throws {
+    switch (arguments.first, arguments.count) {
+    case ("single", 1): self = .single
+    case ("pair", 1): self = .pair
+    case ("shared", 1): self = .shared
+    case ("rows", 2):
+      guard let generation = arguments.last.flatMap(Int.init), (1...999).contains(generation)
+      else { throw Failure("expected rewrite generation") }
+      self = .rows(generation: generation)
+    default: throw Failure("unknown fixture")
+    }
+  }
+
+  var isMultiProcess: Bool {
+    switch self {
+    case .single, .pair: false
+    case .rows, .shared: true
+    }
+  }
 
   func verify(count: Int, read: (String) -> Int32?) throws {
     func expect(_ key: String, _ expected: Int32) throws {
@@ -47,11 +67,12 @@ enum Fixture: String {
       try expect("first", 1)
       try expect("second", 2)
       try check(read("third") == nil, "lost append is still visible")
-    case .rows:
+    case .rows(let generation):
       try check(count == rowCount, "expected \(rowCount) rows, got \(count)")
-      for index in 0..<rowCount {
+      for index in 0..<(rowCount - 1) {
         try expect("row-\(index)", Int32(index + 1))
       }
+      try expect("row-\(rowCount - 1)", Int32(rowCount + generation - 1))
     case .shared:
       try check(count == 2 * keysPerWriter, "expected \(2 * keysPerWriter) keys, got \(count)")
       for prefix in ["a", "b"] {
@@ -81,27 +102,16 @@ func run(_ arguments: [String]) throws {
   case "lock": return try Round(root, extra).lockDeath()
   case "checkpoint": return try checkpoint(root, Array(extra))
   case "validate": return try validate(root)
-  default: break
-  }
-  guard arguments.count == 3 else { throw Failure("missing fixture or destination") }
-  let argument = arguments[2]
-  switch arguments[0] {
-  case "overwrite":
-    try overwrite(root, URL(fileURLWithPath: argument, isDirectory: true))
-  case "lost-append", "release-sync":
-    try lostAppend(
-      root,
-      URL(fileURLWithPath: argument, isDirectory: true),
-      releaseBeforeSync: arguments[0] == "release-sync"
-    )
   case "rewrite":
-    try rewrite(root, work: URL(fileURLWithPath: argument, isDirectory: true))
-  case "check-rewrite":
-    try checkRewrite(root, work: URL(fileURLWithPath: argument, isDirectory: true))
-  case "write":
-    try writeShared(root, engine: argument)
+    guard arguments.count == 4, let generation = Int(arguments[3]), (1...999).contains(generation)
+    else { throw Failure("expected checkpoint directory and rewrite generation") }
+    return try rewrite(
+      root,
+      work: URL(fileURLWithPath: arguments[2], isDirectory: true),
+      generation: generation
+    )
   case "recover", "read", "reference":
-    guard let fixture = Fixture(rawValue: argument) else { throw Failure("unknown fixture") }
+    let fixture = try Fixture(extra)
     if arguments[0] != "reference" {
       let recover = arguments[0] == "recover"
       let store = try openSwift(root, shared: fixture.isMultiProcess, readOnly: !recover)
@@ -118,6 +128,24 @@ func run(_ arguments: [String]) throws {
       try fixture.verify(count: store.count, read: store.int32(forKey:))
       print("  C++ verified all values (count \(store.count))")
     }
+    return
+  default: break
+  }
+  guard arguments.count == 3 else { throw Failure("missing fixture or destination") }
+  let argument = arguments[2]
+  switch arguments[0] {
+  case "overwrite":
+    try overwrite(root, URL(fileURLWithPath: argument, isDirectory: true))
+  case "lost-append", "release-sync":
+    try lostAppend(
+      root,
+      URL(fileURLWithPath: argument, isDirectory: true),
+      releaseBeforeSync: arguments[0] == "release-sync"
+    )
+  case "check-rewrite":
+    try checkRewrite(root, work: URL(fileURLWithPath: argument, isDirectory: true))
+  case "write":
+    try writeShared(root, engine: argument)
   default:
     throw Failure("unknown operation \(arguments[0])")
   }

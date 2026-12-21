@@ -2,9 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-crashes=(kill-after-sync kill-after-overwrite kill-after-remove kill-after-clear kill-during-lock)
+crashes=(rewrite kill-after-sync kill-after-overwrite kill-after-remove kill-after-clear kill-during-lock)
 chaos=(persistence counters transfers)
-ci=(overwrite lost-append release-sync rewrite "${crashes[@]}" "${chaos[@]}")
+ci=(overwrite lost-append release-sync "${crashes[@]}" "${chaos[@]}")
 all=("${ci[@]}" writers)
 usage() {
   echo 'Usage: run.sh [--list | --all | CASE ...] [--repeat N] [--generations N] [--workers N] [--seed N] [--operations N] [--extended]' >&2

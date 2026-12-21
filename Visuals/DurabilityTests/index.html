@@ -204,7 +204,7 @@ footer a {display:inline-block;margin:6px 12px 0 0}
   <div id="recovery">
     <div class="scene">
       <div id="crash">
-        <div class="label">Controlled process death · One trial per platform</div>
+        <div class="label">Controlled process death · Three generations in CI</div>
         <h2>Kill the Swift writer before it publishes the checksum</h2>
         <p>Sync 5,000 rows in multi-process mode. Remove <code>row-0</code> and <code>row-1</code> together to force an in-place rewrite. Pause the child after the data flush and have its parent send <code>SIGKILL</code>.</p>
         <div class="timeline" aria-label="Interruption point">
@@ -267,9 +267,9 @@ footer a {display:inline-block;margin:6px 12px 0 0}
       <details id="interrupt">
         <summary>How to prove the interruption happened</summary>
         <ol>
-          <li>Write <code>row-0</code> through <code>row-4999</code> with Int32 values 1 through 5,000. Check every write and the initial sync.</li>
+          <li>Seed <code>row-0</code> through <code>row-4999</code> with values 1 through 5,000. On later passes, reopen the recovered store and increment <code>row-4999</code> before syncing.</li>
           <li>Arm the hook on the store’s data file immediately before removal. It pauses the writer after the next successful data flush. Journal, metadata and directory flushes cannot trigger it.</li>
-          <li>Verify that the first 64 data bytes changed, the checksum still describes the synced data and the complete journal matches the active metadata sequence. Kill only the writer and confirm its exit signal.</li>
+          <li>Kill the writer and confirm its exit signal. Verify that the first 64 data bytes changed, the checksum still describes the synced data and the complete journal matches the active metadata sequence.</li>
         </ol>
         <p>A missed window fails the test. Killing a process does not simulate physical power loss.</p>
       </details>
@@ -319,10 +319,10 @@ footer a {display:inline-block;margin:6px 12px 0 0}
   <dl class="sample">
     <div><dt>./run.sh</dt><dd>Run the twelve CI cases on macOS and Linux, including the four recovery cases shown here.</dd></div>
     <div><dt>./run.sh --list</dt><dd>List case names without building anything.</dd></div>
-    <div><dt>./run.sh rewrite</dt><dd>Run just the interrupted rewrite, equivalent to <code>./rewrite.sh</code>.</dd></div>
+    <div><dt>./run.sh rewrite</dt><dd>Interrupt three rewrites on successive recoveries of the same store.</dd></div>
     <div><dt>./run.sh lost-append release-sync</dt><dd>Compare both checkpoint paths in separate disposable stores.</dd></div>
     <div><dt>./run.sh --all</dt><dd>Add three trials of the two-writer test to the CI cases.</dd></div>
-    <div><dt>./run.sh --repeat 5 rewrite</dt><dd>Repeat the controlled kill five times with a fresh store for each trial.</dd></div>
+    <div><dt>./run.sh --repeat 5 rewrite</dt><dd>Run five fresh stores through three interrupted rewrites each.</dd></div>
   </dl>
   <p><strong>Shared setup.</strong> Build the test helper once through SwiftPM using the current package and <code>Reference/</code>. Keep the process orchestration and case assertions in the suite. No Expo build, device, prebuilt snapshot or private build path is needed.</p>
   <p><strong>Failure handling.</strong> Reject unknown cases, bound every wait and check all exit statuses. Report the failing case and phase, exit nonzero, reap child processes and remove temporary files on every exit.</p>
@@ -415,7 +415,7 @@ function selectCase(selected) {
   document.getElementById("pairing").hidden = rewrite || writers;
   if (writers) return;
   if (!rewrite) showPairing(name);
-  const expected = rewrite ? "5,000 / 5,000 original values" :
+  const expected = rewrite ? "5,000 / 5,000 checkpointed values" :
     name === "overwrite" ? "1 key · first = 1" : "2 keys · first = 1, second = 2";
   for (const value of root.querySelectorAll(".expected")) value.textContent = expected;
 }

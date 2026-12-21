@@ -11,7 +11,8 @@ From this directory, use the parent script or run a single case directly.
 ./run.sh                          # The 12 cases run in CI
 ./run.sh --list                   # Show case names without building
 ./run.sh lost-append release-sync
-./run.sh --repeat 5 rewrite       # Five disposable stores
+./run.sh --repeat 5 rewrite       # Five fresh stores, three kills per store
+./CrashRecovery/rewrite.sh --generations 1  # Original single interruption
 ./CrashRecovery/kill-after-sync.sh --generations 20
 ./Chaos/persistence.sh --workers 8 --operations 2000 --seed 17
 ./run.sh --extended counters transfers --repeat 3
@@ -89,7 +90,7 @@ check every generation's counter.
 | [overwrite](overwrite.sh) | Save the metadata at sync, then use the data after overwriting the only key | Only `first = 1`, even though the writer saw 3 |
 | [lost-append](lost-append.sh) | Save the data at sync, then use the metadata after a third write | Only `first = 1` and `second = 2` |
 | [release-sync](release-sync.sh) | Call `releaseMemory()` before the same sync and lost append | The same two values |
-| [rewrite](rewrite.sh) | Kill the writer during the in-place removal of two keys | All 5,000 original values, including the two being removed |
+| [rewrite](CrashRecovery/rewrite.sh) | Kill the writer during the in-place removal of two keys | All 5,000 checkpointed values, including the two being removed |
 
 The first three cases construct a pair of files from two moments in the same store.
 The lost append cases deliberately provoke checksum diagnostics. The rewrite case
@@ -99,6 +100,12 @@ data flush succeeds and before the new checksum is published. The parent sends
 `SIGKILL` and checks the exit status. Before recovery, the probe checks that the first
 64 bytes changed, the old checksum fails, and the active journal contains the exact
 synced bytes. Missing that window fails the case.
+
+The first generation seeds the rows once. Each subsequent writer opens the previous
+Swift recovery directory, checks the last row, increments it and syncs before the
+next interrupted removal. Both readers expect `row-4999` to equal 5,000 on the first
+pass, 5,001 on the second and so on. This catches a rollback to an older checkpoint
+even when all 5,000 keys survive. The original `./rewrite.sh` command still works.
 
 This is the only kill during an in-place rewrite. It exercises the live journal and
 writer without orderly cleanup. Checkpoint kills happen after publication, and the

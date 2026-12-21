@@ -22,10 +22,10 @@ probe() {
 
 # Separate processes prevent an engine's instance cache from serving the verification reads.
 recover() {
-  probe recover "$work/interrupted" "$1"
+  probe recover "$work/interrupted" "$@"
   probe validate "$work/interrupted"
   cp "$work/interrupted/store" "$work/interrupted/store.crc" "$work/clean/"
-  probe reference "$work/clean" "$1"
+  probe reference "$work/clean" "$@"
 }
 
 wait_for_marker() {
