@@ -2,11 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-crashes=(kill-after-clear kill-after-remove kill-after-overwrite kill-after-sync)
+crashes=(kill-after-sync kill-after-overwrite kill-after-remove kill-after-clear kill-during-lock)
 ci=(overwrite lost-append release-sync rewrite "${crashes[@]}")
 all=("${ci[@]}" writers)
 usage() {
-  echo 'Usage: run.sh [--list | --all | CASE ...] [--repeat N] [--generations N]' >&2
+  echo 'Usage: run.sh [--list | --all | CASE ...] [--repeat N] [--generations N] [--workers N] [--seed N]' >&2
   exit 2
 }
 
@@ -18,11 +18,21 @@ fi
 
 repeat=1
 generations=3
+workers=4
+seed=12345
 selected=()
 include_all=0
 while (($#)); do
   case "$1" in
     --all) include_all=1 ;;
+    --workers)
+      shift
+      [[ ${1:-} =~ ^([2-9]|1[0-6])$ ]] || usage
+      workers=$1 ;;
+    --seed)
+      shift
+      [[ ${1:-} =~ ^(0|[1-9][0-9]{0,8})$ ]] || usage
+      seed=$1 ;;
     --generations)
       shift
       [[ ${1:-} =~ ^[1-9][0-9]{0,2}$ ]] || usage
@@ -51,7 +61,8 @@ fi
 # Exercise the optimized libraries without enabling access to their internals.
 swift build -c release --product DurabilityProbe
 DURABILITY_PROBE="$(swift build -c release --show-bin-path)/DurabilityProbe"
-export DURABILITY_PROBE generations
+export DURABILITY_PROBE generations workers seed
+echo "workers=$workers seed=$seed generations=$generations"
 for ((trial=1; trial<=repeat; trial++)); do
   for name in "${selected[@]}"; do
     echo "RUN  $name ($trial/$repeat)"

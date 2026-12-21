@@ -70,3 +70,28 @@ checkpoint_generations() {
     verify_snapshot checkpoint "$kind" "$generation"
   done
 }
+
+# A worker opens the store before announcing readiness. No one starts until all are open.
+start_workers() {
+  local scenario=$1 round=$2 id
+  signals="$work/round-$round"
+  mkdir "$signals"
+  parameters=("$signals" "$workers" "$seed" "$round" "${@:3}")
+  pids=()
+  for ((id=0; id<workers; id++)); do
+    "$DURABILITY_PROBE" "$scenario" "$work/source" "$id" "${parameters[@]}" &
+    pids+=("$!")
+  done
+  for ((id=0; id<workers; id++)); do
+    wait_for_marker "$signals/ready-$id" "${pids[id]}"
+  done
+  touch "$signals/go"
+}
+
+finish_workers() {
+  local skip=${1:--1} id
+  for ((id=0; id<workers; id++)); do
+    if ((id == skip)); then continue; fi
+    wait "${pids[id]}" || { echo "Worker $id failed" >&2; return 1; }
+  done
+}
