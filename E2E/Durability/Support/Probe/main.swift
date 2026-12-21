@@ -46,7 +46,7 @@ func validate(_ root: URL) throws {
 }
 
 enum Fixture: String {
-  case single, pair
+  case single, pair, rows
 
   func verify(count: Int, read: (String) -> Int32?) throws {
     func expect(_ key: String, _ expected: Int32) throws {
@@ -62,6 +62,11 @@ enum Fixture: String {
       try expect("first", 1)
       try expect("second", 2)
       try check(read("third") == nil, "lost append is still visible")
+    case .rows:
+      try check(count == rowCount, "expected \(rowCount) rows, got \(count)")
+      for index in 0..<rowCount {
+        try expect("row-\(index)", Int32(index + 1))
+      }
     }
   }
 }
@@ -81,16 +86,21 @@ func run(_ arguments: [String]) throws {
       URL(fileURLWithPath: argument, isDirectory: true),
       releaseBeforeSync: arguments[0] == "release-sync"
     )
+  case "rewrite":
+    try rewrite(root, work: URL(fileURLWithPath: argument, isDirectory: true))
+  case "check-rewrite":
+    try checkRewrite(root, work: URL(fileURLWithPath: argument, isDirectory: true))
   case "recover", "reference":
     guard let fixture = Fixture(rawValue: argument) else { throw Failure("unknown fixture") }
     if arguments[0] == "recover" {
-      let store = try openSwift(root)
+      let store = try openSwift(root, shared: fixture == .rows)
       defer { store.close() }
       try fixture.verify(count: store.count) { store.value(forKey: $0, as: Int32.self) }
       try store.sync()
       print("  Swift verified all values (count \(store.count))")
     } else {
       var configuration = ReferenceStore.Configuration(id: "store", directory: root.path)
+      configuration.isMultiProcess = fixture == .rows
       configuration.isReadOnly = true
       let store = try ReferenceStore(configuration)
       defer { store.close() }

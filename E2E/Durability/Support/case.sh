@@ -5,7 +5,16 @@ if [[ -z ${DURABILITY_PROBE:-} ]]; then
 fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/mmkv-durability.XXXXXXXX")
-trap 'rm -rf "$work"' EXIT
+cleanup() {
+  local pid
+  for pid in $(jobs -pr); do
+    kill -KILL "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done
+  rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
 mkdir "$work/source" "$work/interrupted" "$work/clean"
 
 probe() {
@@ -18,4 +27,15 @@ recover() {
   probe validate "$work/interrupted"
   cp "$work/interrupted/store" "$work/interrupted/store.crc" "$work/clean/"
   probe reference "$work/clean" "$1"
+}
+
+wait_for_marker() {
+  local deadline=$((SECONDS + 30))
+  until [[ -f $1 ]]; do
+    if ! kill -0 "$2" 2>/dev/null || ((SECONDS >= deadline)); then
+      echo "Child $2 exited or timed out waiting for ${1##*/}" >&2
+      return 1
+    fi
+    sleep 0.01
+  done
 }
