@@ -1,0 +1,19 @@
+import Foundation
+import SwiftMMKV
+
+func overwrite(_ source: URL, _ interrupted: URL) throws {
+  let store = try openSwift(source)
+  defer { store.close() }
+  try check(store.set(Int32(1), forKey: "first"), "initial write failed")
+  try store.sync()
+  let before = try Data(contentsOf: source.appendingPathComponent("store"))
+  try FileManager.default.copyItem(
+    at: source.appendingPathComponent("store.crc"),
+    to: interrupted.appendingPathComponent("store.crc")
+  )
+  try check(store.set(Int32(3), forKey: "first"), "overwrite failed")
+  try check(store.value(forKey: "first", as: Int32.self) == 3, "overwrite was not visible")
+  let after = try Data(contentsOf: source.appendingPathComponent("store"))
+  try check(before != after, "overwrite left the data unchanged")
+  try after.write(to: interrupted.appendingPathComponent("store"))
+}
