@@ -66,6 +66,9 @@ enum Fixture: String {
 func run(_ arguments: [String]) throws {
   guard arguments.count >= 2 else { throw Failure("expected an operation and directory") }
   let root = URL(fileURLWithPath: arguments[1], isDirectory: true)
+  if arguments[0] == "checkpoint" {
+    return try checkpoint(root, Array(arguments.dropFirst(2)))
+  }
   if arguments[0] == "validate" { return try validate(root) }
   guard arguments.count == 3 else { throw Failure("missing fixture or destination") }
   let argument = arguments[2]

@@ -1,6 +1,6 @@
 # Sourced by each case. A direct invocation goes through the same build as the suite.
 if [[ -z ${DURABILITY_PROBE:-} ]]; then
-  exec "$(dirname "$0")/run.sh" "$(basename "$0" .sh)" "$@"
+  exec "$(dirname "${BASH_SOURCE[0]}")/../run.sh" "$(basename "$0" .sh)" "$@"
 fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/mmkv-durability.XXXXXXXX")
@@ -36,5 +36,37 @@ wait_for_marker() {
       return 1
     fi
     sleep 0.01
+  done
+}
+
+kill_writer() {
+  local writer=$1 status
+  kill -KILL "$writer"
+  status=0
+  wait "$writer" 2>/dev/null || status=$?
+  if [[ $status != 137 ]]; then
+    echo "Expected SIGKILL (137), got $status" >&2
+    exit 1
+  fi
+}
+
+# Swift always checks the original files before a fresh read-only C++ process sees the pair.
+verify_snapshot() {
+  local scenario=$1
+  shift
+  probe "$scenario" "$work/source" swift "$@"
+  cp "$work/source/"store{,.crc} "$work/clean/"
+  probe "$scenario" "$work/clean" reference "$@"
+}
+
+checkpoint_generations() {
+  local kind=$1 generation writer
+  for ((generation=1; generation<=generations; generation++)); do
+    echo "  Checkpoint $generation/$generations"
+    "$DURABILITY_PROBE" checkpoint "$work/source" writer "$kind" "$generation" &
+    writer=$!
+    wait_for_marker "$work/source/synced-$generation" "$writer"
+    kill_writer "$writer"
+    verify_snapshot checkpoint "$kind" "$generation"
   done
 }

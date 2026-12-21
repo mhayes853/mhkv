@@ -6,13 +6,7 @@ source "$(dirname "$0")/Support/case.sh"
 "$DURABILITY_PROBE" rewrite "$work/source" "$work" &
 writer=$!
 wait_for_marker "$work/flushed" "$writer"
-kill -KILL "$writer"
-status=0
-wait "$writer" 2>/dev/null || status=$?
-if [[ $status != 137 ]]; then
-  echo "Expected SIGKILL (137), got $status" >&2
-  exit 1
-fi
+kill_writer "$writer"
 
 # Verify the frozen files before letting a writable reader touch them.
 cp "$work/source/"store{,.crc,.journal} "$work/interrupted/"
