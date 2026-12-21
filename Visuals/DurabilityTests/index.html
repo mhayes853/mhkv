@@ -313,15 +313,15 @@ footer a {display:inline-block;margin:6px 12px 0 0}
 </section>
 
 <section class="plan">
-  <h2>One parent script, five independent cases</h2>
-  <p>The <a href="../../E2E/Durability/README.md">suite</a> lives in <code>E2E/Durability/</code>, separate from the Expo app. Each case has its own executable shell script. Running a script directly and selecting it through <code>run.sh</code> use the same setup, checks and cleanup.</p>
+  <h2>Running the durability suite</h2>
+  <p>This walkthrough covers the five original experiments. The <a href="../../E2E/Durability/README.md">full suite</a> also tests repeated process death, lock release and concurrent workloads. Each case has its own executable shell script. Running a script directly and selecting it through <code>run.sh</code> use the same setup, checks and cleanup.</p>
   <h3 style="margin-top:22px">Commands from E2E/Durability</h3>
   <dl class="sample">
-    <div><dt>./run.sh</dt><dd>Run all four recovery cases and their C++ read checks on macOS and Linux for every pull request.</dd></div>
+    <div><dt>./run.sh</dt><dd>Run the twelve CI cases on macOS and Linux, including the four recovery cases shown here.</dd></div>
     <div><dt>./run.sh --list</dt><dd>List case names without building anything.</dd></div>
     <div><dt>./run.sh rewrite</dt><dd>Run just the interrupted rewrite, equivalent to <code>./rewrite.sh</code>.</dd></div>
     <div><dt>./run.sh lost-append release-sync</dt><dd>Compare both checkpoint paths in separate disposable stores.</dd></div>
-    <div><dt>./run.sh --all</dt><dd>Include three trials of the two-writer test alongside the four recovery cases.</dd></div>
+    <div><dt>./run.sh --all</dt><dd>Add three trials of the two-writer test to the CI cases.</dd></div>
     <div><dt>./run.sh --repeat 5 rewrite</dt><dd>Repeat the controlled kill five times with a fresh store for each trial.</dd></div>
   </dl>
   <p><strong>Shared setup.</strong> Build the test helper once through SwiftPM using the current package and <code>Reference/</code>. Keep the process orchestration and case assertions in the suite. No Expo build, device, prebuilt snapshot or private build path is needed.</p>

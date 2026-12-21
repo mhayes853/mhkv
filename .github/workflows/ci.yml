@@ -87,7 +87,7 @@ jobs:
       - name: Test
         run: swift test --package-path Reference
 
-      - name: Test Swift recovery and C++ reads in fresh processes
+      - name: Test process crashes, concurrent writes and C++ reads
         timeout-minutes: 10
         run: E2E/Durability/run.sh
 
@@ -131,7 +131,7 @@ jobs:
       - name: Test against the C++ core
         run: swift test --package-path Reference
 
-      - name: Test Swift recovery and C++ reads in fresh processes
+      - name: Test process crashes, concurrent writes and C++ reads
         timeout-minutes: 10
         run: E2E/Durability/run.sh
 
