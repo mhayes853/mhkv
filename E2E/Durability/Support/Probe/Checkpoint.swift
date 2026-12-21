@@ -2,7 +2,7 @@ import Foundation
 import SwiftMMKV
 
 private enum Mutation: String {
-  case sync, overwrite
+  case sync, remove, overwrite
 
   func expected(after generation: Int) -> [String: Int32] {
     var values = [String: Int32]()
@@ -16,6 +16,12 @@ private enum Mutation: String {
   func apply(to store: MMKVStore, generation: Int) throws {
     let key = "entry-\(generation - 1)"
     try check(store.set(Int32(generation - 1), forKey: key), "write failed for \(key)")
+    if self == .remove {
+      let removed = "removed-\(generation)"
+      try check(store.set(Int32(generation), forKey: removed), "failed to seed \(removed)")
+      try store.sync()
+      try check(store.contains(removed) && store.removeValue(forKey: removed), "removal failed")
+    }
     if self == .overwrite {
       if generation == 1 {
         try check(store.set(Int32(0), forKey: "latest"), "failed to seed the old value")

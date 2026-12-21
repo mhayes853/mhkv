@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-crashes=(kill-after-overwrite kill-after-sync)
+crashes=(kill-after-remove kill-after-overwrite kill-after-sync)
 ci=(overwrite lost-append release-sync rewrite "${crashes[@]}")
 all=("${ci[@]}" writers)
 usage() {
