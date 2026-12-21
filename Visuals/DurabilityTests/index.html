@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwiftMMKV · Durability and reliability tests</title>
+<style id="standalone">
+:root {
+  color-scheme:dark;
+  --background:#0a0d13; --foreground:#e8edf5; --card:#121925; --secondary:#182133;
+  --border:#31415f; --muted-foreground:#adb8cc; --ring:#56c8ff; --radius:16px;
+  --font-sans:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",system-ui,sans-serif;
+  --font-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --chart-1:#56c8ff; --chart-2:#34d6c3; --warning:#ffb454; --destructive:#ff8996;
+}
+body {background:radial-gradient(1100px 520px at 75% -8%,#172342,transparent 62%),var(--background)}
+main {max-width:990px;margin:auto;padding:42px 16px 60px}
+</style>
+<style>
+* {box-sizing:border-box}
+body {margin:0;font:15px/1.5 var(--font-sans);color:var(--foreground)}
+main {
+  --blue:var(--chart-1); --green:var(--chart-2); --gold:var(--warning);
+  --ink:var(--foreground); --dim:var(--muted-foreground);
+  --wire:color-mix(in srgb,var(--ink) 45%,var(--card));
+}
+h1,h2,h3,p {margin:0}
+h1,h2,h3 {line-height:1.2;letter-spacing:-.025em;text-wrap:balance}
+h1 {font-size:clamp(27px,4vw,40px);margin:8px 0}
+h2 {font-size:clamp(21px,3vw,26px)}
+h3 {font-size:18px}
+p,small,footer {color:var(--dim)}
+p {margin-top:7px;max-width:84ch}
+strong {color:var(--ink);font-weight:600}
+small {display:block;font-size:13px;line-height:1.45}
+a {color:var(--blue);text-underline-offset:3px}
+code {font: .93em var(--font-mono);overflow-wrap:anywhere}
+.kicker,.label {font:600 12px/1.4 var(--font-mono);text-transform:uppercase;letter-spacing:.08em}
+.kicker,.metadata {color:var(--gold)}
+.label {color:var(--dim);margin-bottom:6px}
+.required {color:var(--green)}
+.extended {color:var(--blue)}
+.lab {margin-top:24px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+button {font:600 14px/1.3 var(--font-sans);cursor:pointer;color:var(--dim);border:none;background:transparent;padding:10px;min-height:44px}
+button:hover {background:var(--secondary)}
+button:focus-visible {outline:2px solid var(--ring);outline-offset:-3px}
+button[aria-pressed=true] {color:var(--blue);background:color-mix(in srgb,var(--blue) 8%,transparent);box-shadow:inset 0 -3px}
+.runner {padding:16px 20px;border-bottom:1px solid var(--border)}
+.runner>div {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
+.runner code {font-weight:600}
+.runner small {margin-left:auto}
+.choices {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-bottom:1px solid var(--border)}
+.choices button {font:600 13px/1.4 var(--font-mono);min-height:66px;overflow-wrap:anywhere;padding:8px 4px}
+.choices span {display:block;font:500 12px/1.5 var(--font-sans);color:var(--dim);margin-top:3px}
+.choices [aria-pressed=true] span {color:inherit}
+.command {font:13px/1.5 var(--font-mono);overflow-wrap:anywhere;padding:11px 20px;background:var(--secondary)}
+.command::before {content:"$ ";color:var(--green)}
+.scene {padding:20px}
+.handoff {display:grid;grid-template-columns:1fr 120px 1fr;gap:12px;align-items:start}
+.bridge {font:12px/1.5 var(--font-mono);text-align:center;color:var(--dim);align-self:center}
+.bridge svg {display:block;width:100%;height:16px;color:var(--wire)}
+.bridge .vertical {display:none}
+.handoff .route:last-child {--tone:var(--blue)}
+.handoff h3 {color:var(--tone)}
+.handoff .read {margin:7px 0 0}
+.handoff .read b {margin:0}
+.handoff .route p {margin-top:6px}
+.sample {font:13px/1.5 var(--font-mono);margin:0}
+.sample div {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:16px;padding:9px 0;border-bottom:1px solid var(--border)}
+.sample dd {color:var(--dim);margin:0;font:14px/1.45 var(--font-sans)}
+.sample dt {overflow-wrap:anywhere;color:var(--blue)}
+.timeline {display:grid;grid-template-columns:repeat(4,1fr);margin:22px 0 18px;gap:0}
+.stage {position:relative;text-align:center;font-weight:600;font-size:14px}
+.stage::before {content:"";position:absolute;left:0;top:7px;width:100%;height:2px;background:var(--blue)}
+.stage:first-child::before {width:50%;left:50%}
+.stage:last-child::before {width:50%;background:none;border-top:2px dashed var(--wire)}
+.stage:nth-child(3)::before {background:linear-gradient(to right,var(--blue) 50%,transparent 50%)}
+.stage:nth-child(3)::after {content:"";position:absolute;top:7px;left:50%;width:50%;border-top:2px dashed var(--wire)}
+.stage i {display:block;position:relative;z-index:1;width:16px;height:16px;border:3px solid var(--card);background:var(--blue);border-radius:50%;margin:0 auto 7px}
+.stage:nth-child(3) {color:var(--destructive)}
+.stage:nth-child(3) i {background:var(--destructive);border-radius:4px;transform:rotate(45deg)}
+.stage:last-child {color:var(--dim)}
+.stage:last-child i {background:var(--card);border:2px dashed var(--wire)}
+.stage small {font-weight:400;padding:0 4px}
+.files,.sources {display:grid;gap:10px}
+.files {grid-template-columns:repeat(3,1fr);padding:14px 0;border-block:1px solid var(--border)}
+.file {display:flex;align-items:center;gap:10px;justify-content:center}
+.file svg {width:42px;height:52px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.file code {font-weight:600;color:var(--ink)}
+.file small {margin-top:2px}
+.caption {text-align:center;color:var(--dim);font-size:13px;margin-top:16px}
+.routes,.sources {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.route {--tone:var(--green);min-width:0}
+.route h3 {font-size:16px;letter-spacing:0;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.read {display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;margin-top:12px}
+.read span:first-child {font-size:14px}
+.read b {margin-left:auto;font:600 14px/1.4 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--tone)}
+.meter {display:grid;gap:3px;grid-template-columns:repeat(25,1fr);margin:5px 0 10px}
+.meter i {height:8px;background:var(--tone);border-radius:1px}
+.route p {font-size:14px;margin-top:12px}
+.note {padding:14px 22px;background:color-mix(in srgb,var(--secondary) 60%,transparent);border-top:1px solid var(--border);font-size:14px;color:var(--dim)}
+details {margin-top:14px;font-size:14px;color:var(--dim)}
+summary {color:var(--blue);cursor:pointer;font-weight:550;min-height:30px}
+li+li {margin-top:5px}
+ol {padding-left:20px;margin:4px 0}
+.sources {text-align:center;margin-top:18px}
+.piece {display:block;padding:9px 6px;margin:6px 0;color:var(--dim);border:1px dashed var(--border);border-radius:7px;font:13px/1.5 var(--font-mono)}
+.picked {color:var(--blue);background:color-mix(in srgb,currentColor 7%,transparent);border:1px solid currentColor}
+.down {color:var(--wire);font-size:22px;line-height:1.3;text-align:center}
+.merge {text-align:center;margin:4px auto 12px}
+.merge .piece {display:inline-block;margin:3px 0}
+.merge .piece+.piece {margin-left:4px}
+.union {display:flex;margin:10px 0 5px;gap:3px}
+.union span {flex:1;background:var(--blue);height:18px;border-radius:3px 0 0 3px}
+.union span+span {background:var(--green);border-radius:0 3px 3px 0}
+.plan {margin-top:34px}
+table {border-collapse:collapse;width:100%;font-size:14px;margin:15px 0}
+th,td {text-align:left;vertical-align:top;padding:12px 12px 12px 0;border-bottom:1px solid var(--border)}
+thead th {color:var(--dim);font-size:13px}
+tbody th {font-weight:600;width:29%}
+td {color:var(--dim)}
+td:last-child {width:35%;padding-right:0}
+th small {font-weight:400;margin-top:3px}
+footer {font-size:13px;border-top:1px solid var(--border);padding-top:16px;margin-top:24px}
+footer a {display:inline-block;margin:6px 12px 0 0}
+@media(max-width:760px) {
+  .file {flex-direction:column;text-align:center;gap:4px}
+  .scene {padding:16px}
+  .note {padding:14px 16px}
+  .routes,.sources {gap:16px}
+  .runner {padding:12px 16px}
+  .runner small {margin-left:0}
+  .choices {grid-template-columns:repeat(6,minmax(0,1fr))}
+  .choices button {grid-column:span 2;min-height:52px;font-size:12px}
+  .choices button:nth-child(n+4) {grid-column:span 3}
+  .command {padding:10px 16px}
+  .handoff {grid-template-columns:1fr 92px 1fr}
+}
+@media(max-width:560px) {
+  .choices button,.stage,.stage small,.file small,.file code {font-size:12px}
+  .choices {display:flex;flex-direction:column}
+  .choices button {display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:6px 14px;gap:6px;text-align:left}
+  .choices span {margin:0;text-align:right}
+  .choices button[aria-pressed=true] {box-shadow:inset 3px 0}
+  .sample div {grid-template-columns:1fr;gap:5px}
+  .handoff {grid-template-columns:1fr}
+  .handoff .bridge {display:flex;align-items:center;gap:10px}
+  .bridge .horizontal {display:none}
+  .bridge .vertical {display:block;width:16px;height:33px}
+  .handoff .route .read b {width:auto}
+  .timeline {grid-template-columns:1fr;margin:16px 0}
+  .stage {display:grid;align-items:center;grid-template-columns:24px 1fr 1fr;text-align:left;min-height:38px}
+  .stage i {margin:0}
+  .stage::before,.stage:first-child::before,.stage:nth-child(3)::before,.stage:last-child::before {left:7px;top:0;width:2px;height:100%}
+  .stage:first-child::before {top:50%;height:50%}
+  .stage:nth-child(3)::before {background:linear-gradient(var(--blue) 50%,transparent 50%)}
+  .stage:nth-child(3)::after,.stage:last-child::before {left:7px;top:50%;width:0;height:50%;border:0;border-left:2px dashed var(--wire)}
+  .stage:last-child::before {top:0}
+  .files {gap:5px;align-items:start}
+  .file svg {width:32px;height:40px}
+  .routes,.sources {gap:12px}
+  .route h3,.read span:first-child,.route p {font-size:13px}
+  .route .read b {width:100%;margin:0;font-size:13px}
+  .meter {gap:2px;grid-template-columns:repeat(10,1fr)}
+  .meter i {height:5px}
+  .piece {font-size:12px}
+  .sources {font-size:13px}
+  thead {display:none}
+  tbody,tr,th,td {display:block}
+  tbody th,td:last-child {width:100%}
+  th,td {border:0;padding:0}
+  tr {padding:12px 0;border-bottom:1px solid var(--border)}
+  th small {display:inline;margin-left:6px}
+  td {margin-top:5px}
+}
+@media(max-width:400px) {
+  .files {grid-template-columns:1fr;gap:12px}
+  .file {flex-direction:row;text-align:left;justify-content:flex-start;gap:12px}
+  .file svg {width:26px;height:32px}
+  .route h3 {display:grid}
+  .piece {overflow-wrap:anywhere}
+}
+</style>
+</head>
+<body>
+<main id="durability">
+<header>
+  <div class="kicker">SwiftMMKV · End-to-end tests</div>
+  <h1>Swift recovers the store. Can C++ read it?</h1>
+  <p>Swift handles every interrupted write. Once Swift verifies and closes the store, Tencent MMKV reads a copy of the finished files. A separate test checks both engines writing to a healthy store.</p>
+</header>
+<section class="lab" aria-label="End-to-end suite">
+  <div class="runner">
+    <div><code>E2E/Durability/run.sh</code><small>Select a script to preview its checks.</small></div>
+  </div>
+  <div class="choices" role="group" aria-label="Case scripts in E2E/Durability">
+    <button data-case="overwrite" aria-pressed="false">overwrite.sh<span>CI · One key</span></button>
+    <button data-case="lost-append" aria-pressed="false">lost-append.sh<span>CI · Two keys</span></button>
+    <button data-case="release-sync" aria-pressed="false">release-sync.sh<span>CI · Release memory</span></button>
+    <button data-case="rewrite" aria-pressed="true">rewrite.sh<span>CI · SIGKILL</span></button>
+    <button data-case="writers" aria-pressed="false">writers.sh<span>Extended · Shared store</span></button>
+  </div>
+  <div class="command" aria-live="polite" aria-atomic="true">E2E/Durability/run.sh rewrite</div>
+  <div id="recovery">
+    <div class="scene">
+      <div id="crash">
+        <div class="label">Controlled process death · One trial per platform</div>
+        <h2>Kill the Swift writer before it publishes the checksum</h2>
+        <p>Sync 5,000 rows in multi-process mode. Remove <code>row-0</code> and <code>row-1</code> together to force an in-place rewrite. Pause the child after the data flush and have its parent send <code>SIGKILL</code>.</p>
+        <div class="timeline" aria-label="Interruption point">
+          <div class="stage"><i></i>Sync<small>5,000 Int32 values</small></div>
+          <div class="stage"><i></i>Rewrite<small>Flush changed data</small></div>
+          <div class="stage"><i></i>SIGKILL<small>Journal active</small></div>
+          <div class="stage"><i></i>Publish CRC<small>Never reached</small></div>
+        </div>
+        <div class="files">
+          <div class="file extended">
+            <svg viewBox="0 0 42 52" aria-hidden="true">
+              <path d="M2 1H29L40 12V51H2Z M29 1V12H40"/>
+              <path d="M8 17H34V44H8Z M8 26H34M8 35H34M17 17V44"/>
+              <path d="M10 19H15V24H10ZM19 19H32V24H19Z" fill="currentColor" stroke="none"/>
+            </svg>
+            <div><code>store</code><small>Rewritten records</small></div>
+          </div>
+          <div class="file metadata">
+            <svg viewBox="0 0 42 52" aria-hidden="true">
+              <path d="M2 1H29L40 12V51H2Z M29 1V12H40"/>
+              <path d="M8 18H24M8 24H34M8 30H28 M9 37V44M13 37V44M20 37V44M24 37V44M27 37V44M33 37V44"/>
+            </svg>
+            <div><code>store.crc</code><small>Old checksum</small></div>
+          </div>
+          <div class="file required">
+            <svg viewBox="0 0 42 52" aria-hidden="true">
+              <path d="M2 1H29L40 12V51H2Z M29 1V12H40M8 9H22 M8 15H22"/>
+              <path d="M12 27A11 11 0 1 1 11 37M12 20V27H19M22 26V33L27 36"/>
+            </svg>
+            <div><code>store.journal</code><small>5,000 saved rows</small></div>
+          </div>
+        </div>
+        <div class="caption">Copy all three interrupted files to a disposable directory for Swift.</div>
+      </div>
+      <div id="pairing" hidden aria-live="polite"></div>
+      <div class="down" aria-hidden="true">↓</div>
+      <div class="handoff">
+        <div class="route">
+          <h3>1 · Swift recovers</h3>
+          <div class="read"><b class="expected"></b></div>
+          <p>Reopen in a fresh writable process with default discard. Verify every key and value, sync and close.</p>
+        </div>
+        <div class="bridge">
+          <span>store + .crc</span>
+          <svg class="horizontal" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5">
+            <line x1="0" y1="8" x2="100%" y2="8"/>
+            <path d="M-8 2L-1 8L-8 14" style="transform:translateX(100%)"/>
+          </svg>
+          <svg class="vertical" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M8 0V32M2 25L8 32L14 25"/>
+          </svg>
+          <span>Clean copy</span>
+        </div>
+        <div class="route">
+          <h3>2 · C++ verifies</h3>
+          <div class="read"><b class="expected"></b></div>
+          <p>Open the copy read-only in a fresh process. Check the same keys and values without a journal.</p>
+        </div>
+      </div>
+      <details id="interrupt">
+        <summary>How to prove the interruption happened</summary>
+        <ol>
+          <li>Write <code>row-0</code> through <code>row-4999</code> with Int32 values 1 through 5,000. Check every write and the initial sync.</li>
+          <li>Arm the injected <code>FileSystem</code> only during removal. Identify the data file by descriptor and pause after its real flush succeeds. Counting flushes is unreliable because creating a journal can add a directory flush.</li>
+          <li>Verify that the first 64 data bytes changed, the checksum still describes the synced data and the complete journal matches the active metadata sequence. Kill only the writer and confirm its exit signal.</li>
+        </ol>
+        <p>A missed window fails the test. Killing a process does not simulate physical power loss.</p>
+      </details>
+    </div>
+    <div class="note"><strong>Both checks must pass.</strong> Stop on any Swift failure. Verify the published length and checksum before handing off the copy. C++ never opens the interrupted files.</div>
+  </div>
+  <div id="writers" hidden>
+    <div class="scene">
+      <div class="label">Extended run · Three trials · Healthy store</div>
+      <h2>Can both writers keep every key?</h2>
+      <p>Start two independent processes in multi-process mode. Wait until both open the same fresh store, then release them together. Each writes a distinct set of Int32 keys.</p>
+      <div class="sources">
+        <div><strong class="extended">Swift writer</strong><span class="piece picked">b-0 … b-19999</span>20,000 writes</div>
+        <div><strong class="required">C++ writer</strong><span class="piece picked" style="color:var(--green)">a-0 … a-19999</span>20,000 writes</div>
+      </div>
+      <div class="down" aria-hidden="true">↘ &nbsp; ↙</div>
+      <div class="merge">
+        <strong>One shared store</strong>
+        <div class="union" aria-hidden="true"><span></span><span></span></div>
+        <small>40,000 distinct keys · Every write and both process exits must succeed</small>
+      </div>
+      <div class="down" aria-hidden="true">↙ &nbsp; ↘</div>
+      <div class="routes">
+        <div class="route">
+          <h3>Swift reader</h3>
+          <div class="read"><span>Correct</span><b>40,000 / 40,000</b></div>
+          <div class="meter" aria-hidden="true"></div>
+        </div>
+        <div class="route">
+          <h3>C++ reader</h3>
+          <div class="read"><span>Correct</span><b>40,000 / 40,000</b></div>
+          <div class="meter" aria-hidden="true"></div>
+        </div>
+      </div>
+      <div class="caption">Expected for each trial · Zero failed writes · Each filled block represents 800 values</div>
+      <p>Each fresh reader must find exactly 40,000 keys. For each prefix, the value must equal the numeric suffix, including zero. A missing key must fail even when the expected value is zero.</p>
+    </div>
+    <div class="note"><strong>Extended reliability check.</strong> Both writers operate on a valid shared store. The test covers distinct keys only. It makes no claim about same-key conflicts or fairness.</div>
+  </div>
+  <noscript>Enable JavaScript to explore the other experiments.</noscript>
+</section>
+
+<section class="plan">
+  <h2>One parent script, five independent cases</h2>
+  <p>The <a href="../../E2E/Durability/README.md">suite</a> lives in <code>E2E/Durability/</code>, separate from the Expo app. Each case has its own executable shell script. Running a script directly and selecting it through <code>run.sh</code> use the same setup, checks and cleanup.</p>
+  <h3 style="margin-top:22px">Commands from E2E/Durability</h3>
+  <dl class="sample">
+    <div><dt>./run.sh</dt><dd>Run all four recovery cases and their C++ read checks on macOS and Linux for every pull request.</dd></div>
+    <div><dt>./run.sh --list</dt><dd>List case names without building anything.</dd></div>
+    <div><dt>./run.sh rewrite</dt><dd>Run just the interrupted rewrite, equivalent to <code>./rewrite.sh</code>.</dd></div>
+    <div><dt>./run.sh lost-append release-sync</dt><dd>Compare both checkpoint paths in separate disposable stores.</dd></div>
+    <div><dt>./run.sh --all</dt><dd>Include three trials of the two-writer test alongside the four recovery cases.</dd></div>
+    <div><dt>./run.sh --repeat 5 rewrite</dt><dd>Repeat the controlled kill five times with a fresh store for each trial.</dd></div>
+  </dl>
+  <p><strong>Shared setup.</strong> Build the test helper once through SwiftPM using the current package and <code>Reference/</code>. Keep the process orchestration and case assertions in the suite. No Expo build, device, prebuilt snapshot or private build path is needed.</p>
+  <p><strong>Failure handling.</strong> Reject unknown cases, bound every wait and check all exit statuses. Report the failing case and phase, exit nonzero, reap child processes and remove temporary files on every exit.</p>
+</section>
+<section class="plan">
+  <h2>What the new suite adds</h2>
+  <table>
+    <thead><tr><th>Coverage</th><th>Already tested</th><th>E2E checks</th></tr></thead>
+    <tbody>
+      <tr>
+        <th>Confirmed writes</th>
+        <td>Swift core tests pair older and newer files for three interrupted writes.</td>
+        <td>Use public Swift APIs, including <code>releaseMemory()</code>, then check the finished pair in C++.</td>
+      </tr>
+      <tr>
+        <th>Journal recovery</th>
+        <td>Swift core tests construct interrupted rewrites and inject I/O failures.</td>
+        <td>Kill a real writer. Verify all 5,000 original rows in fresh processes.</td>
+      </tr>
+      <tr>
+        <th>Shared access</th>
+        <td>Reference tests exercise both cores on concurrent threads and verify their locks.</td>
+        <td>Coordinate two separate writer processes and verify 40,000 values in each engine.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+<footer>
+  <strong>Design basis</strong>
+  <p>The original macOS trials used Swift <code>c6d8df7</code> and Tencent MMKV <code>v2.4.3</code>. Both engines read all 5,000 rows after Swift recovery in five targeted trials. The suite also checks a separate file pair in read-only mode. All figures above describe expected results.</p>
+  <a href="../../swift/Tests/SwiftMMKVCoreTests/StoreDurabilityTests.swift">Durability tests</a>
+  <a href="../../swift/Tests/SwiftMMKVCoreTests/RewriteJournalTests.swift">Journal tests</a>
+  <a href="../../Reference/Tests/MMKVReferenceTests/DifferentialTests.swift">Reference tests</a>
+  <a href="../../swift/Sources/SwiftMMKV/Core/Store/StoreInstance+Writing.swift">Rewrite implementation</a>
+  <a href="../DataLossPrevention/index.html">Data loss walkthrough</a>
+</footer>
+</main>
+
+<script>
+"use strict";
+const root = document.getElementById("durability");
+const cases = root.querySelectorAll("[data-case]");
+for (const meter of root.querySelectorAll(".meter")) {
+  meter.innerHTML = "<i></i>".repeat(50);
+}
+
+function showPairing(name) {
+  const overwrite = name === "overwrite";
+  const release = name === "release-sync";
+  const setup = overwrite
+    ? "Sync <code>first = 1</code> and save the metadata. Overwrite the same key with 3 and take the new data file. The reader must still see 1."
+    : "Write <code>first = 1</code> and <code>second = 2</code>. " +
+      (release ? "Call <code>releaseMemory()</code> before syncing. " : "") +
+      "Sync and save the data file. Append <code>third = 3</code> and take the new metadata. The third key must be absent on reopen.";
+  const data = overwrite ? "Later" : "Saved";
+  const meta = overwrite ? "Saved" : "Later";
+  const piece = (file, picked) =>
+    `<span class="piece${picked ? " picked" : ""}">${file} · ${picked ? "copy" : "omit"}</span>`;
+  document.getElementById("pairing").innerHTML = `
+    <div class="label">Synthetic interruption · Swift single-process mode</div>
+    <h2>${overwrite ? "Keep the original value across an overwrite" :
+      release ? "Keep the checkpoint after releasing memory" : "Lose only the unconfirmed append"}</h2>
+    <p>${setup}</p>
+    <div class="sources">
+      <div><strong>Saved at sync</strong>
+        ${piece("store", !overwrite)}${piece("store.crc", overwrite)}
+      </div>
+      <div><strong>After ${overwrite ? "overwrite" : "append"}</strong>
+        ${piece("store", overwrite)}${piece("store.crc", !overwrite)}
+      </div>
+    </div>
+    <div class="down" aria-hidden="true">↘ &nbsp; ↙</div>
+    <div class="merge">
+      <div class="label">Disposable Swift input</div>
+      <span class="piece picked">${data} data</span>
+      <span class="piece picked">${meta} metadata</span>
+    </div>`;
+}
+
+function selectCase(selected) {
+  for (const button of cases) button.setAttribute("aria-pressed", String(button === selected));
+  const name = selected.dataset.case;
+  const writers = name === "writers";
+  const rewrite = name === "rewrite";
+  root.querySelector(".command").textContent = "E2E/Durability/run.sh " + name;
+  document.getElementById("writers").hidden = !writers;
+  document.getElementById("recovery").hidden = writers;
+  document.getElementById("crash").hidden = !rewrite;
+  document.getElementById("interrupt").hidden = !rewrite;
+  document.getElementById("pairing").hidden = rewrite || writers;
+  if (writers) return;
+  if (!rewrite) showPairing(name);
+  const expected = rewrite ? "5,000 / 5,000 original values" :
+    name === "overwrite" ? "1 key · first = 1" : "2 keys · first = 1, second = 2";
+  for (const value of root.querySelectorAll(".expected")) value.textContent = expected;
+}
+
+for (const button of cases) button.addEventListener("click", () => selectCase(button));
+selectCase(root.querySelector("[aria-pressed=true]"));
+</script>
+</body>
+</html>
