@@ -31,6 +31,11 @@ public struct MMKVConfiguration: Sendable, Hashable {
   /// The size in bytes to create the store's file with. Zero uses one memory page.
   public var expectedCapacity: Int
 
+  /// When to reclaim space left by overwritten or removed records.
+  ///
+  /// Only writable single-process stores perform opportunistic compaction.
+  public var compaction: Compaction
+
   /// What to do when the store's file fails its integrity check.
   public var recovery: Recovery
 
@@ -72,6 +77,7 @@ public struct MMKVConfiguration: Sendable, Hashable {
   ///   - isReadOnly: Whether writes are rejected.
   ///   - encryption: The key the store's contents are encrypted with.
   ///   - expectedCapacity: The size in bytes to create the store's file with.
+  ///   - compaction: Whether to also compact the store while it is idle.
   ///   - recovery: What to do when the store's file fails its integrity check.
   ///   - compareBeforeSet: Whether a write of an identical value is skipped.
   ///   - itemSizeLimit: The largest key-value pair the store accepts, in bytes.
@@ -85,6 +91,7 @@ public struct MMKVConfiguration: Sendable, Hashable {
     isReadOnly: Bool = false,
     encryption: Encryption? = nil,
     expectedCapacity: Int = 0,
+    compaction: Compaction = .onDemand,
     recovery: Recovery = .discard,
     compareBeforeSet: Bool = false,
     itemSizeLimit: Int? = nil,
@@ -98,6 +105,7 @@ public struct MMKVConfiguration: Sendable, Hashable {
     self.isReadOnly = isReadOnly
     self.encryption = encryption
     self.expectedCapacity = expectedCapacity
+    self.compaction = compaction
     self.recovery = recovery
     self.compareBeforeSet = compareBeforeSet
     self.itemSizeLimit = itemSizeLimit
@@ -141,6 +149,31 @@ extension MMKVConfiguration {
     /// An app that links react-native-mmkv has a second copy of MMKV in its process, so a store
     /// shared with JavaScript needs this mode here and `mode: 'multi-process'` there.
     case multiProcess
+  }
+
+  /// When the store reclaims space for appends. Every policy still compacts synchronously
+  /// when a write runs out of room. The first open of the store selects its policy.
+  public struct Compaction: Sendable, Hashable {
+    let idleInterval: Duration?
+
+    private init(idleInterval: Duration?) {
+      self.idleInterval = idleInterval
+    }
+
+    /// Compact as needed by store operations, without scheduling background work.
+    public static let onDemand = Self(idleInterval: nil)
+
+    /// Also try to compact a nearly full store after at least 500 ms of inactivity.
+    public static let opportunistic = Self.opportunistic(after: .milliseconds(500))
+
+    /// Try to reclaim space between bursts of activity, without shrinking the file.
+    ///
+    /// Reads and writes arriving during a rewrite wait for it to finish. This can move
+    /// stalls out of a burst at the cost of more disk writes. Read-only and multi-process
+    /// stores ignore this option. Intervals shorter than 1 ms are clamped to 1 ms.
+    public static func opportunistic(after idleInterval: Duration) -> Self {
+      Self(idleInterval: max(idleInterval, .milliseconds(1)))
+    }
   }
 
   /// The cipher and key a store's contents are encrypted with.

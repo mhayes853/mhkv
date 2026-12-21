@@ -1,11 +1,11 @@
-/// One shared background thread that polls every subscribed multi-process store whose
-/// configuration enables polling, and runs one-shot delayed tasks (such as coalesced Linux/Android
-/// change notifications).
+/// A shared background thread for periodic checks and delayed work.
 ///
 /// The thread is created lazily when the first task is registered, sleeps with zero CPU usage when
 /// idle, and uses a monotonic clock so wall-clock jumps never stall or flood it.
-final class ExternalChangePoller: Sendable {
-  static let shared = ExternalChangePoller()
+final class StoreScheduler: Sendable {
+  static let externalChanges = StoreScheduler()
+  // A rewrite can spend tens of milliseconds flushing files. Keep notifications responsive.
+  static let compactions = StoreScheduler()
 
   private struct Entry: Sendable {
     let intervalNanos: UInt64
@@ -29,15 +29,12 @@ final class ExternalChangePoller: Sendable {
 
   private init() {}
 
-  /// Registers `check` to run every `interval` until the returned subscription is cancelled.
+  /// Runs `check` every `intervalNanos` nanoseconds until the subscription is cancelled.
   ///
-  /// Cancelling does not wait for an in-flight `check` on the poller thread, so it is safe to
+  /// Cancelling does not wait for an in-flight `check` on the worker thread, so it is safe to
   /// cancel from inside `check` itself (for example, closing a store from a listener). Callers
   /// rely on ``StoreGate`` to drain in-flight checks on suspend or close.
-  func add(interval: Duration, check: @escaping @Sendable () -> Void) -> MMKVSubscription {
-    let intervalNanos = interval.clampedNanoseconds(
-      minimum: MMKVConfiguration.ExternalChanges.minimumPollInterval
-    )
+  func add(intervalNanos: UInt64, check: @escaping @Sendable () -> Void) -> MMKVSubscription {
     let now = MonotonicInstant.now()
     let id = self.state.withLock { state, condition -> UInt64 in
       let id = state.nextID

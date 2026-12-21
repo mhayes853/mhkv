@@ -7,6 +7,7 @@ struct StoreConfiguration: Sendable {
   var isReadOnly: Bool
   /// The size in bytes to create the data file with, rounded up to whole pages.
   var expectedCapacity: Int
+  var compaction: MMKVConfiguration.Compaction
   /// Whether to keep what can be read from a file that fails its integrity check, rather than
   /// discarding it.
   var recoverOnError: Bool
@@ -27,6 +28,7 @@ struct StoreConfiguration: Sendable {
     isMultiProcess: Bool,
     isReadOnly: Bool = false,
     expectedCapacity: Int = 0,
+    compaction: MMKVConfiguration.Compaction = .onDemand,
     recoverOnError: Bool = false,
     compareBeforeSet: Bool = false,
     itemSizeLimit: UInt32 = 0,
@@ -40,6 +42,7 @@ struct StoreConfiguration: Sendable {
     self.isMultiProcess = isMultiProcess
     self.isReadOnly = isReadOnly
     self.expectedCapacity = expectedCapacity
+    self.compaction = compaction
     self.recoverOnError = recoverOnError
     self.compareBeforeSet = compareBeforeSet
     self.itemSizeLimit = itemSizeLimit

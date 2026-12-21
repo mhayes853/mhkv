@@ -22,7 +22,7 @@
 /// `utimensat` on write, waking watchers in other processes without altering file contents or
 /// creating extra files.
 ///
-/// On other platforms this is a no-op and automatic detection relies on ``ExternalChangePoller``.
+/// On other platforms this is a no-op and automatic detection relies on ``StoreScheduler``.
 final class CrossProcessNotifier: Sendable {
   static func metaFilePath(for configuration: MMKVConfiguration) -> String {
     let root = StorePaths.normalizedRoot(configuration.directory.path)
@@ -97,7 +97,7 @@ final class CrossProcessNotifier: Sendable {
       }
 
       private func scheduleTrailing(delayNanos _: UInt64, deadline: MonotonicInstant) {
-        ExternalChangePoller.shared.schedule(at: deadline) { [weak self] in
+        StoreScheduler.externalChanges.schedule(at: deadline) { [weak self] in
           self?.flush()
         }
       }

@@ -26,6 +26,11 @@ let package = Package(
       path: "Benchmarks/MMKVBenchmarks",
       plugins: [.plugin(name: "BenchmarkPlugin", package: "package-benchmark")]
     ),
+    .executableTarget(
+      name: "StringWrites",
+      dependencies: [.product(name: "SwiftMMKV", package: "swift-mmkv")],
+      path: "Tools/StringWrites"
+    ),
     // Measures memory rather than time, without package-benchmark, so that it also builds for
     // Android. Tools live outside the directory package-benchmark runs every executable in.
     .executableTarget(

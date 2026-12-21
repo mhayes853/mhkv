@@ -282,6 +282,8 @@ extension StoreState {
   /// Forgets the index and unmaps the data file, so that the next operation loads again
   /// (`clearMemoryCache`).
   mutating func clearMemoryCache(keepSpace: Bool = false) {
+    self.pendingCompaction = nil
+    self.didAppend = false
     // What changes while nothing is loaded is not reported, so the fingerprints start again once
     // the file is loaded. A caller that compares with them takes them first.
     self.changeTracker = nil
