@@ -75,8 +75,12 @@ func run(_ arguments: [String]) throws {
   switch arguments[0] {
   case "overwrite":
     try overwrite(root, URL(fileURLWithPath: argument, isDirectory: true))
-  case "lost-append":
-    try lostAppend(root, URL(fileURLWithPath: argument, isDirectory: true))
+  case "lost-append", "release-sync":
+    try lostAppend(
+      root,
+      URL(fileURLWithPath: argument, isDirectory: true),
+      releaseBeforeSync: arguments[0] == "release-sync"
+    )
   case "recover", "reference":
     guard let fixture = Fixture(rawValue: argument) else { throw Failure("unknown fixture") }
     if arguments[0] == "recover" {

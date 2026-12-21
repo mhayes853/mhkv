@@ -19,11 +19,12 @@ func overwrite(_ source: URL, _ interrupted: URL) throws {
   try after.write(to: interrupted.appendingPathComponent("store"))
 }
 
-func lostAppend(_ source: URL, _ interrupted: URL) throws {
+func lostAppend(_ source: URL, _ interrupted: URL, releaseBeforeSync: Bool) throws {
   let store = try openSwift(source)
   defer { store.close() }
   try check(store.set(Int32(1), forKey: "first"), "first write failed")
   try check(store.set(Int32(2), forKey: "second"), "second write failed")
+  if releaseBeforeSync { store.releaseMemory() }
   try store.sync()
   let data = try Data(contentsOf: source.appendingPathComponent("store"))
   try data.write(to: interrupted.appendingPathComponent("store"))

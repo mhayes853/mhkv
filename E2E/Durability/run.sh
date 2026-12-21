@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-ci=(overwrite lost-append)
+ci=(overwrite lost-append release-sync)
 all=("${ci[@]}")
 usage() {
   echo 'Usage: run.sh [--list | --all | CASE ...] [--repeat N]' >&2
