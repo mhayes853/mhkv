@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 crashes=(kill-after-sync kill-after-overwrite kill-after-remove kill-after-clear kill-during-lock)
-chaos=(counters transfers)
+chaos=(persistence counters transfers)
 ci=(overwrite lost-append release-sync rewrite "${crashes[@]}" "${chaos[@]}")
 all=("${ci[@]}" writers)
 usage() {

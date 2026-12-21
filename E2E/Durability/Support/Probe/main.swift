@@ -66,20 +66,23 @@ enum Fixture: String {
 func run(_ arguments: [String]) throws {
   guard arguments.count >= 2 else { throw Failure("expected an operation and directory") }
   let root = URL(fileURLWithPath: arguments[1], isDirectory: true)
-  if arguments[0] == "initialize-accounts" { return try initializeAccounts(root) }
-  if arguments[0] == "transfers" {
-    return try Round(root, arguments.dropFirst(2)).transfers()
+  let extra = arguments.dropFirst(2)
+  switch arguments[0] {
+  case "initialize-accounts": return try initializeAccounts(root)
+  case "persistence", "transfers", "counters":
+    let round = try Round(root, extra)
+    // Extended runs can spend minutes flushing and trimming on slower disks.
+    if round.parameter > 1_000 || round.workers > 4 { alarm(600) }
+    switch arguments[0] {
+    case "persistence": return try round.persistence()
+    case "transfers": return try round.transfers()
+    default: return try round.counters()
+    }
+  case "lock": return try Round(root, extra).lockDeath()
+  case "checkpoint": return try checkpoint(root, Array(extra))
+  case "validate": return try validate(root)
+  default: break
   }
-  if arguments[0] == "counters" {
-    return try Round(root, arguments.dropFirst(2)).counters()
-  }
-  if arguments[0] == "lock" {
-    return try Round(root, arguments.dropFirst(2)).lockDeath()
-  }
-  if arguments[0] == "checkpoint" {
-    return try checkpoint(root, Array(arguments.dropFirst(2)))
-  }
-  if arguments[0] == "validate" { return try validate(root) }
   guard arguments.count == 3 else { throw Failure("missing fixture or destination") }
   let argument = arguments[2]
   switch arguments[0] {
