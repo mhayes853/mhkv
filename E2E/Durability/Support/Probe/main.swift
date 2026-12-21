@@ -1,7 +1,6 @@
 import Foundation
 import MMKVReference
-
-@testable import SwiftMMKV
+import SwiftMMKV
 
 struct Failure: Error, CustomStringConvertible {
   let description: String
@@ -24,26 +23,6 @@ func openSwift(_ root: URL, shared: Bool = false, readOnly: Bool = false) throws
       isReadOnly: readOnly
     )
   )
-}
-
-// Validate the published prefix without opening the store or running recovery again.
-func metadata(_ bytes: Data) throws -> MetaInfo {
-  try check(bytes.count >= MetaInfo.size, "truncated metadata")
-  return bytes.withUnsafeBytes { MetaInfo(reading: $0.baseAddress!) }
-}
-
-func checksum(_ data: Data, size: UInt32) throws -> UInt32 {
-  try check(data.count >= 4 + Int(size), "published length exceeds data file")
-  return data.withUnsafeBytes {
-    CRC32.checksum(0, UnsafeRawBufferPointer(rebasing: $0[4..<(4 + Int(size))]))
-  }
-}
-
-func validate(_ root: URL) throws {
-  let meta = try metadata(Data(contentsOf: root.appendingPathComponent("store.crc")))
-  let data = try Data(contentsOf: root.appendingPathComponent("store"))
-  let crc = try checksum(data, size: meta.actualSize)
-  try check(meta.actualSize > 0 && crc == meta.crcDigest, "invalid published data or checksum")
 }
 
 enum Fixture: String {

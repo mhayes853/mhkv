@@ -42,9 +42,9 @@ elif ((${#selected[@]} == 0)); then
   selected=("${ci[@]}")
 fi
 
-# Let SwiftPM locate its product on the current platform.
-swift build --product DurabilityProbe
-DURABILITY_PROBE="$(swift build --show-bin-path)/DurabilityProbe"
+# Exercise the optimized libraries without enabling access to their internals.
+swift build -c release --product DurabilityProbe
+DURABILITY_PROBE="$(swift build -c release --show-bin-path)/DurabilityProbe"
 export DURABILITY_PROBE
 for ((trial=1; trial<=repeat; trial++)); do
   for name in "${selected[@]}"; do

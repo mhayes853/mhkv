@@ -17,7 +17,11 @@ From this directory, use the parent script or run a single case directly.
 ./run.sh --all                 # Recovery cases and concurrent writers
 ```
 
-The parent builds the debug probe once per invocation. SwiftPM locates the executable.
+The parent builds the release probe once per invocation. SwiftPM locates the executable.
+The probe uses the public store API for writes and reads. The `DurabilityTesting` SPI
+lets it inspect file metadata without recovering the store and interrupt the writer
+after a successful data flush. It needs no `-enable-testing` flag.
+
 Each case gets its own temporary directory. The suite stops at the first failure and
 exits nonzero. Readiness waits have a 30-second deadline and each probe has a 60-second
 alarm, including time spent waiting on locks.

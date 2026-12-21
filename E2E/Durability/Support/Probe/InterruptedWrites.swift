@@ -1,6 +1,5 @@
 import Foundation
-
-@testable import SwiftMMKV
+import SwiftMMKV
 
 func overwrite(_ source: URL, _ interrupted: URL) throws {
   let store = try openSwift(source)
@@ -31,8 +30,6 @@ func lostAppend(_ source: URL, _ interrupted: URL, releaseBeforeSync: Bool) thro
 
   try check(store.set(Int32(3), forKey: "third"), "append failed")
   let later = try Data(contentsOf: source.appendingPathComponent("store.crc"))
-  let meta = try metadata(later)
-  let crc = try checksum(data, size: meta.actualSize)
-  try check(crc != meta.crcDigest, "later metadata still matches the checkpoint data")
+  try checkMismatch(data: data, metadata: later)
   try later.write(to: interrupted.appendingPathComponent("store.crc"))
 }

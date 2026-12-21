@@ -268,7 +268,7 @@ footer a {display:inline-block;margin:6px 12px 0 0}
         <summary>How to prove the interruption happened</summary>
         <ol>
           <li>Write <code>row-0</code> through <code>row-4999</code> with Int32 values 1 through 5,000. Check every write and the initial sync.</li>
-          <li>Arm the injected <code>FileSystem</code> only during removal. Identify the data file by descriptor and pause after its real flush succeeds. Counting flushes is unreliable because creating a journal can add a directory flush.</li>
+          <li>Arm the hook on the store’s data file immediately before removal. It pauses the writer after the next successful data flush. Journal, metadata and directory flushes cannot trigger it.</li>
           <li>Verify that the first 64 data bytes changed, the checksum still describes the synced data and the complete journal matches the active metadata sequence. Kill only the writer and confirm its exit signal.</li>
         </ol>
         <p>A missed window fails the test. Killing a process does not simulate physical power loss.</p>
