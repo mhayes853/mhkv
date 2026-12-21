@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 ci=(overwrite lost-append release-sync rewrite)
-all=("${ci[@]}")
+all=("${ci[@]}" writers)
 usage() {
   echo 'Usage: run.sh [--list | --all | CASE ...] [--repeat N]' >&2
   exit 2

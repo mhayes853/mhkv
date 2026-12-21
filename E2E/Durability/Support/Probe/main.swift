@@ -15,12 +15,13 @@ func check(_ condition: Bool, _ message: @autoclosure () -> String) throws {
   if !condition { throw Failure(message()) }
 }
 
-func openSwift(_ root: URL, shared: Bool = false) throws -> MMKVStore {
+func openSwift(_ root: URL, shared: Bool = false, readOnly: Bool = false) throws -> MMKVStore {
   try MMKVStore(
     MMKVConfiguration(
       id: "store",
       directory: MMKVDirectory(path: root.path),
-      mode: shared ? .multiProcess : .singleProcess
+      mode: shared ? .multiProcess : .singleProcess,
+      isReadOnly: readOnly
     )
   )
 }
@@ -46,12 +47,17 @@ func validate(_ root: URL) throws {
 }
 
 enum Fixture: String {
-  case single, pair, rows
+  case single, pair, rows, shared
+
+  var isMultiProcess: Bool { self == .rows || self == .shared }
 
   func verify(count: Int, read: (String) -> Int32?) throws {
     func expect(_ key: String, _ expected: Int32) throws {
       let actual = read(key)
-      try check(actual == expected, "\(key) expected \(expected), got \(String(describing: actual))")
+      try check(
+        actual == expected,
+        "\(key) expected \(expected), got \(String(describing: actual))"
+      )
     }
     switch self {
     case .single:
@@ -66,6 +72,13 @@ enum Fixture: String {
       try check(count == rowCount, "expected \(rowCount) rows, got \(count)")
       for index in 0..<rowCount {
         try expect("row-\(index)", Int32(index + 1))
+      }
+    case .shared:
+      try check(count == 2 * keysPerWriter, "expected \(2 * keysPerWriter) keys, got \(count)")
+      for prefix in ["a", "b"] {
+        for index in 0..<keysPerWriter {
+          try expect("\(prefix)-\(index)", Int32(index))
+        }
       }
     }
   }
@@ -90,17 +103,20 @@ func run(_ arguments: [String]) throws {
     try rewrite(root, work: URL(fileURLWithPath: argument, isDirectory: true))
   case "check-rewrite":
     try checkRewrite(root, work: URL(fileURLWithPath: argument, isDirectory: true))
-  case "recover", "reference":
+  case "write":
+    try writeShared(root, engine: argument)
+  case "recover", "read", "reference":
     guard let fixture = Fixture(rawValue: argument) else { throw Failure("unknown fixture") }
-    if arguments[0] == "recover" {
-      let store = try openSwift(root, shared: fixture == .rows)
+    if arguments[0] != "reference" {
+      let recover = arguments[0] == "recover"
+      let store = try openSwift(root, shared: fixture.isMultiProcess, readOnly: !recover)
       defer { store.close() }
       try fixture.verify(count: store.count) { store.value(forKey: $0, as: Int32.self) }
-      try store.sync()
+      if recover { try store.sync() }
       print("  Swift verified all values (count \(store.count))")
     } else {
       var configuration = ReferenceStore.Configuration(id: "store", directory: root.path)
-      configuration.isMultiProcess = fixture == .rows
+      configuration.isMultiProcess = fixture.isMultiProcess
       configuration.isReadOnly = true
       let store = try ReferenceStore(configuration)
       defer { store.close() }
