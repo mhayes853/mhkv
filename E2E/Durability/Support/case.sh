@@ -1,5 +1,4 @@
 # Sourced by each case. A direct invocation goes through the same build as the suite.
-set -euo pipefail
 if [[ -z ${DURABILITY_PROBE:-} ]]; then
   exec "$(dirname "$0")/run.sh" "$(basename "$0" .sh)" "$@"
 fi

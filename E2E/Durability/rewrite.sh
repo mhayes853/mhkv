@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set -euo pipefail
 source "$(dirname "$0")/Support/case.sh"
 
 # Start the binary directly so $! identifies the writer, without an intervening shell.

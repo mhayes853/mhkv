@@ -17,9 +17,10 @@ fi
 
 repeat=1
 selected=()
+include_all=0
 while (($#)); do
   case "$1" in
-    --all) selected=("${all[@]}") ;;
+    --all) include_all=1 ;;
     --repeat)
       shift
       [[ ${1:-} =~ ^[1-9][0-9]{0,5}$ ]] || usage
@@ -34,7 +35,12 @@ while (($#)); do
   esac
   shift
 done
-if ((${#selected[@]} == 0)); then selected=("${ci[@]}"); fi
+if ((include_all)); then
+  ((${#selected[@]} == 0)) || usage
+  selected=("${all[@]}")
+elif ((${#selected[@]} == 0)); then
+  selected=("${ci[@]}")
+fi
 
 # Let SwiftPM locate its product on the current platform.
 swift build --product DurabilityProbe

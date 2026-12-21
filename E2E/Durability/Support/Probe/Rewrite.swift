@@ -28,7 +28,10 @@ func rewrite(_ root: URL, work: URL) throws {
   }
 
   let configuration = StoreConfiguration(
-    id: "store", rootDirectory: root.path, isMultiProcess: true, fileSystem: fs
+    id: "store",
+    rootDirectory: root.path,
+    isMultiProcess: true,
+    fileSystem: fs
   )
   let store = StoreInstance(configuration, root: root.path)
   for index in 0..<rowCount {
@@ -41,7 +44,8 @@ func rewrite(_ root: URL, work: URL) throws {
   try check(store.sync() == true, "initial sync failed")
   for file in ["store", "store.crc"] {
     try FileManager.default.copyItem(
-      at: root.appendingPathComponent(file), to: work.appendingPathComponent(file)
+      at: root.appendingPathComponent(file),
+      to: work.appendingPathComponent(file)
     )
   }
 

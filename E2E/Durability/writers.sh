@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set -euo pipefail
 source "$(dirname "$0")/Support/case.sh"
 
 for trial in 1 2 3; do
