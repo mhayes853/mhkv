@@ -66,6 +66,9 @@ enum Fixture: String {
 func run(_ arguments: [String]) throws {
   guard arguments.count >= 2 else { throw Failure("expected an operation and directory") }
   let root = URL(fileURLWithPath: arguments[1], isDirectory: true)
+  if arguments[0] == "counters" {
+    return try Round(root, arguments.dropFirst(2)).counters()
+  }
   if arguments[0] == "lock" {
     return try Round(root, arguments.dropFirst(2)).lockDeath()
   }

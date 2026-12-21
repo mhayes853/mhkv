@@ -3,10 +3,11 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 crashes=(kill-after-sync kill-after-overwrite kill-after-remove kill-after-clear kill-during-lock)
-ci=(overwrite lost-append release-sync rewrite "${crashes[@]}")
+chaos=(counters)
+ci=(overwrite lost-append release-sync rewrite "${crashes[@]}" "${chaos[@]}")
 all=("${ci[@]}" writers)
 usage() {
-  echo 'Usage: run.sh [--list | --all | CASE ...] [--repeat N] [--generations N] [--workers N] [--seed N]' >&2
+  echo 'Usage: run.sh [--list | --all | CASE ...] [--repeat N] [--generations N] [--workers N] [--seed N] [--operations N] [--extended]' >&2
   exit 2
 }
 
@@ -17,14 +18,18 @@ if [[ ${1:-} == --list ]]; then
 fi
 
 repeat=1
-generations=3
-workers=4
-seed=12345
+extended=0
+workers= operations= generations= seed=
 selected=()
 include_all=0
 while (($#)); do
   case "$1" in
     --all) include_all=1 ;;
+    --extended) extended=1 ;;
+    --operations)
+      shift
+      [[ ${1:-} =~ ^[1-9][0-9]{0,5}$ ]] && (( $1 >= 2 && $1 <= 100000 )) || usage
+      operations=$1 ;;
     --workers)
       shift
       [[ ${1:-} =~ ^([2-9]|1[0-6])$ ]] || usage
@@ -51,6 +56,17 @@ while (($#)); do
   esac
   shift
 done
+if ((extended)); then
+  workers=${workers:-8}
+  operations=${operations:-10000}
+  generations=${generations:-100}
+  if ((${#selected[@]} == 0)); then include_all=1; fi
+else
+  workers=${workers:-4}
+  operations=${operations:-1000}
+  generations=${generations:-3}
+  seed=${seed:-12345}
+fi
 if ((include_all)); then
   ((${#selected[@]} == 0)) || usage
   selected=("${all[@]}")
@@ -61,13 +77,16 @@ fi
 # Exercise the optimized libraries without enabling access to their internals.
 swift build -c release --product DurabilityProbe
 DURABILITY_PROBE="$(swift build -c release --show-bin-path)/DurabilityProbe"
-export DURABILITY_PROBE generations workers seed
-echo "workers=$workers seed=$seed generations=$generations"
+export DURABILITY_PROBE generations workers operations
+fixed_seed=$seed
 for ((trial=1; trial<=repeat; trial++)); do
+  export seed=${fixed_seed:-$((RANDOM * 30000 + RANDOM))}
+  echo "workers=$workers operations=$operations seed=$seed generations=$generations"
   for name in "${selected[@]}"; do
     echo "RUN  $name ($trial/$repeat)"
     script="./$name.sh"
     if [[ -f "CrashRecovery/$name.sh" ]]; then script="CrashRecovery/$name.sh"; fi
+    if [[ -f "Chaos/$name.sh" ]]; then script="Chaos/$name.sh"; fi
     "$script" || { echo "FAIL $name ($trial/$repeat)" >&2; exit 1; }
     echo "PASS $name ($trial/$repeat)"
   done
