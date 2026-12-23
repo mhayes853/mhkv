@@ -34,7 +34,7 @@ class Directory(os.PathLike[str]):
     when their paths are. It can be passed wherever a path is taken.
 
     A store that is open in this process cannot be removed, and a backup cannot be restored
-    over it. A store is open from `swiftmmkv.open` until `Store.close`, even if every
+    over it. A store is open from `mhkv.open` until `Store.close`, even if every
     `Store` object over it has since been let go of.
     """
 
@@ -61,7 +61,7 @@ class Directory(os.PathLike[str]):
         return self.path
 
     def open(self, **options: Unpack[Options]) -> Store:
-        """Opens a store in this directory, as `swiftmmkv.open` does."""
+        """Opens a store in this directory, as `mhkv.open` does."""
         from ._store import open
 
         return open(self.path, **options)

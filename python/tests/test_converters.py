@@ -12,8 +12,8 @@ from typing import Any
 
 import pytest
 
-import swiftmmkv
-from swiftmmkv import JSON, Key, Reader, Store, Writer, bytes_converter, number, text_converter
+import mhkv
+from mhkv import JSON, Key, Reader, Store, Writer, bytes_converter, number, text_converter
 
 
 @dataclass(frozen=True)
@@ -130,19 +130,19 @@ def test_a_reader_of_a_typed_key_knows_its_name(store: Store) -> None:
 
 
 def test_a_reader_has_a_repr_naming_its_key(store: Store) -> None:
-    assert read_with(store, "name", repr) == "<swiftmmkv.Reader of 'name'>"
+    assert read_with(store, "name", repr) == "<mhkv.Reader of 'name'>"
 
 
 @pytest.mark.parametrize(
     ("method", "spec", "value"),
     [
         ("read_bool", bool, True),
-        ("read_int32", swiftmmkv.int32, -(2**31)),
-        ("read_uint32", swiftmmkv.uint32, 2**32 - 1),
-        ("read_int64", swiftmmkv.int64, -(2**63)),
-        ("read_uint64", swiftmmkv.uint64, 2**64 - 1),
-        ("read_float32", swiftmmkv.float32, 1.5),
-        ("read_float64", swiftmmkv.float64, math.pi),
+        ("read_int32", mhkv.int32, -(2**31)),
+        ("read_uint32", mhkv.uint32, 2**32 - 1),
+        ("read_int64", mhkv.int64, -(2**63)),
+        ("read_uint64", mhkv.uint64, 2**64 - 1),
+        ("read_float32", mhkv.float32, 1.5),
+        ("read_float64", mhkv.float64, math.pi),
         ("read_str", str, "blob ✓"),
         ("read_bytes", bytes, b"\x00\xff"),
         ("read_strings", list[str], ["a", "", "ç"]),
@@ -187,8 +187,8 @@ def test_a_reader_reports_no_size_for_a_missing_key(store: Store) -> None:
 
 
 def test_a_reader_reads_as_a_type(store: Store) -> None:
-    assert store.set("count", 7, swiftmmkv.int32)
-    assert read_with(store, "count", lambda reader: reader.read(swiftmmkv.int32)) == 7
+    assert store.set("count", 7, mhkv.int32)
+    assert read_with(store, "count", lambda reader: reader.read(mhkv.int32)) == 7
 
 
 def test_a_reader_reads_as_another_converter(store: Store) -> None:
@@ -230,19 +230,19 @@ def test_a_writer_of_a_typed_key_knows_its_name(store: Store) -> None:
 def test_a_writer_has_a_repr_naming_its_key(store: Store) -> None:
     reprs: list[str] = []
     store.set("name", None, Probe(write=lambda writer, _: reprs.append(repr(writer))))
-    assert reprs == ["<swiftmmkv.Writer of 'name'>"]
+    assert reprs == ["<mhkv.Writer of 'name'>"]
 
 
 @pytest.mark.parametrize(
     ("method", "spec", "value"),
     [
         ("write_bool", bool, False),
-        ("write_int32", swiftmmkv.int32, 2**31 - 1),
-        ("write_uint32", swiftmmkv.uint32, 2**32 - 1),
-        ("write_int64", swiftmmkv.int64, 2**63 - 1),
-        ("write_uint64", swiftmmkv.uint64, 2**64 - 1),
-        ("write_float32", swiftmmkv.float32, -1.5),
-        ("write_float64", swiftmmkv.float64, math.e),
+        ("write_int32", mhkv.int32, 2**31 - 1),
+        ("write_uint32", mhkv.uint32, 2**32 - 1),
+        ("write_int64", mhkv.int64, 2**63 - 1),
+        ("write_uint64", mhkv.uint64, 2**64 - 1),
+        ("write_float32", mhkv.float32, -1.5),
+        ("write_float64", mhkv.float64, math.e),
         ("write_str", str, "a\0b ✓"),
         ("write_bytes", bytes, b"\x00\xff"),
         ("write_strings", list[str], ["a", "", "ç"]),
@@ -311,12 +311,12 @@ def test_a_writer_method_refuses_a_number_its_form_cannot_hold(
 
 def test_a_writer_writes_infinity_as_a_float32(store: Store) -> None:
     assert write_with(store, "key", lambda writer: writer.write_float32(math.inf))
-    assert store.get("key", swiftmmkv.float32) == math.inf
+    assert store.get("key", mhkv.float32) == math.inf
 
 
 def test_a_writer_writes_as_a_type(store: Store) -> None:
-    assert write_with(store, "key", lambda writer: writer.write(7, swiftmmkv.uint32))
-    assert store.get("key", swiftmmkv.uint32) == 7
+    assert write_with(store, "key", lambda writer: writer.write(7, mhkv.uint32))
+    assert store.get("key", mhkv.uint32) == 7
 
 
 def test_a_writer_writes_as_another_converter(store: Store) -> None:
@@ -345,7 +345,7 @@ def test_number_round_trips_an_int(store: Store) -> None:
 
 def test_number_stores_an_int_as_a_float64(store: Store) -> None:
     assert store.set("count", 42, number)
-    assert store.get("count", swiftmmkv.float64) == 42.0
+    assert store.get("count", mhkv.float64) == 42.0
 
 
 def test_number_reads_a_whole_float64_as_an_int(store: Store) -> None:
@@ -389,7 +389,7 @@ def test_number_refuses_what_is_not_an_int(store: Store) -> None:
 
 
 def test_number_has_a_repr() -> None:
-    assert repr(number) == "swiftmmkv.number"
+    assert repr(number) == "mhkv.number"
 
 
 # MARK: - JSON
@@ -441,7 +441,7 @@ def test_a_value_json_cannot_write_leaves_the_stored_value_alone(store: Store) -
 
 
 def test_json_has_a_repr() -> None:
-    assert repr(JSON) == "swiftmmkv.JSON"
+    assert repr(JSON) == "mhkv.JSON"
 
 
 # MARK: - text_converter and bytes_converter
@@ -624,7 +624,7 @@ def test_an_int_enum_round_trips_as_its_member(store: Store) -> None:
 
 def test_an_int_enum_is_stored_as_an_int64(store: Store) -> None:
     assert store.set("color", Color.GREEN)
-    assert store.get("color", swiftmmkv.int64) == 2
+    assert store.get("color", mhkv.int64) == 2
     assert store.get("color", Color) is Color.GREEN
 
 
@@ -674,7 +674,7 @@ def test_a_subclass_of_int_reads_any_stored_int(store: Store) -> None:
 
 def test_a_subclass_of_int_is_written_without_a_type_as_an_int64(store: Store) -> None:
     assert store.set("user", UserID(2**40))
-    assert store.get("user", swiftmmkv.int64) == 2**40
+    assert store.get("user", mhkv.int64) == 2**40
 
 
 def test_a_subclass_of_int_overflows_as_an_int64_does(store: Store) -> None:

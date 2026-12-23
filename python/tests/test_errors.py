@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-import swiftmmkv
-from swiftmmkv import Configuration, Directory, Encryption, MMKVError, Mode, Status, Store, _raw
+import mhkv
+from mhkv import Configuration, Directory, Encryption, MMKVError, Mode, Status, Store, _raw
 
 HEADER = Path(__file__).parents[2] / "swift" / "Sources" / "CSwiftMMKV" / "include" / "swiftmmkv.h"
 
@@ -45,7 +45,7 @@ def opened() -> Iterator[list[Store]]:
 
 def open_in(opened: list[Store], directory: os.PathLike[str] | str, **options: object) -> Store:
     options.setdefault("mode", Mode.SINGLE_PROCESS)
-    store = swiftmmkv.open(directory, **options)  # type: ignore[call-overload]
+    store = mhkv.open(directory, **options)  # type: ignore[call-overload]
     opened.append(store)
     return store
 
@@ -108,14 +108,14 @@ def test_every_status_has_a_message_of_its_own() -> None:
 
 def test_an_empty_identifier_does_not_open(tmp_path: Path) -> None:
     with pytest.raises(MMKVError) as caught:
-        swiftmmkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, id="")
+        mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, id="")
 
     assert caught.value.status is Status.OPEN_FAILED
 
 
 def test_an_empty_directory_does_not_open() -> None:
     with pytest.raises(MMKVError) as caught:
-        swiftmmkv.open("", mode=Mode.SINGLE_PROCESS)
+        mhkv.open("", mode=Mode.SINGLE_PROCESS)
 
     assert caught.value.status is Status.OPEN_FAILED
 
@@ -123,28 +123,28 @@ def test_an_empty_directory_does_not_open() -> None:
 @pytest.mark.parametrize("key", [b"", b"k" * 17], ids=["empty", "longer than the cipher allows"])
 def test_a_key_of_the_wrong_length_does_not_open(tmp_path: Path, key: bytes) -> None:
     with pytest.raises(MMKVError) as caught:
-        swiftmmkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, encryption=Encryption.aes128(key))
+        mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, encryption=Encryption.aes128(key))
 
     assert caught.value.status is Status.INVALID_ENCRYPTION_KEY
 
 
 def test_a_store_does_not_open_with_another_key_than_its_own(tmp_path: Path) -> None:
     key = Encryption.aes128(b"secret")
-    with swiftmmkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, encryption=key) as store:
+    with mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, encryption=key) as store:
         assert store.set("key", "value")
 
-    failures: list[swiftmmkv.IntegrityFailure] = []
+    failures: list[mhkv.IntegrityFailure] = []
     with (
-        swiftmmkv.on_integrity_failure(failures.append),
+        mhkv.on_integrity_failure(failures.append),
         pytest.raises(MMKVError) as caught,
     ):
-        swiftmmkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, encryption=Encryption.aes128(b"other"))
+        mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, encryption=Encryption.aes128(b"other"))
 
     assert caught.value.status is Status.WRONG_ENCRYPTION_KEY
     assert [failure.kind for failure in failures] == [
-        swiftmmkv.IntegrityFailureKind.WRONG_ENCRYPTION_KEY
+        mhkv.IntegrityFailureKind.WRONG_ENCRYPTION_KEY
     ]
-    with swiftmmkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, encryption=key) as store:
+    with mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, encryption=key) as store:
         assert store.get("key", str) == "value"
 
 
@@ -172,7 +172,7 @@ def test_an_option_that_is_not_one_of_its_values_does_not_open(
     tmp_path: Path, option: dict[str, object]
 ) -> None:
     with pytest.raises(MMKVError) as caught:
-        swiftmmkv.open(Configuration(directory=tmp_path, **option))  # type: ignore[arg-type]
+        mhkv.open(Configuration(directory=tmp_path, **option))  # type: ignore[arg-type]
 
     assert caught.value.status is Status.INVALID_ARGUMENT
 
@@ -420,7 +420,7 @@ def test_stores_are_not_restored_where_no_directory_can_be(
 
 @pytest.fixture
 def suspended(tmp_path: Path) -> Iterator[Store]:
-    store = swiftmmkv.open(tmp_path / "stores", mode=Mode.MULTI_PROCESS, id="settings")
+    store = mhkv.open(tmp_path / "stores", mode=Mode.MULTI_PROCESS, id="settings")
     store.set("otp", "1", expiry=timedelta(hours=1))
     store.back_up(tmp_path / "backup")
     store.suspend()
@@ -454,7 +454,7 @@ def test_a_suspended_store_turns_away_what_reports_a_status(
 
 @pytest.mark.parametrize("operation", ["rekey", "disable_expiry", "back_up", "restore"])
 def test_a_closed_store_turns_away_what_reports_a_status(tmp_path: Path, operation: str) -> None:
-    store = swiftmmkv.open(tmp_path / "stores", mode=Mode.SINGLE_PROCESS, id="settings")
+    store = mhkv.open(tmp_path / "stores", mode=Mode.SINGLE_PROCESS, id="settings")
     store.set("key", "value")
     store.back_up(tmp_path / "backup")
     store.close()

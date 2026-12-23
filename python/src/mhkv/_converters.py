@@ -133,7 +133,7 @@ class Reader:
         return converter_of(type).read(self)
 
     def __repr__(self) -> str:
-        return f"<swiftmmkv.Reader of {self._key!r}>"
+        return f"<mhkv.Reader of {self._key!r}>"
 
 
 def _index(value: object) -> int:
@@ -243,7 +243,7 @@ class Writer:
         return bool(converter_of(type).write(self, value))
 
     def __repr__(self) -> str:
-        return f"<swiftmmkv.Writer of {self._key!r}>"
+        return f"<mhkv.Writer of {self._key!r}>"
 
 
 # MARK: - The converters the package has
@@ -268,7 +268,7 @@ class _Named[T]:
     def __repr__(self) -> str:
         if self._name.startswith("_"):
             return f"<the converter of {self._name[1:]}>"
-        return f"swiftmmkv.{self._name}"
+        return f"mhkv.{self._name}"
 
     def __reduce__(self) -> str:
         # Pickled by name, as a function is.
@@ -360,7 +360,7 @@ class _Coded[T]:
 
     def __repr__(self) -> str:
         kind = "text" if self._form is _str else "bytes"
-        return f"swiftmmkv.{kind}_converter({self._encode!r}, {self._decode!r})"
+        return f"mhkv.{kind}_converter({self._encode!r}, {self._decode!r})"
 
 
 def text_converter[T](encode: Callable[[T], str], decode: Callable[[str], T], /) -> Converter[T]:

@@ -11,12 +11,12 @@ from pathlib import Path
 
 import pytest
 
-import swiftmmkv
-from swiftmmkv import DefaultedKey, Encryption, Fields, Key, Mode, Store
+import mhkv
+from mhkv import DefaultedKey, Encryption, Fields, Key, Mode, Store
 
 USERNAME = Key("username", str)
 VOLUME = Key("volume", float, default=0.5)
-COUNT = Key("count", swiftmmkv.int32)
+COUNT = Key("count", mhkv.int32)
 
 
 class Color(enum.IntEnum):
@@ -28,14 +28,14 @@ class Color(enum.IntEnum):
 
 
 def test_a_key_has_its_name_and_converter() -> None:
-    key = Key("count", swiftmmkv.int32)
+    key = Key("count", mhkv.int32)
     assert key.name == "count"
-    assert key.converter is swiftmmkv.int32
+    assert key.converter is mhkv.int32
 
 
 def test_a_key_of_a_type_has_the_converter_of_the_type() -> None:
-    assert Key("count", int).converter is swiftmmkv.int64
-    assert Key("volume", float).converter is swiftmmkv.float64
+    assert Key("count", int).converter is mhkv.int64
+    assert Key("volume", float).converter is mhkv.float64
 
 
 def test_a_key_without_a_default_is_not_a_defaulted_key() -> None:
@@ -116,11 +116,11 @@ def test_an_attribute_of_a_key_cannot_be_deleted(attribute: str) -> None:
 
 
 def test_keys_with_the_same_name_and_converter_are_equal() -> None:
-    assert Key("count", swiftmmkv.int32) == Key("count", swiftmmkv.int32)
+    assert Key("count", mhkv.int32) == Key("count", mhkv.int32)
 
 
 def test_a_type_and_the_converter_it_names_make_equal_keys() -> None:
-    assert Key("count", int) == Key("count", swiftmmkv.int64)
+    assert Key("count", int) == Key("count", mhkv.int64)
 
 
 def test_keys_with_different_names_are_not_equal() -> None:
@@ -128,15 +128,15 @@ def test_keys_with_different_names_are_not_equal() -> None:
 
 
 def test_keys_with_different_converters_are_not_equal() -> None:
-    assert Key("count", swiftmmkv.int32) != Key("count", swiftmmkv.int64)
+    assert Key("count", mhkv.int32) != Key("count", mhkv.int64)
 
 
 def test_keys_with_equal_but_different_converters_are_not_equal() -> None:
     class Converter:
-        def read(self, reader: swiftmmkv.Reader) -> None:
+        def read(self, reader: mhkv.Reader) -> None:
             return None
 
-        def write(self, writer: swiftmmkv.Writer, value: object) -> bool:
+        def write(self, writer: mhkv.Writer, value: object) -> bool:
             return False
 
     assert Key("thing", Converter()) != Key("thing", Converter())
@@ -161,7 +161,7 @@ def test_a_key_is_not_equal_to_its_name() -> None:
 
 
 def test_equal_keys_have_equal_hashes() -> None:
-    assert hash(Key("count", int)) == hash(Key("count", swiftmmkv.int64))
+    assert hash(Key("count", int)) == hash(Key("count", mhkv.int64))
     assert hash(Key("volume", float, default=0.5)) == hash(Key("volume", float, default=0.5))
 
 
@@ -180,13 +180,11 @@ def test_a_defaulted_key_with_an_unhashable_default_is_hashable() -> None:
 
 
 def test_a_keys_repr_names_its_name_and_converter() -> None:
-    assert repr(Key("count", swiftmmkv.int32)) == "Key('count', swiftmmkv.int32)"
+    assert repr(Key("count", mhkv.int32)) == "Key('count', mhkv.int32)"
 
 
 def test_a_defaulted_keys_repr_names_its_default() -> None:
-    assert (
-        repr(Key("volume", float, default=0.5)) == "Key('volume', swiftmmkv.float64, default=0.5)"
-    )
+    assert repr(Key("volume", float, default=0.5)) == "Key('volume', mhkv.float64, default=0.5)"
 
 
 def test_a_keys_repr_names_a_built_in_types_converter() -> None:
@@ -201,14 +199,14 @@ def test_a_keys_repr_names_a_built_in_types_converter() -> None:
 @pytest.mark.parametrize(
     "key",
     [
-        Key("count", swiftmmkv.int32),
+        Key("count", mhkv.int32),
         Key("count", int),
         Key("username", str),
         Key("data", bytes),
         Key("flag", bool),
         Key("names", list[str]),
-        Key("count", swiftmmkv.number),
-        Key("settings", swiftmmkv.JSON),
+        Key("count", mhkv.number),
+        Key("settings", mhkv.JSON),
     ],
     ids=["int32", "int", "str", "bytes", "bool", "strings", "number", "json"],
 )
@@ -242,17 +240,17 @@ def test_a_pickled_key_reads_what_the_original_wrote(store: Store) -> None:
 
 
 def test_a_typed_key_reads_what_a_string_key_wrote(store: Store) -> None:
-    assert store.set("count", 7, swiftmmkv.int32)
+    assert store.set("count", 7, mhkv.int32)
     assert store.get(COUNT) == 7
 
 
 def test_a_string_key_reads_what_a_typed_key_wrote(store: Store) -> None:
     assert store.set(COUNT, 7)
-    assert store.get("count", swiftmmkv.int32) == 7
+    assert store.get("count", mhkv.int32) == 7
 
 
 def test_a_typed_key_writes_in_the_form_its_converter_names(store: Store) -> None:
-    assert store.set(Key("count", swiftmmkv.number), 7)
+    assert store.set(Key("count", mhkv.number), 7)
     assert store.get("count", float) == 7.0
 
 
@@ -367,7 +365,7 @@ def test_deleting_a_missing_key_is_not_an_error(store: Store) -> None:
 class Preferences(Fields):
     username = Key("username", str)
     volume = Key("volume", float, default=0.5)
-    count = Key("count", swiftmmkv.int32)
+    count = Key("count", mhkv.int32)
 
 
 @dataclass
@@ -393,7 +391,7 @@ def test_a_defaulted_field_of_a_missing_key_reads_its_default(store: Store) -> N
 
 def test_setting_a_field_writes_the_store(store: Store) -> None:
     Preferences(store).count = 3
-    assert store.get("count", swiftmmkv.int32) == 3
+    assert store.get("count", mhkv.int32) == 3
 
 
 def test_setting_a_field_to_none_removes_its_key(store: Store) -> None:
@@ -782,7 +780,7 @@ def test_clear_keeping_capacity_keeps_the_files_size(store: Store) -> None:
 
 @pytest.fixture
 def other_store() -> Iterator[Store]:
-    store = swiftmmkv.open_temporary(id="other")
+    store = mhkv.open_temporary(id="other")
     yield store
     store.close()
     store.directory.remove_all_stores()
@@ -790,10 +788,10 @@ def other_store() -> Iterator[Store]:
 
 def test_import_all_copies_every_key_and_value(store: Store, other_store: Store) -> None:
     assert other_store.set("a", "from source")
-    assert other_store.set("b", 2, swiftmmkv.int32)
+    assert other_store.set("b", 2, mhkv.int32)
     assert store.import_all(other_store) == 2
     assert store.get("a", str) == "from source"
-    assert store.get("b", swiftmmkv.int32) == 2
+    assert store.get("b", mhkv.int32) == 2
 
 
 def test_import_all_replaces_the_keys_the_store_has(store: Store, other_store: Store) -> None:
@@ -820,7 +818,7 @@ def test_import_all_of_an_empty_store_copies_nothing(store: Store, other_store: 
 
 
 def test_import_all_copies_across_modes_and_encryption(store: Store, tmp_path: Path) -> None:
-    with swiftmmkv.open(
+    with mhkv.open(
         tmp_path, mode=Mode.MULTI_PROCESS, encryption=Encryption.aes256("secret")
     ) as source:
         assert source.set("a", "secret value")
@@ -849,7 +847,7 @@ def test_set_many_of_nothing_reports_success(store: Store) -> None:
 
 
 def test_set_many_stores_every_value_as_the_type_named(store: Store) -> None:
-    assert store.set_many({"a": 1, "b": 2}, swiftmmkv.number) is True
+    assert store.set_many({"a": 1, "b": 2}, mhkv.number) is True
     assert store.get("a", float) == 1.0
     assert store.get("b", float) == 2.0
 

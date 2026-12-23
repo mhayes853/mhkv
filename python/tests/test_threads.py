@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from swiftmmkv import ChangeBatch, Directory, Key, Mode, Store
+from mhkv import ChangeBatch, Directory, Key, Mode, Store
 
 THREADS = 8
 #: How long any group of threads may take, in seconds.

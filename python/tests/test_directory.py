@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from swiftmmkv import ChangeBatch, Directory, MMKVError, Mode, Status, Store, StoreID
+from mhkv import ChangeBatch, Directory, MMKVError, Mode, Status, Store, StoreID
 
 
 @pytest.fixture

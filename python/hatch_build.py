@@ -28,7 +28,7 @@ def build_library() -> None:
     """Builds the library into the package, with the script every binding builds it with."""
     script = ROOT.parent / "Scripts" / "build-c-library.sh"
     built = subprocess.run([script], check=True, stdout=subprocess.PIPE, text=True)
-    library = ROOT / "src" / "swiftmmkv" / "_lib"
+    library = ROOT / "src" / "mhkv" / "_lib"
     library.mkdir(exist_ok=True)
     shutil.copy(built.stdout.strip(), library)
 

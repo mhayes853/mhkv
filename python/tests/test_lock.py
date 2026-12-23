@@ -10,8 +10,8 @@ from uuid import uuid4
 
 import pytest
 
-import swiftmmkv
-from swiftmmkv import ChangeBatch, Mode, Store, _raw, _store
+import mhkv
+from mhkv import ChangeBatch, Mode, Store, _raw, _store
 
 TIMEOUT = 5.0
 
@@ -19,7 +19,7 @@ TIMEOUT = 5.0
 @pytest.fixture
 def shared(store: Store) -> Iterator[Store]:
     """A second `Store` over the files of `store`."""
-    second = swiftmmkv.open(store.configuration)
+    second = mhkv.open(store.configuration)
     yield second
     second.close()
 
@@ -27,7 +27,7 @@ def shared(store: Store) -> Iterator[Store]:
 @pytest.fixture
 def multi_process(tmp_path: Path) -> Iterator[Store]:
     """A multi-process store, which is the only kind suspension does anything for."""
-    store = swiftmmkv.open(tmp_path / "mmkv", mode=Mode.MULTI_PROCESS, id=f"lock-{uuid4().hex}")
+    store = mhkv.open(tmp_path / "mmkv", mode=Mode.MULTI_PROCESS, id=f"lock-{uuid4().hex}")
     yield store
     store.resume()
     store.close()
@@ -292,7 +292,7 @@ def test_suspending_inside_a_locked_block_raises_and_does_not_suspend(
 def test_suspending_inside_a_block_entered_through_another_store_raises(
     multi_process: Store,
 ) -> None:
-    second = swiftmmkv.open(multi_process.configuration)
+    second = mhkv.open(multi_process.configuration)
     try:
         with second.locked():
             with pytest.raises(RuntimeError):

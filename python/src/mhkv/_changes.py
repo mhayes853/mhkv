@@ -150,7 +150,7 @@ class Subscription:
         self.cancel()
 
     def __repr__(self) -> str:
-        return f"<swiftmmkv.Subscription{' cancelled' if self._cancelled else ''}>"
+        return f"<mhkv.Subscription{' cancelled' if self._cancelled else ''}>"
 
 
 def subscribe(

@@ -272,7 +272,7 @@ jobs:
       # that only a machine with Xcode has.
       - name: Check the library needs nothing but the system's libraries
         run: |
-          library=python/src/swiftmmkv/_lib/libswiftmmkv.dylib
+          library=python/src/mhkv/_lib/libswiftmmkv.dylib
           otool -L "$library"
           if otool -L "$library" | tail -n +3 | grep -v -E '^[[:space:]]*/(usr/lib|System)/'; then
             echo "The library needs a library that macOS does not provide." >&2

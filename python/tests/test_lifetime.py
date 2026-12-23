@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-import swiftmmkv
-from swiftmmkv import ChangeBatch, Directory, Encryption, Key, MMKVError, Mode, Status, Store
+import mhkv
+from mhkv import ChangeBatch, Directory, Encryption, Key, MMKVError, Mode, Status, Store
 
 NAME = Key("name", str)
 VOLUME = Key("volume", float, default=0.5)
@@ -71,7 +71,7 @@ def test_a_closed_store_reads_typed_keys_as_missing(closed: Store) -> None:
 
 def test_a_closed_store_writes_nothing_and_says_so(closed: Store) -> None:
     assert closed.set("theme", "light") is False
-    assert closed.set("count", 4, swiftmmkv.int32) is False
+    assert closed.set("count", 4, mhkv.int32) is False
     assert closed.set(NAME, "other") is False
     assert closed.set("otp", "1", expiry=timedelta(hours=1)) is False
     assert closed.set_many({"a": 1, "b": 2}) is False
@@ -168,7 +168,7 @@ def test_closing_twice_is_harmless(store: Store) -> None:
 
 
 def test_a_with_block_closes_the_store(directory: Directory) -> None:
-    with swiftmmkv.open(directory, mode=Mode.SINGLE_PROCESS) as store:
+    with mhkv.open(directory, mode=Mode.SINGLE_PROCESS) as store:
         store.set("key", "value")
         assert not store.closed
 
@@ -178,7 +178,7 @@ def test_a_with_block_closes_the_store(directory: Directory) -> None:
 
 def test_a_with_block_closes_the_store_when_it_raises(directory: Directory) -> None:
     with pytest.raises(ZeroDivisionError):
-        with swiftmmkv.open(directory, mode=Mode.SINGLE_PROCESS) as store:
+        with mhkv.open(directory, mode=Mode.SINGLE_PROCESS) as store:
             store.set("key", "value")
             raise ZeroDivisionError
 
@@ -301,6 +301,6 @@ def test_a_store_is_not_made_by_calling_its_class() -> None:
 def test_a_store_repr_names_its_identifier_and_directory(directory: Directory) -> None:
     store = directory.open(mode=Mode.SINGLE_PROCESS, id="settings")
 
-    assert repr(store) == f"<swiftmmkv.Store 'settings' in {directory.path!r}>"
+    assert repr(store) == f"<mhkv.Store 'settings' in {directory.path!r}>"
     store.close()
-    assert repr(store) == f"<swiftmmkv.Store 'settings' in {directory.path!r} closed>"
+    assert repr(store) == f"<mhkv.Store 'settings' in {directory.path!r} closed>"

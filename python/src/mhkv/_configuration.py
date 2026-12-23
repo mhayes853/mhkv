@@ -73,7 +73,7 @@ class Encryption:
 
     ::
 
-        store = swiftmmkv.open(directory, mode=mode, encryption=Encryption.aes256(key))
+        store = mhkv.open(directory, mode=mode, encryption=Encryption.aes256(key))
 
     A key of the wrong length is reported when the store is opened, as an `MMKVError` with
     the status `Status.INVALID_ENCRYPTION_KEY`.
@@ -277,9 +277,9 @@ class Configuration:
     ::
 
         configuration = Configuration(directory="/var/lib/app/mmkv", mode=Mode.SINGLE_PROCESS)
-        store = swiftmmkv.open(configuration)
+        store = mhkv.open(configuration)
 
-    `swiftmmkv.open` takes the same fields as keyword arguments. `dataclasses.replace` makes
+    `mhkv.open` takes the same fields as keyword arguments. `dataclasses.replace` makes
     a configuration that differs in some of them.
 
     Nothing is checked here. A field with a value the library does not accept is reported

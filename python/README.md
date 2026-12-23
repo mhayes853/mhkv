@@ -1,6 +1,6 @@
-# swiftmmkv
+# mhkv
 
-Python bindings for [swift-mmkv](https://github.com/mhayes853/swift-mmkv), a Swift
+Python bindings for [mhkv](https://github.com/mhayes853/mhkv), a Swift
 implementation of [MMKV](https://github.com/Tencent/MMKV), Tencent's memory-mapped key-value store. The
 package reaches the store through the C interface of the Swift package, so a store written from
 Python can be read from Swift, and from an app that uses
@@ -8,10 +8,10 @@ Python can be read from Swift, and from an app that uses
 It depends on nothing beyond the standard library.
 
 ```python
-import swiftmmkv
-from swiftmmkv import Mode
+import mhkv
+from mhkv import Mode
 
-store = swiftmmkv.open("/var/lib/app/mmkv", mode=Mode.SINGLE_PROCESS)
+store = mhkv.open("/var/lib/app/mmkv", mode=Mode.SINGLE_PROCESS)
 
 store.set("username", "blob")
 store.set("volume", 0.8)
@@ -55,16 +55,16 @@ The package checks the version of the library's interface when it is imported, a
 
 ## Opening a store
 
-A store is a pair of files named after its identifier, inside a directory. `swiftmmkv.open`
+A store is a pair of files named after its identifier, inside a directory. `mhkv.open`
 takes the directory and the rest of the configuration as keyword arguments. Nothing is
 configured globally:
 
 ```python
 from datetime import timedelta
 
-from swiftmmkv import Encryption, Mode
+from mhkv import Encryption, Mode
 
-store = swiftmmkv.open(
+store = mhkv.open(
     "/var/lib/app/mmkv",
     mode=Mode.MULTI_PROCESS,
     id="session",
@@ -84,11 +84,11 @@ The same fields make a `Configuration`, a frozen dataclass that `open` also take
 ```python
 import dataclasses
 
-from swiftmmkv import Configuration
+from mhkv import Configuration
 
 configuration = Configuration(directory="/var/lib/app/mmkv", mode=Mode.SINGLE_PROCESS)
-store = swiftmmkv.open(configuration)
-reader = swiftmmkv.open(dataclasses.replace(configuration, id="logs", read_only=True))
+store = mhkv.open(configuration)
+reader = mhkv.open(dataclasses.replace(configuration, id="logs", read_only=True))
 ```
 
 The fields are `directory`, `mode`, `id`, `read_only`, `encryption`, `expected_capacity`,
@@ -103,8 +103,8 @@ For a store that does not need to last, such as a test's, `open_temporary` opens
 single-process store in a new temporary directory, so it starts empty:
 
 ```python
-store = swiftmmkv.open_temporary()
-store = swiftmmkv.open(dataclasses.replace(Configuration.temporary(), mode=Mode.MULTI_PROCESS))
+store = mhkv.open_temporary()
+store = mhkv.open(dataclasses.replace(Configuration.temporary(), mode=Mode.MULTI_PROCESS))
 ```
 
 ## Closing a store
@@ -113,7 +113,7 @@ store = swiftmmkv.open(dataclasses.replace(Configuration.temporary(), mode=Mode.
 out:
 
 ```python
-with swiftmmkv.open("/var/lib/app/mmkv", mode=Mode.SINGLE_PROCESS) as store:
+with mhkv.open("/var/lib/app/mmkv", mode=Mode.SINGLE_PROCESS) as store:
     store.set("username", "blob")
 
 store.closed  # True
@@ -146,10 +146,10 @@ These are the types the store has:
 | Python | Stored as |
 | --- | --- |
 | `bool` | A boolean |
-| `int`, `swiftmmkv.int64` | A 64-bit signed integer |
-| `swiftmmkv.int32`, `swiftmmkv.uint32`, `swiftmmkv.uint64` | An integer of that size |
-| `float`, `swiftmmkv.float64` | A 64-bit float |
-| `swiftmmkv.float32` | A 32-bit float |
+| `int`, `mhkv.int64` | A 64-bit signed integer |
+| `mhkv.int32`, `mhkv.uint32`, `mhkv.uint64` | An integer of that size |
+| `float`, `mhkv.float64` | A 64-bit float |
+| `mhkv.float32` | A 32-bit float |
 | `str` | A UTF-8 string |
 | `bytes` | Bytes |
 | `list[str]` | A list of strings |
@@ -157,8 +157,8 @@ These are the types the store has:
 A read names the type, and a write names it when the value's own type does not say it:
 
 ```python
-store.set("retries", 3, swiftmmkv.int32)
-store.get("retries", swiftmmkv.int32)  # 3
+store.set("retries", 3, mhkv.int32)
+store.get("retries", mhkv.int32)  # 3
 
 store.set("avatar", bytearray(b"\x89PNG"))
 store.get("avatar", bytes)  # b"\x89PNG"
@@ -224,7 +224,7 @@ key and value are larger than the store's `item_size_limit`. A write raises only
 that is wrong whatever state the store is in:
 
 - `TypeError` for a value that is not of the type named.
-- `OverflowError` for a number the type cannot hold, such as `2**40` as `swiftmmkv.int32`.
+- `OverflowError` for a number the type cannot hold, such as `2**40` as `mhkv.int32`.
 - `ValueError` for a key that contains U+0000.
 
 `set_many` writes several values under one lock, as one operation, and returns whether the store
@@ -232,7 +232,7 @@ took all of them. With a type, every value is stored as that:
 
 ```python
 store.set_many({"score.1": 10.0, "score.2": 12.5})
-store.set_many({"width": 800, "height": 600}, swiftmmkv.int32)
+store.set_many({"width": 800, "height": 600}, mhkv.int32)
 store.get_many(["score.1", "score.2"], float)  # {"score.1": 10.0, "score.2": 12.5}
 ```
 
@@ -246,7 +246,7 @@ removing stores, backing up and restoring, `rekey` and `disable_expiry`. The err
 status as a `Status`, the number the library reported as `code`, and a `message`:
 
 ```python
-from swiftmmkv import MMKVError, Status
+from mhkv import MMKVError, Status
 
 try:
     directory.remove_store("session")
@@ -307,7 +307,7 @@ A `Key` writes a key's name and the type of its value once, so that every use ag
 `default`, it is a `DefaultedKey`, which reads the default in place of `None`:
 
 ```python
-from swiftmmkv import Key
+from mhkv import Key
 
 USERNAME = Key("username", str)
 VOLUME = Key("volume", float, default=0.5)
@@ -339,7 +339,7 @@ and writes like a field, and setting it to `None` removes it. `Fields` is a base
 provides the `store`:
 
 ```python
-from swiftmmkv import Fields
+from mhkv import Fields
 
 
 class Preferences(Fields):
@@ -368,7 +368,7 @@ through a `Writer`, in one of the forms of [Values](#values), and reads it back 
 ```python
 from dataclasses import dataclass
 
-from swiftmmkv import Reader, Writer
+from mhkv import Reader, Writer
 
 
 @dataclass(frozen=True)
@@ -434,12 +434,12 @@ store.get("window", Size)  # Size(width=800, height=600)
 
 ### JSON
 
-`swiftmmkv.JSON` stores anything the `json` module can write as a JSON string, which is how React
+`mhkv.JSON` stores anything the `json` module can write as a JSON string, which is how React
 Native apps store objects:
 
 ```python
-store.set("settings", {"theme": "dark", "fontSize": 16}, swiftmmkv.JSON)
-store.get("settings", swiftmmkv.JSON)  # {"theme": "dark", "fontSize": 16}
+store.set("settings", {"theme": "dark", "fontSize": 16}, mhkv.JSON)
+store.get("settings", mhkv.JSON)  # {"theme": "dark", "fontSize": 16}
 ```
 
 A value `json` cannot write raises its `TypeError` and stores nothing, and a stored string that
@@ -448,14 +448,14 @@ missing key does.
 
 ### Numbers
 
-`swiftmmkv.number` stores an `int` as a 64-bit float, which is the only number JavaScript reads.
+`mhkv.number` stores an `int` as a 64-bit float, which is the only number JavaScript reads.
 Use it for an integer that react-native-mmkv also reads or writes:
 
 ```python
-LAUNCHES = Key("launches", swiftmmkv.number, default=0)
+LAUNCHES = Key("launches", mhkv.number, default=0)
 
 store[LAUNCHES] += 1
-store.set("count", 5, swiftmmkv.number)
+store.set("count", 5, mhkv.number)
 ```
 
 An integer beyond 2 to the power of 53, which a 64-bit float cannot hold exactly, is not stored:
@@ -470,7 +470,7 @@ serialization library, which the package does not depend on. With pydantic:
 ```python
 from pydantic import BaseModel
 
-from swiftmmkv import text_converter
+from mhkv import text_converter
 
 
 class Settings(BaseModel):
@@ -526,7 +526,7 @@ aware `datetime`, or an `Expiry`:
 ```python
 from datetime import datetime, timedelta, timezone
 
-from swiftmmkv import Expiry
+from mhkv import Expiry
 
 store.set("otp", "123456", expiry=timedelta(seconds=30))
 store.set("token", token, expiry=datetime(2030, 1, 1, tzinfo=timezone.utc))
@@ -589,7 +589,7 @@ with store.locked() as is_locked:
 ## Change listeners
 
 ```python
-from swiftmmkv import ChangeBatch
+from mhkv import ChangeBatch
 
 
 def on_change(batch: ChangeBatch) -> None:
@@ -613,7 +613,7 @@ whose keys the store could not identify.
 
 `batch.is_external` says another process, or another copy of MMKV, made the change. While it has
 listeners, a multi-process store watches for such changes by itself: it is notified of those made
-through swift-mmkv, and looks for those of other writers every 250 ms.
+through mhkv, and looks for those of other writers every 250 ms.
 
 A batch is a copy, and can be kept after the listener returns. It holds no values: `batch.get`
 reads the store, as `store.get` does, and gives what the store holds when it is called.
@@ -699,7 +699,7 @@ is a path and nothing more, so making one touches no file, and it can be passed 
 is taken:
 
 ```python
-from swiftmmkv import Directory
+from mhkv import Directory
 
 directory = Directory("/var/lib/app/mmkv")
 
@@ -713,7 +713,7 @@ Stores are named by identifiers. `StoreID` is a `str`, and a home for an app's s
 react-native-mmkv:
 
 ```python
-from swiftmmkv import StoreID
+from mhkv import StoreID
 
 
 class Stores:
@@ -796,13 +796,13 @@ if store.byte_size > 4 * 1024 * 1024:
 ## Logging and integrity failures
 
 MMKV logs when something goes wrong with a store's files. Its messages go to the `logging` logger
-named `swiftmmkv` from the moment the package is imported. A record has the level of its message,
+named `mhkv` from the moment the package is imported. A record has the level of its message,
 and the library's source file, function and line as its `pathname`, `funcName` and `lineno`.
 
 ```python
 import logging
 
-logging.getLogger("swiftmmkv").setLevel(logging.ERROR)  # MMKV's errors, without its warnings
+logging.getLogger("mhkv").setLevel(logging.ERROR)  # MMKV's errors, without its warnings
 ```
 
 `set_log_level` decides which messages MMKV makes at all, for every store in the process, and
@@ -810,18 +810,18 @@ starts at `LogLevel.WARNING`. The logger then filters them by its own level, so 
 messages set both:
 
 ```python
-import swiftmmkv
-from swiftmmkv import LogLevel
+import mhkv
+from mhkv import LogLevel
 
-swiftmmkv.set_log_level(LogLevel.INFO)  # LogLevel.NONE logs nothing
-swiftmmkv.logger.setLevel(logging.INFO)
+mhkv.set_log_level(LogLevel.INFO)  # LogLevel.NONE logs nothing
+mhkv.logger.setLevel(logging.INFO)
 ```
 
 `set_log_handler` sends every message to a function in place of the logger, and
 `set_log_handler(None)` sends them to the logger again:
 
 ```python
-swiftmmkv.set_log_handler(lambda message: print(message.level.name, message.text))
+mhkv.set_log_handler(lambda message: print(message.level.name, message.text))
 ```
 
 A store's file can fail its integrity check after the process is killed in the middle of a write.
@@ -829,11 +829,11 @@ The store's `recovery` setting decides what becomes of the contents; to be told 
 subscribe before opening the stores:
 
 ```python
-def on_failure(failure: swiftmmkv.IntegrityFailure) -> None:
+def on_failure(failure: mhkv.IntegrityFailure) -> None:
     logging.error("Store %s failed its %s check", failure.id, failure.kind.name)
 
 
-subscription = swiftmmkv.on_integrity_failure(on_failure)
+subscription = mhkv.on_integrity_failure(on_failure)
 ```
 
 A failure carries the store's identifier alone, so stores with the same identifier in different
@@ -858,12 +858,12 @@ them. That includes the workers of `multiprocessing`, each of which opens the st
 ```python
 import multiprocessing
 
-import swiftmmkv
-from swiftmmkv import Mode
+import mhkv
+from mhkv import Mode
 
 
 def work(directory: str) -> None:
-    store = swiftmmkv.open(directory, mode=Mode.MULTI_PROCESS, id="jobs")
+    store = mhkv.open(directory, mode=Mode.MULTI_PROCESS, id="jobs")
     with store.locked():
         done = store.get("done", int, default=0)
         store.set("done", done + 1)
@@ -873,7 +873,7 @@ if __name__ == "__main__":
     with multiprocessing.Pool(4) as pool:
         pool.map(work, ["/var/lib/app/mmkv"] * 100)
 
-    store = swiftmmkv.open("/var/lib/app/mmkv", mode=Mode.MULTI_PROCESS, id="jobs")
+    store = mhkv.open("/var/lib/app/mmkv", mode=Mode.MULTI_PROCESS, id="jobs")
     store.get("done", int)  # 100
 ```
 
@@ -891,7 +891,7 @@ at once, both must open it in multi-process mode. A side in single-process mode 
 file or looks for changes, and writes are lost.
 
 ```python
-store = swiftmmkv.open(directory, mode=Mode.MULTI_PROCESS, id=StoreID.DEFAULT)
+store = mhkv.open(directory, mode=Mode.MULTI_PROCESS, id=StoreID.DEFAULT)
 ```
 
 ```ts
@@ -904,18 +904,18 @@ The file records no types, so each side reads a key with the type the other wrot
 | JavaScript | Swift | Python |
 | --- | --- | --- |
 | `boolean` | `Bool` | `bool` |
-| `number` | `Double`, `Int.MMKVNumber` | `float`, `swiftmmkv.number` |
+| `number` | `Double`, `Int.MMKVNumber` | `float`, `mhkv.number` |
 | `string` | `String` | `str` |
 | `ArrayBuffer` | `[UInt8]`, `Data` | `bytes` |
-| `JSON.stringify(object)` | `decode(_:forKey:)`, `encode(_:forKey:)` | `swiftmmkv.JSON`, or a `text_converter` |
-| | `Int`, `Int64` | `int`, `swiftmmkv.int64` |
-| | `Int32`, `UInt32`, `UInt64` | `swiftmmkv.int32`, `swiftmmkv.uint32`, `swiftmmkv.uint64` |
-| | `Float` | `swiftmmkv.float32` |
+| `JSON.stringify(object)` | `decode(_:forKey:)`, `encode(_:forKey:)` | `mhkv.JSON`, or a `text_converter` |
+| | `Int`, `Int64` | `int`, `mhkv.int64` |
+| | `Int32`, `UInt32`, `UInt64` | `mhkv.int32`, `mhkv.uint32`, `mhkv.uint64` |
+| | `Float` | `mhkv.float32` |
 | | `[String]` | `list[str]` |
 
 - An `int` written without a type is a 64-bit integer, which JavaScript cannot read, and a number
   JavaScript wrote reads as a wrong number as an `int`: `5` reads as `0`. For an integer that
-  JavaScript also uses, name `swiftmmkv.number` or store a `float`.
+  JavaScript also uses, name `mhkv.number` or store a `float`.
 - An encrypted store opens with the same key. `Encryption.aes128` and `Encryption.aes256` take a
   `str` as its UTF-8, which is how react-native-mmkv passes its `encryptionKey`.
 - Swift's `encode(_:intoKeysUnder:)` stores a value with a key for each property. This package has
@@ -968,7 +968,7 @@ The core depends on nothing beyond the standard library. There are no optional e
 the package has no integration with another library to make optional: pydantic, msgpack and the
 like go through `text_converter` and `bytes_converter`, chosen by the caller.
 
-The raw layer, which mirrors `swiftmmkv.h` name for name, is `swiftmmkv._raw`. It is not public,
+The raw layer, which mirrors `swiftmmkv.h` name for name, is `mhkv._raw`. It is not public,
 and is there for the package itself and its tests.
 
 ## Developing
@@ -977,11 +977,11 @@ and is there for the package itself and its tests.
 cd python
 uv sync
 uv run pytest
-uv run python hatch_build.py  # rebuilds the library into src/swiftmmkv/_lib
+uv run python hatch_build.py  # rebuilds the library into src/mhkv/_lib
 ```
 
 `uv sync` installs the package in editable form, which loads the library from
-`src/swiftmmkv/_lib`. `python hatch_build.py` builds the library there, with
+`src/mhkv/_lib`. `python hatch_build.py` builds the library there, with
 `Scripts/build-c-library.sh`; run it again after a change to the Swift package. `uvx mypy` checks the types, and `uvx ruff check` and
 `uvx ruff format --check` the style, as the CI job does. The tests that read
 stores the Swift tests wrote run only when `SWIFTMMKV_INTEROP_DIRECTORY` names the directory

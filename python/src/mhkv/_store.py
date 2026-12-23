@@ -74,14 +74,14 @@ def _typed(key: Any, type: Any) -> tuple[str, bytes, Converter[Any], Any]:
 class Store:
     """An open store: keys and their values, in a pair of memory-mapped files.
 
-    `swiftmmkv.open` makes one::
+    `mhkv.open` makes one::
 
-        with swiftmmkv.open("/var/lib/app/mmkv", mode=Mode.SINGLE_PROCESS) as store:
+        with mhkv.open("/var/lib/app/mmkv", mode=Mode.SINGLE_PROCESS) as store:
             store.set("username", "blob")
             store.get("username", str)
 
     **Types.** The files record no types, so a value is read by naming the type it was
-    written with: a type such as `str`, a converter such as `swiftmmkv.int32`, or a `Key`.
+    written with: a type such as `str`, a converter such as `mhkv.int32`, or a `Key`.
     A read of a key that has no value is `None`, which no stored value is.
 
     **Threads.** A store can be used from any thread at once, and so can every other object
@@ -112,7 +112,7 @@ class Store:
     _files: tuple[str, str]
 
     def __init__(self) -> None:
-        raise TypeError("A Store is made with swiftmmkv.open, and not by calling its class.")
+        raise TypeError("A Store is made with mhkv.open, and not by calling its class.")
 
     @classmethod
     def _make(cls, configuration: Configuration, handle: int) -> Store:
@@ -207,7 +207,7 @@ class Store:
         ::
 
             store.set("username", "blob")
-            store.set("retries", 3, swiftmmkv.int32)
+            store.set("retries", 3, mhkv.int32)
             store.set(VOLUME, 0.8)
             store.set("otp", "123456", expiry=timedelta(seconds=30))
 
@@ -217,7 +217,7 @@ class Store:
         sequence of strings.
 
         An integer is stored in its own form, which JavaScript cannot read. For an integer
-        that react-native-mmkv also reads, name `swiftmmkv.number`.
+        that react-native-mmkv also reads, name `mhkv.number`.
 
         `expiry` says how long the value is kept: an `Expiry`, a `timedelta`, or an aware
         `datetime`. Without one the value has the store's default expiry, which is to keep
@@ -254,7 +254,7 @@ class Store:
         ::
 
             store.get("username", str)                # str | None
-            store.get("retries", swiftmmkv.int32)     # int | None
+            store.get("retries", mhkv.int32)     # int | None
             store.get("volume", float, default=1.0)   # float
             store.get(USERNAME)                       # the type the key names
 
@@ -267,7 +267,7 @@ class Store:
 
         The store records no types, so read a key as the type it was written as. Another
         type reads as a wrong value or as `None`, and not as an error. What a converter
-        raises, such as `json.JSONDecodeError` from `swiftmmkv.JSON`, is raised from here.
+        raises, such as `json.JSONDecodeError` from `mhkv.JSON`, is raised from here.
         """
         name, c_key, converter, key_default = _typed(key, type)
         value = converter.read(Reader(self, name, c_key))
@@ -796,7 +796,7 @@ class Store:
     def __repr__(self) -> str:
         state = " closed" if self.closed else ""
         directory = os.fspath(self._configuration.directory)
-        return f"<swiftmmkv.Store {str(self._configuration.id)!r} in {directory!r}{state}>"
+        return f"<mhkv.Store {str(self._configuration.id)!r} in {directory!r}{state}>"
 
 
 # MARK: - Opening
@@ -811,9 +811,9 @@ def open(directory: Configuration | StrPath, /, **options: Any) -> Store:
 
     ::
 
-        store = swiftmmkv.open("/var/lib/app/mmkv", mode=Mode.SINGLE_PROCESS)
-        store = swiftmmkv.open(directory, mode=Mode.MULTI_PROCESS, id="session")
-        store = swiftmmkv.open(configuration)
+        store = mhkv.open("/var/lib/app/mmkv", mode=Mode.SINGLE_PROCESS)
+        store = mhkv.open(directory, mode=Mode.MULTI_PROCESS, id="session")
+        store = mhkv.open(configuration)
 
     The keyword arguments are the fields of `Configuration`, which documents each of them,
     and a `Configuration` can be passed in their place. `mode` has no default, because the

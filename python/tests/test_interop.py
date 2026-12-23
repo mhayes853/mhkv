@@ -16,8 +16,8 @@ from typing import Any
 
 import pytest
 
-import swiftmmkv
-from swiftmmkv import Encryption, Mode, Store
+import mhkv
+from mhkv import Encryption, Mode, Store
 
 DIRECTORY = os.environ.get("SWIFTMMKV_INTEROP_DIRECTORY")
 
@@ -28,23 +28,23 @@ pytestmark = pytest.mark.skipif(
 #: Each key, how its value is stored, and its value.
 VALUES: list[tuple[str, Any, Any]] = [
     ("bool", bool, True),
-    ("int32", swiftmmkv.int32, -(2**31)),
-    ("uint32", swiftmmkv.uint32, 2**32 - 1),
-    ("int64", swiftmmkv.int64, -(2**63)),
-    ("uint64", swiftmmkv.uint64, 2**64 - 1),
-    ("float", swiftmmkv.float32, 1.5),
-    ("double", swiftmmkv.float64, math.pi),
+    ("int32", mhkv.int32, -(2**31)),
+    ("uint32", mhkv.uint32, 2**32 - 1),
+    ("int64", mhkv.int64, -(2**63)),
+    ("uint64", mhkv.uint64, 2**64 - 1),
+    ("float", mhkv.float32, 1.5),
+    ("double", mhkv.float64, math.pi),
     ("string", str, "blob ✓ 日本語"),
     ("empty", str, ""),
     ("bytes", bytes, bytes([0, 1, 2, 254, 255])),
     ("strings", list[str], ["a", "", "ç"]),
-    ("number", swiftmmkv.number, 42),
+    ("number", mhkv.number, 42),
 ]
 
 
 def open_store(id: str, is_encrypted: bool) -> Store:
     assert DIRECTORY is not None
-    return swiftmmkv.open(
+    return mhkv.open(
         DIRECTORY,
         mode=Mode.SINGLE_PROCESS,
         id=f"{id}-encrypted" if is_encrypted else id,

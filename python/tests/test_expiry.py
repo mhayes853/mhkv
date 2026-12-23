@@ -14,8 +14,8 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-import swiftmmkv
-from swiftmmkv import Directory, Expiry, Key, Mode, Store
+import mhkv
+from mhkv import Directory, Expiry, Key, Mode, Store
 
 SHORT = timedelta(seconds=1)
 LONG = timedelta(hours=1)
@@ -247,7 +247,7 @@ def test_expiry_enabled_is_kept_by_the_files(directory: Directory) -> None:
 # MARK: - Writes that wait for their values to expire
 
 NOTE = Key("note", str)
-COUNT = Key("count", swiftmmkv.int32)
+COUNT = Key("count", mhkv.int32)
 
 
 @dataclass
@@ -256,7 +256,7 @@ class Point:
     y: int
 
 
-POINT = swiftmmkv.text_converter(
+POINT = mhkv.text_converter(
     lambda point: f"{point.x},{point.y}",
     lambda text: Point(*map(int, text.split(","))),
 )
@@ -276,8 +276,8 @@ def expired(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Expired]:
     """Two stores whose short-lived values were all written at once, and have had time to
     expire."""
     root = tmp_path_factory.mktemp("expiry")
-    store = swiftmmkv.open(root, mode=Mode.SINGLE_PROCESS, id="plain")
-    defaulted = swiftmmkv.open(root, mode=Mode.SINGLE_PROCESS, id="defaulted", default_expiry=SHORT)
+    store = mhkv.open(root, mode=Mode.SINGLE_PROCESS, id="plain")
+    defaulted = mhkv.open(root, mode=Mode.SINGLE_PROCESS, id="defaulted", default_expiry=SHORT)
 
     now = datetime.now(UTC)
     store.set("kept", "value")
@@ -287,11 +287,11 @@ def expired(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Expired]:
     store.set("short.timedelta", "value", expiry=SHORT)
     store.set("short.datetime", "value", expiry=now + SHORT)
     store.set("short.seconds", "value", expiry=Expiry.at(seconds_since_1970=now.timestamp() + 1))
-    store.set("short.int", 7, swiftmmkv.int64, expiry=SHORT)
+    store.set("short.int", 7, mhkv.int64, expiry=SHORT)
     store.set(NOTE, "value", expiry=SHORT)
     store.set(COUNT, 3, expiry=SHORT)
     store.set_many({"short.many.1": "a", "short.many.2": "b"}, expiry=SHORT)
-    store.set("short.json", {"x": 1}, swiftmmkv.JSON, expiry=SHORT)
+    store.set("short.json", {"x": 1}, mhkv.JSON, expiry=SHORT)
     store.set("short.converter", Point(1, 2), POINT, expiry=SHORT)
 
     defaulted.set("short", "value")
@@ -335,8 +335,8 @@ def test_an_expired_value_reads_as_missing(expired: Expired) -> None:
     store = expired.store
 
     assert store.get("short.expiry", str) is None
-    assert store.get("short.int", swiftmmkv.int64) is None
-    assert store.get("short.json", swiftmmkv.JSON) is None
+    assert store.get("short.int", mhkv.int64) is None
+    assert store.get("short.json", mhkv.JSON) is None
     assert store.get("short.converter", POINT) is None
     assert store.value_size("short.expiry") is None
 

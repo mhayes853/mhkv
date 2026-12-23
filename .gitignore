@@ -6,7 +6,7 @@ Package.resolved
 .benchmarkBaselines/
 
 # The Python binding
-python/src/swiftmmkv/_lib/
+python/src/mhkv/_lib/
 python/dist/
 python/.venv/
 python/uv.lock

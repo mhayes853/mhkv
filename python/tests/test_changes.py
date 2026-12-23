@@ -17,8 +17,8 @@ from uuid import uuid4
 
 import pytest
 
-import swiftmmkv
-from swiftmmkv import ChangeBatch, Key, Mode, Store, Subscription
+import mhkv
+from mhkv import ChangeBatch, Key, Mode, Store, Subscription
 
 TIMEOUT = 5.0
 
@@ -30,7 +30,7 @@ class Boom(Exception):
 @pytest.fixture
 def shared(store: Store) -> Iterator[Store]:
     """A second `Store` over the files of `store`."""
-    second = swiftmmkv.open(store.configuration)
+    second = mhkv.open(store.configuration)
     yield second
     second.close()
 
@@ -38,7 +38,7 @@ def shared(store: Store) -> Iterator[Store]:
 @pytest.fixture
 def multi_process(tmp_path: Path) -> Iterator[Store]:
     """A multi-process store with an identifier no other test uses."""
-    store = swiftmmkv.open(tmp_path / "mmkv", mode=Mode.MULTI_PROCESS, id=f"changes-{uuid4().hex}")
+    store = mhkv.open(tmp_path / "mmkv", mode=Mode.MULTI_PROCESS, id=f"changes-{uuid4().hex}")
     # The files are created when the store is first used.
     store.set("opened", True)
     yield store
@@ -58,8 +58,8 @@ def write_from_another_process(store: Store, key: str, value: str) -> None:
     """Writes `value` under `key` of the files of `store`, from a child process."""
     configuration = store.configuration
     code = (
-        "import sys, swiftmmkv\n"
-        "store = swiftmmkv.open(sys.argv[1], mode=swiftmmkv.Mode.MULTI_PROCESS, id=sys.argv[2])\n"
+        "import sys, mhkv\n"
+        "store = mhkv.open(sys.argv[1], mode=mhkv.Mode.MULTI_PROCESS, id=sys.argv[2])\n"
         "assert store.set(sys.argv[3], sys.argv[4])\n"
         "store.close()\n"
     )
@@ -269,7 +269,7 @@ def test_a_batch_reads_a_string_key_with_a_default(store: Store) -> None:
 
 
 def test_a_batch_reads_a_typed_key(store: Store) -> None:
-    count = Key("count", swiftmmkv.int32)
+    count = Key("count", mhkv.int32)
     batches: list[ChangeBatch] = []
     with store.subscribe(batches.append):
         store[count] = 3
@@ -503,12 +503,12 @@ def test_cancelling_a_subscription_twice_is_harmless(store: Store) -> None:
 def test_a_subscription_says_whether_it_is_cancelled(store: Store) -> None:
     subscription = store.subscribe(lambda batch: None)
     assert not subscription.cancelled
-    assert repr(subscription) == "<swiftmmkv.Subscription>"
+    assert repr(subscription) == "<mhkv.Subscription>"
 
     subscription.cancel()
 
     assert subscription.cancelled
-    assert repr(subscription) == "<swiftmmkv.Subscription cancelled>"
+    assert repr(subscription) == "<mhkv.Subscription cancelled>"
 
 
 def test_a_subscription_cancels_at_the_end_of_a_with_block(store: Store) -> None:
@@ -751,10 +751,10 @@ def test_observing_a_string_key_gives_its_value_after_each_change(store: Store) 
 
 
 def test_observing_a_string_key_reads_it_with_its_converter(store: Store) -> None:
-    store.set("count", 7, swiftmmkv.int32)
+    store.set("count", 7, mhkv.int32)
     values: list[int | None] = []
-    with store.observe("count", swiftmmkv.int32, values.append):
-        store.set("count", 8, swiftmmkv.int32)
+    with store.observe("count", mhkv.int32, values.append):
+        store.set("count", 8, mhkv.int32)
 
     assert values == [7, 8]
 
@@ -815,7 +815,7 @@ def test_observing_hands_a_first_value_that_cannot_be_read_to_on_error(store: St
     store.set("settings", "not json")
     values: list[Any] = []
     errors: list[Exception] = []
-    with store.observe("settings", swiftmmkv.JSON, values.append, on_error=errors.append):
+    with store.observe("settings", mhkv.JSON, values.append, on_error=errors.append):
         assert values == []
         assert len(errors) == 1
         assert isinstance(errors[0], json.JSONDecodeError)
@@ -824,7 +824,7 @@ def test_observing_hands_a_first_value_that_cannot_be_read_to_on_error(store: St
 def test_observing_carries_on_after_a_value_that_cannot_be_read(store: Store) -> None:
     values: list[Any] = []
     errors: list[Exception] = []
-    with store.observe("settings", swiftmmkv.JSON, values.append, on_error=errors.append):
+    with store.observe("settings", mhkv.JSON, values.append, on_error=errors.append):
         store.set("settings", "not json")
         store.set("settings", '{"theme": "dark"}')
 
@@ -838,7 +838,7 @@ def test_observing_without_on_error_raises_the_error_of_the_first_read(store: St
     values: list[Any] = []
 
     with pytest.raises(json.JSONDecodeError):
-        store.observe("settings", swiftmmkv.JSON, values.append)
+        store.observe("settings", mhkv.JSON, values.append)
 
     store.set("settings", '{"theme": "dark"}')
     assert values == []
@@ -848,7 +848,7 @@ def test_observing_without_on_error_hands_a_later_error_to_the_unraisable_hook(
     store: Store, unraisable: list[Any]
 ) -> None:
     values: list[Any] = []
-    with store.observe("settings", swiftmmkv.JSON, values.append):
+    with store.observe("settings", mhkv.JSON, values.append):
         store.set("settings", "not json")
         store.set("settings", "[1]")
 
@@ -875,7 +875,7 @@ def test_an_error_on_value_raises_at_once_comes_out_of_observe(store: Store) -> 
 
 
 def test_an_integrity_failure_subscription_can_be_cancelled_twice() -> None:
-    subscription = swiftmmkv.on_integrity_failure(lambda failure: None)
+    subscription = mhkv.on_integrity_failure(lambda failure: None)
     assert isinstance(subscription, Subscription)
     assert not subscription.cancelled
 
@@ -887,4 +887,4 @@ def test_an_integrity_failure_subscription_can_be_cancelled_twice() -> None:
 
 def test_an_integrity_failure_callback_must_be_callable() -> None:
     with pytest.raises(TypeError):
-        swiftmmkv.on_integrity_failure("not a callback")  # type: ignore[arg-type]
+        mhkv.on_integrity_failure("not a callback")  # type: ignore[arg-type]

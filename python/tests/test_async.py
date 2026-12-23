@@ -14,8 +14,8 @@ from uuid import uuid4
 
 import pytest
 
-import swiftmmkv
-from swiftmmkv import ChangeBatch, Key, Mode, Store, _changes
+import mhkv
+from mhkv import ChangeBatch, Key, Mode, Store, _changes
 
 TIMEOUT = 5.0
 
@@ -23,7 +23,7 @@ TIMEOUT = 5.0
 @pytest.fixture
 def multi_process(tmp_path: Path) -> Iterator[Store]:
     """A multi-process store, which is the only kind suspension does anything for."""
-    store = swiftmmkv.open(tmp_path / "mmkv", mode=Mode.MULTI_PROCESS, id=f"async-{uuid4().hex}")
+    store = mhkv.open(tmp_path / "mmkv", mode=Mode.MULTI_PROCESS, id=f"async-{uuid4().hex}")
     store.set("opened", True)
     yield store
     store.resume()
@@ -524,10 +524,10 @@ def test_values_of_a_defaulted_key_yields_its_default_for_a_missing_value(
 
 
 def test_values_reads_with_the_converter_it_is_given(store: Store) -> None:
-    store.set("count", 7, swiftmmkv.uint32)
+    store.set("count", 7, mhkv.uint32)
 
     async def main() -> int | None:
-        values = store.values("count", swiftmmkv.uint32)
+        values = store.values("count", mhkv.uint32)
         value = await next_of(values)
         await values.aclose()
         return value
@@ -546,7 +546,7 @@ def test_values_raises_the_converters_error_and_then_ends(store: Store) -> None:
     store.set("settings", "not json")
 
     async def main() -> bool:
-        values = store.values("settings", swiftmmkv.JSON)
+        values = store.values("settings", mhkv.JSON)
         with pytest.raises(json.JSONDecodeError):
             await next_of(values)
         return await ends(values)
@@ -558,7 +558,7 @@ def test_values_raises_the_converters_error_for_a_later_value(store: Store) -> N
     store.set("settings", "[]")
 
     async def main() -> bool:
-        values = store.values("settings", swiftmmkv.JSON)
+        values = store.values("settings", mhkv.JSON)
         assert await next_of(values) == []
         store.set("settings", "not json")
         with pytest.raises(json.JSONDecodeError):

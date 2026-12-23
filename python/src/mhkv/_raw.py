@@ -167,7 +167,7 @@ try:
     lib = ctypes.CDLL(str(Path(__file__).parent / "_lib" / _NAME))
 except OSError as error:
     raise ImportError(
-        f"swiftmmkv could not load its library: {error}. In a checkout, build it with "
+        f"mhkv could not load its library: {error}. In a checkout, build it with "
         "`python hatch_build.py`."
     ) from error
 
@@ -177,7 +177,7 @@ def _bind(name: str, restype: Any, *argtypes: Any) -> Any:
         function = getattr(lib, name)
     except AttributeError as error:
         raise ImportError(
-            f"The swiftmmkv library has no function {name}, so it is older than this package."
+            f"The mhkv library has no function {name}, so it is older than this package."
         ) from error
     function.restype = restype
     function.argtypes = argtypes
@@ -575,7 +575,7 @@ swiftmmkv_subscribe_to_integrity_failures = _bind(
 # The header asks a binding to refuse to load against a library of another version.
 if swiftmmkv_abi_version() != SWIFTMMKV_ABI_VERSION:
     raise ImportError(
-        f"The swiftmmkv library has version {swiftmmkv_abi_version()} of its interface, and "
+        f"The mhkv library has version {swiftmmkv_abi_version()} of its interface, and "
         f"this package was written for version {SWIFTMMKV_ABI_VERSION}."
     )
 

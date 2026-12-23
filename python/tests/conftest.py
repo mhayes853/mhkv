@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-import swiftmmkv
-from swiftmmkv import Directory, Store
+import mhkv
+from mhkv import Directory, Store
 
 
 @pytest.fixture
@@ -22,7 +22,7 @@ def directory(tmp_path: Path) -> Directory:
 @pytest.fixture
 def store() -> Iterator[Store]:
     """An empty single-process store, which is closed and removed after the test."""
-    store = swiftmmkv.open_temporary()
+    store = mhkv.open_temporary()
     yield store
     store.close()
     store.directory.remove_all_stores()

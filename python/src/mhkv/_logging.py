@@ -39,9 +39,9 @@ class LogMessage:
 
 
 #: Where MMKV's messages go unless `set_log_handler` says otherwise: the logger named
-#: `swiftmmkv`. A record has the level of its message, and the MMKV source file, function
+#: `mhkv`. A record has the level of its message, and the MMKV source file, function
 #: and line as its `pathname`, `funcName` and `lineno`.
-logger: Final = logging.getLogger("swiftmmkv")
+logger: Final = logging.getLogger("mhkv")
 
 _LOGGING_LEVELS: Final = {
     _raw.SWIFTMMKV_LOG_INFO: logging.INFO,
@@ -109,22 +109,22 @@ def set_log_level(level: LogLevel, /) -> None:
     """Sets the least severe level that MMKV logs, for every store in the process.
     `LogLevel.NONE` logs nothing.
 
-    This decides which messages MMKV makes at all. The `swiftmmkv` logger then filters
+    This decides which messages MMKV makes at all. The `mhkv` logger then filters
     them by its own level as it does any record, so to see MMKV's info messages set both::
 
-        swiftmmkv.set_log_level(LogLevel.INFO)
-        swiftmmkv.logger.setLevel(logging.INFO)
+        mhkv.set_log_level(LogLevel.INFO)
+        mhkv.logger.setLevel(logging.INFO)
     """
     _raw.swiftmmkv_log_set_minimum_level(int(LogLevel(level)))
 
 
 def set_log_handler(handler: Callable[[LogMessage], object] | None, /) -> None:
-    """Sends every message MMKV logs to `handler`, in place of the `swiftmmkv` logger, or
+    """Sends every message MMKV logs to `handler`, in place of the `mhkv` logger, or
     with `None` sends them to the logger again.
 
     The handler runs on the thread that logged the message, usually while MMKV holds the
     lock of the store the message is about. It must not read or write a store. The same
-    holds for the handlers of the `swiftmmkv` logger.
+    holds for the handlers of the `mhkv` logger.
     """
     global _handler
     if handler is not None and not callable(handler):

@@ -13,28 +13,28 @@ from typing import Any
 
 import pytest
 
-import swiftmmkv
-from swiftmmkv import Mode, Store, _converters, _raw
+import mhkv
+from mhkv import Mode, Store, _converters, _raw
 
 #: Each type the header has, with values at its edges.
 ROUND_TRIPS: list[tuple[str, Any, Any]] = [
     ("bool-true", bool, True),
     ("bool-false", bool, False),
-    ("int32-min", swiftmmkv.int32, -(2**31)),
-    ("int32-max", swiftmmkv.int32, 2**31 - 1),
-    ("uint32-zero", swiftmmkv.uint32, 0),
-    ("uint32-max", swiftmmkv.uint32, 2**32 - 1),
-    ("int64-min", swiftmmkv.int64, -(2**63)),
-    ("int64-max", swiftmmkv.int64, 2**63 - 1),
+    ("int32-min", mhkv.int32, -(2**31)),
+    ("int32-max", mhkv.int32, 2**31 - 1),
+    ("uint32-zero", mhkv.uint32, 0),
+    ("uint32-max", mhkv.uint32, 2**32 - 1),
+    ("int64-min", mhkv.int64, -(2**63)),
+    ("int64-max", mhkv.int64, 2**63 - 1),
     ("int-min", int, -(2**63)),
-    ("uint64-zero", swiftmmkv.uint64, 0),
-    ("uint64-max", swiftmmkv.uint64, 2**64 - 1),
-    ("float32-exact", swiftmmkv.float32, 1.5),
-    ("float32-max", swiftmmkv.float32, 3.4028234663852886e38),
-    ("float32-smallest", swiftmmkv.float32, 1.401298464324817e-45),
-    ("float32-infinity", swiftmmkv.float32, math.inf),
-    ("float32-negative-infinity", swiftmmkv.float32, -math.inf),
-    ("float64-pi", swiftmmkv.float64, math.pi),
+    ("uint64-zero", mhkv.uint64, 0),
+    ("uint64-max", mhkv.uint64, 2**64 - 1),
+    ("float32-exact", mhkv.float32, 1.5),
+    ("float32-max", mhkv.float32, 3.4028234663852886e38),
+    ("float32-smallest", mhkv.float32, 1.401298464324817e-45),
+    ("float32-infinity", mhkv.float32, math.inf),
+    ("float32-negative-infinity", mhkv.float32, -math.inf),
+    ("float64-pi", mhkv.float64, math.pi),
     ("float64-max", float, 1.7976931348623157e308),
     ("float64-smallest", float, 5e-324),
     ("float64-infinity", float, math.inf),
@@ -61,22 +61,22 @@ def test_a_value_of_each_type_reads_back_as_it_was_written(
     assert type(read) is type(value)
 
 
-@pytest.mark.parametrize("spec", [swiftmmkv.float32, swiftmmkv.float64])
+@pytest.mark.parametrize("spec", [mhkv.float32, mhkv.float64])
 def test_nan_reads_back_as_nan(store: Store, spec: Any) -> None:
     assert store.set("nan", math.nan, spec)
     assert math.isnan(store.get("nan", spec))
 
 
-@pytest.mark.parametrize("spec", [swiftmmkv.float32, swiftmmkv.float64])
+@pytest.mark.parametrize("spec", [mhkv.float32, mhkv.float64])
 def test_negative_zero_keeps_its_sign(store: Store, spec: Any) -> None:
     assert store.set("zero", -0.0, spec)
     assert math.copysign(1.0, store.get("zero", spec)) == -1.0
 
 
 def test_a_float32_is_rounded_to_the_nearest_float32(store: Store) -> None:
-    assert store.set("tenth", 0.1, swiftmmkv.float32)
+    assert store.set("tenth", 0.1, mhkv.float32)
     (nearest,) = struct.unpack("f", struct.pack("f", 0.1))
-    assert store.get("tenth", swiftmmkv.float32) == nearest != 0.1
+    assert store.get("tenth", mhkv.float32) == nearest != 0.1
 
 
 def test_an_int_is_accepted_as_a_float(store: Store) -> None:
@@ -92,10 +92,10 @@ def test_an_int_is_accepted_as_a_float(store: Store) -> None:
     [
         bool,
         int,
-        swiftmmkv.int32,
-        swiftmmkv.uint32,
-        swiftmmkv.uint64,
-        swiftmmkv.float32,
+        mhkv.int32,
+        mhkv.uint32,
+        mhkv.uint64,
+        mhkv.float32,
         float,
         str,
         bytes,
@@ -111,7 +111,7 @@ def test_a_missing_key_is_none_for_every_type(store: Store, spec: Any) -> None:
     [
         (bool, False),
         (int, 0),
-        (swiftmmkv.uint32, 0),
+        (mhkv.uint32, 0),
         (float, 0.0),
         (str, ""),
         (bytes, b""),
@@ -157,7 +157,7 @@ def test_a_bool_written_without_a_type_reads_back_as_a_bool(store: Store) -> Non
 
 def test_an_int_written_without_a_type_is_an_int64(store: Store) -> None:
     assert store.set("count", 2**40)
-    assert store.get("count", swiftmmkv.int64) == 2**40
+    assert store.get("count", mhkv.int64) == 2**40
 
 
 def test_an_int_beyond_int64_written_without_a_type_overflows(store: Store) -> None:
@@ -168,7 +168,7 @@ def test_an_int_beyond_int64_written_without_a_type_overflows(store: Store) -> N
 
 def test_a_float_written_without_a_type_is_a_float64(store: Store) -> None:
     assert store.set("pi", math.pi)
-    assert store.get("pi", swiftmmkv.float64) == math.pi
+    assert store.get("pi", mhkv.float64) == math.pi
 
 
 def test_a_str_written_without_a_type_is_a_str(store: Store) -> None:
@@ -324,7 +324,7 @@ def test_the_size_of_a_missing_key_is_none(store: Store) -> None:
 
 def test_the_size_takes_a_typed_key(store: Store) -> None:
     assert store.set("text", "abc")
-    assert store.value_size(swiftmmkv.Key("text", str)) == 3
+    assert store.value_size(mhkv.Key("text", str)) == 3
 
 
 # MARK: - Bad arguments
@@ -335,8 +335,8 @@ def test_the_size_takes_a_typed_key(store: Store) -> None:
     [
         ("1", int),
         (1.5, int),
-        ("1", swiftmmkv.int32),
-        (None, swiftmmkv.uint64),
+        ("1", mhkv.int32),
+        (None, mhkv.uint64),
         (1, str),
         (b"a", str),
         ("a", bytes),
@@ -358,16 +358,16 @@ def test_a_value_that_is_not_of_the_type_named_raises_type_error(
 @pytest.mark.parametrize(
     ("value", "spec"),
     [
-        (2**31, swiftmmkv.int32),
-        (-(2**31) - 1, swiftmmkv.int32),
-        (2**32, swiftmmkv.uint32),
-        (-1, swiftmmkv.uint32),
-        (2**63, swiftmmkv.int64),
+        (2**31, mhkv.int32),
+        (-(2**31) - 1, mhkv.int32),
+        (2**32, mhkv.uint32),
+        (-1, mhkv.uint32),
+        (2**63, mhkv.int64),
         (-(2**63) - 1, int),
-        (2**64, swiftmmkv.uint64),
-        (-1, swiftmmkv.uint64),
-        (3.5e38, swiftmmkv.float32),
-        (-3.5e38, swiftmmkv.float32),
+        (2**64, mhkv.uint64),
+        (-1, mhkv.uint64),
+        (3.5e38, mhkv.float32),
+        (-3.5e38, mhkv.float32),
     ],
 )
 def test_a_number_the_type_cannot_hold_raises_overflow_error(
@@ -379,10 +379,10 @@ def test_a_number_the_type_cannot_hold_raises_overflow_error(
 
 
 def test_an_overflowing_write_leaves_the_stored_value_alone(store: Store) -> None:
-    assert store.set("key", 7, swiftmmkv.int32)
+    assert store.set("key", 7, mhkv.int32)
     with pytest.raises(OverflowError):
-        store.set("key", 2**31, swiftmmkv.int32)
-    assert store.get("key", swiftmmkv.int32) == 7
+        store.set("key", 2**31, mhkv.int32)
+    assert store.get("key", mhkv.int32) == 7
 
 
 def test_a_write_with_a_key_containing_u0000_raises_value_error(store: Store) -> None:
@@ -430,9 +430,9 @@ def test_a_write_the_store_refuses_does_not_raise_for_a_value_with_u0000(store: 
 @pytest.fixture
 def read_only_store(tmp_path: Path) -> Iterator[Store]:
     """A read-only store whose key `name` holds `"blob"`."""
-    with swiftmmkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, id="frozen") as writable:
+    with mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, id="frozen") as writable:
         assert writable.set("name", "blob")
-    store = swiftmmkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, id="frozen", read_only=True)
+    store = mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, id="frozen", read_only=True)
     yield store
     store.close()
 

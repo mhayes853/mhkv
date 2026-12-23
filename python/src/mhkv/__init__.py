@@ -1,12 +1,12 @@
-"""Python bindings for swift-mmkv, a Swift implementation of MMKV, Tencent's
+"""Python bindings for mhkv, a Swift implementation of MMKV, Tencent's
 memory-mapped key-value store.
 
 ::
 
-    import swiftmmkv
-    from swiftmmkv import Mode
+    import mhkv
+    from mhkv import Mode
 
-    with swiftmmkv.open("/var/lib/app/mmkv", mode=Mode.SINGLE_PROCESS) as store:
+    with mhkv.open("/var/lib/app/mmkv", mode=Mode.SINGLE_PROCESS) as store:
         store.set("username", "blob")
         store.set("volume", 0.8)
 

@@ -7,8 +7,8 @@ from collections.abc import Iterator
 
 import pytest
 
-import swiftmmkv
-from swiftmmkv import ChangeBatch, Directory, Encryption, Key, MMKVError, Mode, Status, Store
+import mhkv
+from mhkv import ChangeBatch, Directory, Encryption, Key, MMKVError, Mode, Status, Store
 
 NAME = Key("name", str)
 
@@ -341,7 +341,7 @@ def test_checking_an_idle_multi_process_store_for_external_changes_does_nothing(
 
 
 def test_an_open_temporary_store_is_single_process() -> None:
-    with swiftmmkv.open_temporary() as store:
+    with mhkv.open_temporary() as store:
         assert store.configuration.mode is Mode.SINGLE_PROCESS
         store.suspend()
         assert not store.suspended

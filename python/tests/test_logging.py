@@ -17,8 +17,8 @@ from typing import Any
 
 import pytest
 
-import swiftmmkv
-from swiftmmkv import (
+import mhkv
+from mhkv import (
     Directory,
     IntegrityFailure,
     IntegrityFailureKind,
@@ -44,29 +44,29 @@ class Recorder(logging.Handler):
 @pytest.fixture(autouse=True)
 def restore_logging() -> Iterator[None]:
     """Puts back MMKV's level, the log handler, and the logger's level."""
-    level = swiftmmkv.log_level()
-    logger_level = swiftmmkv.logger.level
+    level = mhkv.log_level()
+    logger_level = mhkv.logger.level
     yield
-    swiftmmkv.set_log_handler(None)
-    swiftmmkv.set_log_level(level)
-    swiftmmkv.logger.setLevel(logger_level)
+    mhkv.set_log_handler(None)
+    mhkv.set_log_level(level)
+    mhkv.logger.setLevel(logger_level)
 
 
 @pytest.fixture
 def records() -> Iterator[list[logging.LogRecord]]:
-    """The records the `swiftmmkv` logger handles during the test, at any level."""
+    """The records the `mhkv` logger handles during the test, at any level."""
     recorder = Recorder()
-    swiftmmkv.logger.addHandler(recorder)
-    swiftmmkv.logger.setLevel(logging.DEBUG)
+    mhkv.logger.addHandler(recorder)
+    mhkv.logger.setLevel(logging.DEBUG)
     yield recorder.records
-    swiftmmkv.logger.removeHandler(recorder)
+    mhkv.logger.removeHandler(recorder)
 
 
 @pytest.fixture
 def messages() -> list[LogMessage]:
     """The messages a log handler is given during the test."""
     messages: list[LogMessage] = []
-    swiftmmkv.set_log_handler(messages.append)
+    mhkv.set_log_handler(messages.append)
     return messages
 
 
@@ -105,7 +105,7 @@ def closed_store(directory: Directory) -> str:
 
 
 def test_the_level_starts_as_warning() -> None:
-    code = "import swiftmmkv; print(swiftmmkv.log_level().name)"
+    code = "import mhkv; print(mhkv.log_level().name)"
     result = subprocess.run(
         [sys.executable, "-c", code],
         capture_output=True,
@@ -120,14 +120,14 @@ def test_the_level_starts_as_warning() -> None:
 
 @pytest.mark.parametrize("level", list(LogLevel))
 def test_the_level_that_is_set_is_the_level(level: LogLevel) -> None:
-    swiftmmkv.set_log_level(level)
+    mhkv.set_log_level(level)
 
-    assert swiftmmkv.log_level() is level
+    assert mhkv.log_level() is level
 
 
 def test_a_level_that_is_not_one_is_refused() -> None:
     with pytest.raises(ValueError):
-        swiftmmkv.set_log_level(99)  # type: ignore[arg-type]
+        mhkv.set_log_level(99)  # type: ignore[arg-type]
 
 
 def test_log_levels_have_the_values_of_the_header() -> None:
@@ -149,7 +149,7 @@ def test_an_error_reaches_the_logger_as_an_error(
 
     errors = [record for record in records if record.levelno == logging.ERROR]
     assert errors
-    assert all(record.name == "swiftmmkv" for record in errors)
+    assert all(record.name == "mhkv" for record in errors)
 
 
 def test_a_record_has_the_mmkv_source_file_function_and_line(
@@ -168,9 +168,9 @@ def test_a_record_has_the_mmkv_source_file_function_and_line(
 def test_info_messages_reach_the_logger_once_the_level_is_info(
     records: list[logging.LogRecord],
 ) -> None:
-    swiftmmkv.set_log_level(LogLevel.INFO)
+    mhkv.set_log_level(LogLevel.INFO)
 
-    with swiftmmkv.open_temporary() as store:
+    with mhkv.open_temporary() as store:
         store.set("key", "value")
 
     infos = [record for record in records if record.levelno == logging.INFO]
@@ -182,9 +182,9 @@ def test_info_messages_reach_the_logger_once_the_level_is_info(
 def test_info_messages_are_not_made_at_the_warning_level(
     records: list[logging.LogRecord],
 ) -> None:
-    swiftmmkv.set_log_level(LogLevel.WARNING)
+    mhkv.set_log_level(LogLevel.WARNING)
 
-    with swiftmmkv.open_temporary() as store:
+    with mhkv.open_temporary() as store:
         store.set("key", "value")
 
     assert not [record for record in records if record.levelno < logging.WARNING]
@@ -193,10 +193,10 @@ def test_info_messages_are_not_made_at_the_warning_level(
 def test_the_error_level_leaves_out_warnings(
     store: Store, records: list[logging.LogRecord]
 ) -> None:
-    swiftmmkv.set_log_level(LogLevel.ERROR)
+    mhkv.set_log_level(LogLevel.ERROR)
 
     log_an_error(store)
-    with swiftmmkv.open_temporary() as other:
+    with mhkv.open_temporary() as other:
         other.set("key", "value")
 
     assert records
@@ -206,7 +206,7 @@ def test_the_error_level_leaves_out_warnings(
 def test_the_none_level_silences_every_message(
     store: Store, records: list[logging.LogRecord]
 ) -> None:
-    swiftmmkv.set_log_level(LogLevel.NONE)
+    mhkv.set_log_level(LogLevel.NONE)
 
     log_an_error(store)
 
@@ -215,12 +215,12 @@ def test_the_none_level_silences_every_message(
 
 def test_the_logger_level_filters_messages_too(store: Store) -> None:
     recorder = Recorder()
-    swiftmmkv.logger.addHandler(recorder)
-    swiftmmkv.logger.setLevel(logging.CRITICAL)
+    mhkv.logger.addHandler(recorder)
+    mhkv.logger.setLevel(logging.CRITICAL)
     try:
         log_an_error(store)
     finally:
-        swiftmmkv.logger.removeHandler(recorder)
+        mhkv.logger.removeHandler(recorder)
 
     assert recorder.records == []
 
@@ -251,9 +251,9 @@ def test_a_log_handler_takes_the_place_of_the_logger(
 def test_a_log_handler_receives_info_messages_once_the_level_is_info(
     messages: list[LogMessage],
 ) -> None:
-    swiftmmkv.set_log_level(LogLevel.INFO)
+    mhkv.set_log_level(LogLevel.INFO)
 
-    with swiftmmkv.open_temporary() as store:
+    with mhkv.open_temporary() as store:
         store.set("key", "value")
 
     assert any(message.level is LogLevel.INFO for message in messages)
@@ -262,7 +262,7 @@ def test_a_log_handler_receives_info_messages_once_the_level_is_info(
 def test_no_log_handler_gives_messages_back_to_the_logger(
     store: Store, records: list[logging.LogRecord], messages: list[LogMessage]
 ) -> None:
-    swiftmmkv.set_log_handler(None)
+    mhkv.set_log_handler(None)
 
     log_an_error(store)
 
@@ -272,7 +272,7 @@ def test_no_log_handler_gives_messages_back_to_the_logger(
 
 def test_a_log_handler_must_be_callable() -> None:
     with pytest.raises(TypeError):
-        swiftmmkv.set_log_handler("print")  # type: ignore[arg-type]
+        mhkv.set_log_handler("print")  # type: ignore[arg-type]
 
 
 def test_a_log_message_is_immutable() -> None:
@@ -289,7 +289,7 @@ def test_an_error_a_log_handler_raises_does_not_break_the_operation(
     def handler(message: LogMessage) -> None:
         raise RuntimeError("from the handler")
 
-    swiftmmkv.set_log_handler(handler)
+    mhkv.set_log_handler(handler)
     store.set("text", "1")
 
     assert store.get("text", float) is None
@@ -309,7 +309,7 @@ def test_a_file_that_fails_its_checksum_is_reported(directory: Directory) -> Non
     corrupt_checksum(directory, id)
     failures: list[IntegrityFailure] = []
 
-    with swiftmmkv.on_integrity_failure(failures.append):
+    with mhkv.on_integrity_failure(failures.append):
         with directory.open(mode=Mode.SINGLE_PROCESS, id=id) as store:
             len(store)
 
@@ -323,7 +323,7 @@ def test_a_file_shorter_than_it_records_is_reported(directory: Directory) -> Non
     corrupt_recorded_size(directory, id)
     failures: list[IntegrityFailure] = []
 
-    with swiftmmkv.on_integrity_failure(failures.append):
+    with mhkv.on_integrity_failure(failures.append):
         with directory.open(mode=Mode.SINGLE_PROCESS, id=id) as store:
             len(store)
 
@@ -337,7 +337,7 @@ def test_an_integrity_failure_names_the_store(directory: Directory) -> None:
     corrupt_checksum(directory, id)
     failures: list[IntegrityFailure] = []
 
-    with swiftmmkv.on_integrity_failure(failures.append):
+    with mhkv.on_integrity_failure(failures.append):
         with directory.open(mode=Mode.SINGLE_PROCESS, id=id) as store:
             len(store)
 
@@ -350,7 +350,7 @@ def test_an_intact_file_is_not_reported(directory: Directory) -> None:
     id = closed_store(directory)
     failures: list[IntegrityFailure] = []
 
-    with swiftmmkv.on_integrity_failure(failures.append):
+    with mhkv.on_integrity_failure(failures.append):
         with directory.open(mode=Mode.SINGLE_PROCESS, id=id) as store:
             assert store.get("key", str) == "value"
 
@@ -373,7 +373,7 @@ def test_a_cancelled_integrity_subscription_is_not_called(directory: Directory) 
     id = closed_store(directory)
     corrupt_checksum(directory, id)
     failures: list[IntegrityFailure] = []
-    subscription = swiftmmkv.on_integrity_failure(failures.append)
+    subscription = mhkv.on_integrity_failure(failures.append)
 
     subscription.cancel()
     with directory.open(mode=Mode.SINGLE_PROCESS, id=id) as store:
@@ -384,7 +384,7 @@ def test_a_cancelled_integrity_subscription_is_not_called(directory: Directory) 
 
 
 def test_cancelling_an_integrity_subscription_twice_is_harmless() -> None:
-    subscription = swiftmmkv.on_integrity_failure(lambda failure: None)
+    subscription = mhkv.on_integrity_failure(lambda failure: None)
 
     subscription.cancel()
     subscription.cancel()
@@ -394,7 +394,7 @@ def test_cancelling_an_integrity_subscription_twice_is_harmless() -> None:
 
 def test_an_integrity_callback_must_be_callable() -> None:
     with pytest.raises(TypeError):
-        swiftmmkv.on_integrity_failure(None)  # type: ignore[arg-type]
+        mhkv.on_integrity_failure(None)  # type: ignore[arg-type]
 
 
 def test_an_error_an_integrity_callback_raises_does_not_break_the_store(
@@ -407,7 +407,7 @@ def test_an_error_an_integrity_callback_raises_does_not_break_the_store(
         if failure.id == id:
             raise RuntimeError("from the callback")
 
-    with swiftmmkv.on_integrity_failure(callback):
+    with mhkv.on_integrity_failure(callback):
         with directory.open(mode=Mode.SINGLE_PROCESS, id=id) as store:
             assert len(store) == 0
             assert store.set("key", "other")

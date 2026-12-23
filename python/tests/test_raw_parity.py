@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from swiftmmkv import _raw
+from mhkv import _raw
 
 HEADER = Path(__file__).parents[2] / "swift" / "Sources" / "CSwiftMMKV" / "include" / "swiftmmkv.h"
 
