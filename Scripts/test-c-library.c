@@ -22,6 +22,7 @@ int main(void) {
   CHECK(swiftmmkv_store_lock_exclusive(store));
   CHECK(swiftmmkv_store_set_int32(store, "count", 7, swiftmmkv_expiry_never()));
   CHECK(swiftmmkv_store_unlock_exclusive(store));
+  CHECK(swiftmmkv_store_sync(store) == SWIFTMMKV_OK);
   CHECK(!swiftmmkv_store_unlock_exclusive(store));
 
   int32_t count = 0;

@@ -8,11 +8,11 @@ binding may differ for a reason it states in its own README.
 
 ## Read first
 
-1. [`swiftmmkv.h`](Sources/CSwiftMMKV/include/swiftmmkv.h), all of it. It is the contract, and
+1. [`swiftmmkv.h`](swift/Sources/CSwiftMMKV/include/swiftmmkv.h), all of it. It is the contract, and
    its comments define every behaviour below.
 2. The sections of the [README](README.md) on values, typed keys, change listeners, and the
    exclusive lock. They show the shape the idiomatic layer follows.
-3. An existing binding, when there is one: [`python/`](python).
+3. An existing binding in its `<language>/` directory at the root, when there is one.
 
 ## Foundations
 

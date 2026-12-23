@@ -3,6 +3,7 @@
 .swiftpm/
 .DS_Store
 Package.resolved
+.benchmarkBaselines/
 
 # The Python binding
 python/src/swiftmmkv/_lib/
