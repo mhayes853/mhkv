@@ -1,5 +1,8 @@
 # swift-mmkv
 
+> [!IMPORTANT]
+> This README is currently slop.
+
 A Swift implementation of [MMKV](https://github.com/Tencent/MMKV), Tencent's memory-mapped
 key-value store, for native apps on Apple platforms and Android. It reads and writes the files
 MMKV does, and shares them with MMKV the way MMKV's own processes share them.
