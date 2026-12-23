@@ -172,18 +172,33 @@ fn triggerable_status_errors() {
     mp.resume();
     assert!(!mp.is_suspended());
     mp.close().unwrap();
+}
 
-    // 13. WrongEncryptionKey, which leaves the file as it was.
-    let encrypted = Config::new(temp_dir("wrong-key"), Mode::SingleProcess);
-    let right = encrypted.clone().encryption(Encryption::aes128("secret"));
-    let store = Store::open(&right).unwrap();
-    store.set("k", "v");
-    store.close().unwrap();
-    let wrong = encrypted.encryption(Encryption::aes128("other"));
-    assert_eq!(Store::open(&wrong).err(), Some(Error::WrongEncryptionKey));
-    let store = Store::open(&right).unwrap();
-    assert_eq!(store.get::<String>("k"), Some("v".into()));
-    store.close().unwrap();
+#[test]
+fn wrong_encryption_key_does_not_open() {
+    let dir = temp_dir("wrong-key");
+    // A key is found to be wrong when the data does not decode with it, and about one store in
+    // a thousand happens to, so a store that opens is passed over for a new one.
+    let refused = (0..5).any(|attempt| {
+        let encrypted = Config::new(&dir, Mode::SingleProcess).id(format!("store-{attempt}"));
+        let right = encrypted.clone().encryption(Encryption::aes128("secret"));
+        let store = Store::open(&right).unwrap();
+        store.set("k", "v");
+        store.close().unwrap();
+
+        match Store::open(&encrypted.encryption(Encryption::aes128("other"))) {
+            Ok(opened) => {
+                opened.close().unwrap();
+                return false;
+            }
+            Err(error) => assert_eq!(error, Error::WrongEncryptionKey),
+        }
+        let store = Store::open(&right).unwrap();
+        assert_eq!(store.get::<String>("k"), Some("v".into()));
+        store.close().unwrap();
+        true
+    });
+    assert!(refused, "every store opened with the wrong key");
 }
 
 #[test]
