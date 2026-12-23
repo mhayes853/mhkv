@@ -130,21 +130,28 @@ def test_a_key_of_the_wrong_length_does_not_open(tmp_path: Path, key: bytes) -> 
 
 def test_a_store_does_not_open_with_another_key_than_its_own(tmp_path: Path) -> None:
     key = Encryption.aes128(b"secret")
-    with mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, encryption=key) as store:
-        assert store.set("key", "value")
+    other = Encryption.aes128(b"other")
+    # A key is found to be wrong when the data does not decode with it, and about one store in a
+    # thousand happens to, so a store that opens is passed over for a new one.
+    for id in ("first", "second", "third", "fourth", "fifth"):
+        with mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, id=id, encryption=key) as store:
+            assert store.set("key", "value")
 
-    failures: list[mhkv.IntegrityFailure] = []
-    with (
-        mhkv.on_integrity_failure(failures.append),
-        pytest.raises(MMKVError) as caught,
-    ):
-        mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, encryption=Encryption.aes128(b"other"))
+        failures: list[mhkv.IntegrityFailure] = []
+        with mhkv.on_integrity_failure(failures.append):
+            try:
+                mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, id=id, encryption=other).close()
+            except MMKVError as error:
+                caught = error
+                break
+    else:
+        pytest.fail("Every store opened with the wrong key.")
 
-    assert caught.value.status is Status.WRONG_ENCRYPTION_KEY
-    assert [failure.kind for failure in failures] == [
-        mhkv.IntegrityFailureKind.WRONG_ENCRYPTION_KEY
+    assert caught.status is Status.WRONG_ENCRYPTION_KEY
+    assert [(failure.id, failure.kind) for failure in failures] == [
+        (id, mhkv.IntegrityFailureKind.WRONG_ENCRYPTION_KEY)
     ]
-    with mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, encryption=key) as store:
+    with mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, id=id, encryption=key) as store:
         assert store.get("key", str) == "value"
 
 
