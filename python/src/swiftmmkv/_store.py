@@ -154,7 +154,7 @@ class Store:
         what closing is for.
 
         Every `Store` over the same files in this process is closed with this one. Their
-        listeners are told once more, of an external change, because every value now reads
+        listeners are told once more, in a batch with no keys, because every value now reads
         as `None`, and are told nothing after that.
 
         Raises `RuntimeError` inside a `locked` block of the store, which closing would
@@ -513,7 +513,7 @@ class Store:
         under: str | None = None,
         separator: str = ".",
     ) -> Subscription:
-        """Calls `on_change` once for each operation that changes the store, until the
+        """Calls `on_change` once for each change to the store's contents, until the
         subscription is cancelled or the store is closed.
 
         ::
@@ -528,14 +528,14 @@ class Store:
 
         With `key` the listener hears only of the operations that may have changed that
         key, and with `under` of those that may have changed a prefix or a key under it,
-        with the batch's keys narrowed to those. That is each operation that sets or
-        removes such a key, and each external change, since such a change does not say
-        which keys it touched.
+        with the batch's keys narrowed to those. That is each change that sets or removes
+        such a key, here or in another process, and each change that may have touched any
+        key, whose batch has no keys.
 
         The listener is shared with every `Store` over the same files in this process. It
         runs on the thread that made or noticed the change, after the operation has
-        returned, and may read and write the store. A change from another process is only
-        noticed when the store is next used, or by `check_for_external_changes`.
+        returned, and may read and write the store. While a multi-process store has listeners
+        it watches for changes from other processes, and tells of them on a thread of its own.
 
         An error the listener raises does not reach the code that changed the store. It is
         handed to `sys.unraisablehook`, and the listener is called again for the next
@@ -586,8 +586,9 @@ class Store:
             store.observe(VOLUME, player.set_volume)
 
         A missing value is `None`, or the default of a `DefaultedKey`. The listener is
-        called whenever the key is written, even with the value it had, and on every
-        external change, so it can be given the value it was last given.
+        called whenever the key is written, here or in another process, even with the value
+        it had, and on every change that may have touched any key, so it can be given the
+        value it was last given.
 
         A value its converter cannot read goes to `on_error`, and the listener carries on
         with the next change. Without `on_error`, the error of the first read is raised
@@ -665,7 +666,8 @@ class Store:
 
         A missing value is `None`, or the default of a `DefaultedKey`. A consumer that falls
         behind skips to the newest value. An element is produced whenever the key is
-        written, even with the value it had, and on every external change.
+        written, here or in another process, even with the value it had, and on every change
+        that may have touched any key.
 
         A value its converter cannot read is raised from the iteration, which ends it. The
         iteration also ends when the store is closed. While the store is suspended nothing
@@ -680,8 +682,9 @@ class Store:
 
     def check_for_external_changes(self) -> None:
         """Checks whether another process, or another copy of MMKV, changed the store,
-        reloading it and telling listeners if so. Reads and writes make the same check, so
-        this is only needed while the store is otherwise idle."""
+        reloading it and telling listeners what changed if so. Reads and writes make the same
+        check, and a multi-process store watches by itself while it has listeners, so this is
+        only needed to hear of a change at once."""
         _raw.swiftmmkv_store_check_for_external_changes(self._handle)
 
     # MARK: - Suspension
@@ -704,8 +707,8 @@ class Store:
         _raw.swiftmmkv_store_suspend(self._handle)
 
     def resume(self) -> None:
-        """Lets a suspended store take its file lock again, and tells listeners of an
-        external change."""
+        """Lets a suspended store take its file lock again, and tells listeners that any key
+        may have changed."""
         _raw.swiftmmkv_store_resume(self._handle)
 
     @property
@@ -740,8 +743,9 @@ class Store:
     def sync(self) -> None:
         """Blocks until the store's contents are flushed to disk. The operating system
         flushes a memory-mapped file by itself, even if the process crashes, so this only
-        matters when the machine may lose power."""
-        _raw.swiftmmkv_store_sync(self._handle)
+        matters when the machine may lose power. Raises `MMKVError` if the flush could not be
+        confirmed, or if the store is closed or suspended."""
+        check(_raw.swiftmmkv_store_sync(self._handle))
 
     @property
     def expiry_enabled(self) -> bool:
@@ -778,8 +782,8 @@ class Store:
 
     def restore(self, backup: StrPath, /) -> bool:
         """Replaces the store's contents with those of its copy in the directory `backup`,
-        and returns whether `backup` held one. Listeners are told of an external change.
-        Raises `MMKVError` if it cannot, for example because the copy does not match its
+        and returns whether `backup` held one. Listeners are told that any key may have
+        changed. Raises `MMKVError` if it cannot, for example because the copy does not match its
         checksum."""
         restored = c_bool(False)
         check(

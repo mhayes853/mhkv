@@ -14,7 +14,7 @@ import pytest
 import swiftmmkv
 from swiftmmkv import Configuration, Directory, Encryption, MMKVError, Mode, Status, Store, _raw
 
-HEADER = Path(__file__).parents[2] / "Sources" / "CSwiftMMKV" / "include" / "swiftmmkv.h"
+HEADER = Path(__file__).parents[2] / "swift" / "Sources" / "CSwiftMMKV" / "include" / "swiftmmkv.h"
 
 
 def header_statuses() -> dict[str, int]:
@@ -126,6 +126,26 @@ def test_a_key_of_the_wrong_length_does_not_open(tmp_path: Path, key: bytes) -> 
         swiftmmkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, encryption=Encryption.aes128(key))
 
     assert caught.value.status is Status.INVALID_ENCRYPTION_KEY
+
+
+def test_a_store_does_not_open_with_another_key_than_its_own(tmp_path: Path) -> None:
+    key = Encryption.aes128(b"secret")
+    with swiftmmkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, encryption=key) as store:
+        assert store.set("key", "value")
+
+    failures: list[swiftmmkv.IntegrityFailure] = []
+    with (
+        swiftmmkv.on_integrity_failure(failures.append),
+        pytest.raises(MMKVError) as caught,
+    ):
+        swiftmmkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, encryption=Encryption.aes128(b"other"))
+
+    assert caught.value.status is Status.WRONG_ENCRYPTION_KEY
+    assert [failure.kind for failure in failures] == [
+        swiftmmkv.IntegrityFailureKind.WRONG_ENCRYPTION_KEY
+    ]
+    with swiftmmkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, encryption=key) as store:
+        assert store.get("key", str) == "value"
 
 
 def test_a_key_of_the_wrong_length_is_not_rekeyed_to(store: Store) -> None:

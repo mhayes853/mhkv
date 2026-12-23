@@ -133,14 +133,14 @@ def test_a_merged_batch_is_external_when_any_batch_in_it_was(multi_process: Stor
         changes = multi_process.changes()
         multi_process.set("a", 1)
         multi_process.suspend()
-        # Resuming tells listeners of an external change.
+        # Resuming tells listeners that any key may have changed.
         multi_process.resume()
         batch = await next_of(changes)
         await changes.aclose()
         return batch
 
     batch = asyncio.run(main())
-    assert batch.keys == ("a",)
+    assert batch.keys == ()
     assert batch.is_external
 
 
@@ -200,7 +200,7 @@ def test_changes_ends_after_the_batch_that_says_the_store_closed(store: Store) -
         return await next_of(changes), await ends(changes)
 
     batch, ended = asyncio.run(main())
-    assert batch.is_external
+    assert not batch.is_external
     assert batch.keys == ()
     assert ended
 
@@ -213,8 +213,8 @@ def test_changes_yields_what_was_waiting_before_the_store_closed(store: Store) -
         return await next_of(changes), await ends(changes)
 
     batch, ended = asyncio.run(main())
-    assert batch.keys == ("a",)
-    assert batch.is_external
+    assert batch.keys == ()
+    assert not batch.is_external
     assert ended
 
 
@@ -225,7 +225,7 @@ def test_closing_the_store_wakes_a_task_waiting_on_its_changes(store: Store) -> 
         await settle()
         store.close()
         batch = await waiting
-        assert batch.is_external
+        assert batch.keys == ()
         return await ends(changes)
 
     assert asyncio.run(main())

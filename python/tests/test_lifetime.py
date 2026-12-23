@@ -103,7 +103,6 @@ def test_a_closed_store_imports_nothing(closed: Store, store: Store) -> None:
 
 def test_a_closed_store_raises_nothing_for_its_maintenance(closed: Store) -> None:
     closed.trim()
-    closed.sync()
     closed.release_memory()
     closed.check_for_external_changes()
     closed.suspend()
@@ -113,6 +112,13 @@ def test_a_closed_store_raises_nothing_for_its_maintenance(closed: Store) -> Non
     assert closed.used_byte_size == 0
     assert not closed.expiry_enabled
     assert not closed.suspended
+
+
+def test_a_closed_store_cannot_be_synced(closed: Store) -> None:
+    with pytest.raises(MMKVError) as caught:
+        closed.sync()
+
+    assert caught.value.status is Status.STORE_IS_CLOSED
 
 
 def test_a_closed_store_can_be_locked_and_turns_away_what_the_block_does(
@@ -209,7 +215,7 @@ def test_closing_leaves_a_store_over_other_files_open(directory: Directory) -> N
     second.close()
 
 
-def test_closing_tells_listeners_once_of_an_external_change(store: Store) -> None:
+def test_closing_tells_listeners_once_that_any_key_may_have_changed(store: Store) -> None:
     batches: list[ChangeBatch] = []
     store.subscribe(batches.append)
     store.set("key", "value")
@@ -218,7 +224,7 @@ def test_closing_tells_listeners_once_of_an_external_change(store: Store) -> Non
     store.close()
     store.set("key", "other")
 
-    assert [(batch.keys, batch.is_external) for batch in batches] == [((), True)]
+    assert [(batch.keys, batch.is_external) for batch in batches] == [((), False)]
 
 
 def test_a_closed_store_opened_again_reads_its_files(directory: Directory) -> None:

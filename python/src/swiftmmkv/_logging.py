@@ -139,6 +139,8 @@ class IntegrityFailureKind(enum.IntEnum):
     CHECKSUM = _raw.SWIFTMMKV_INTEGRITY_FAILURE_CHECKSUM
     #: The file is not as long as it records itself to be.
     FILE_LENGTH = _raw.SWIFTMMKV_INTEGRITY_FAILURE_FILE_LENGTH
+    #: The file is intact but cannot be read with the encryption key the store was opened with.
+    WRONG_ENCRYPTION_KEY = _raw.SWIFTMMKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY
 
 
 @dataclass(frozen=True, slots=True)

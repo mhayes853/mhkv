@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "swiftmmkv"
 version = "0.1.0"
-description = "Python bindings for swift-mmkv, a wrapper around the core of MMKV, Tencent's memory-mapped key-value store."
+description = "Python bindings for swift-mmkv, a Swift implementation of MMKV, Tencent's memory-mapped key-value store."
 readme = "README.md"
 requires-python = ">=3.12"
 keywords = ["mmkv", "key-value", "storage", "mmap"]

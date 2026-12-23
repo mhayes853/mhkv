@@ -158,9 +158,9 @@ def test_a_record_has_the_mmkv_source_file_function_and_line(
     log_an_error(store)
 
     record = next(record for record in records if record.levelno == logging.ERROR)
-    assert record.pathname.endswith(".cpp")
+    assert record.pathname.endswith(".swift")
     assert record.filename == os.path.basename(record.pathname)
-    assert record.funcName == "getDouble"
+    assert record.funcName
     assert record.lineno > 0
     assert record.getMessage()
 
@@ -234,8 +234,8 @@ def test_a_log_handler_receives_messages(store: Store, messages: list[LogMessage
     message = next(message for message in messages if message.level is LogLevel.ERROR)
     assert isinstance(message, LogMessage)
     assert message.text
-    assert message.file.endswith(".cpp")
-    assert message.function == "getDouble"
+    assert message.file.endswith(".swift")
+    assert message.function
     assert message.line > 0
 
 
@@ -276,11 +276,11 @@ def test_a_log_handler_must_be_callable() -> None:
 
 
 def test_a_log_message_is_immutable() -> None:
-    message = LogMessage(LogLevel.ERROR, "text", "MMKV.cpp", "load", 12)
+    message = LogMessage(LogLevel.ERROR, "text", "Store.swift", "load", 12)
 
     with pytest.raises(AttributeError):
         message.text = "other"  # type: ignore[misc]
-    assert message == LogMessage(LogLevel.ERROR, "text", "MMKV.cpp", "load", 12)
+    assert message == LogMessage(LogLevel.ERROR, "text", "Store.swift", "load", 12)
 
 
 def test_an_error_a_log_handler_raises_does_not_break_the_operation(

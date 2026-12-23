@@ -1,7 +1,7 @@
 # swiftmmkv
 
-Python bindings for [swift-mmkv](https://github.com/mhayes853/swift-mmkv), a wrapper around the
-C++ core of [MMKV](https://github.com/Tencent/MMKV), Tencent's memory-mapped key-value store. The
+Python bindings for [swift-mmkv](https://github.com/mhayes853/swift-mmkv), a Swift
+implementation of [MMKV](https://github.com/Tencent/MMKV), Tencent's memory-mapped key-value store. The
 package reaches the store through the C interface of the Swift package, so a store written from
 Python can be read from Swift, and from an app that uses
 [react-native-mmkv](https://github.com/mrousavy/react-native-mmkv), without converting any data.
@@ -132,7 +132,7 @@ To use the store again, open it again. That reads the files as they then are.
 
 Closing waits for the operations other threads have under way. It closes every `Store` over the
 same files in this process, since they share the open files. Their listeners are told once more,
-of an external change, because every value now reads as `None`, and are told nothing after that.
+in a batch with no keys, because every value now reads as `None`, and are told nothing after that.
 
 Letting go of the last reference to a `Store` frees its handle, but does not close the store:
 the files stay open, which is what keeps other `Store` objects over them working. A store that
@@ -602,14 +602,18 @@ def on_change(batch: ChangeBatch) -> None:
 subscription = store.subscribe(on_change)
 ```
 
-A listener is given one batch for each operation that changes the store. An operation is one
-call, or everything a `locked()` block does, so a block that writes three keys is one batch of
-three, delivered after all three are written. `batch.keys` holds the keys that were set or removed
-through this package in this process, each once, and `key in batch` tests one.
+A listener is given one batch for each change to the store. An operation of this process is one
+change, and is one call, or everything a `locked()` block does, so a block that writes three keys is one batch of
+three, delivered after all three are written. `batch.keys` holds the keys that were set or
+removed, each once, and `key in batch` tests one.
 
-`batch.is_external` says another process, or another copy of MMKV, changed the store. Such a
-change carries no keys, so any key may have changed. A store only notices one when it is next used
-or when `store.check_for_external_changes()` is called.
+A batch with no keys says any key may have changed, so read again whatever you follow. That is
+the batch for closing, resuming, or restoring the store, and for a change by another process
+whose keys the store could not identify.
+
+`batch.is_external` says another process, or another copy of MMKV, made the change. While it has
+listeners, a multi-process store watches for such changes by itself: it is notified of those made
+through swift-mmkv, and looks for those of other writers every 250 ms.
 
 A batch is a copy, and can be kept after the listener returns. It holds no values: `batch.get`
 reads the store, as `store.get` does, and gives what the store holds when it is called.
@@ -619,8 +623,8 @@ one store hears a change made through another. It runs after the operation has r
 read and write the store.
 
 `key=` and `under=` narrow a listener to the operations that may have changed one key, or a
-prefix and the keys under it, with `batch.keys` narrowed to those. Every external change is
-delivered too, since it does not say which keys it touched:
+prefix and the keys under it, with `batch.keys` narrowed to those. Every batch with no keys is
+delivered too, since any key may have changed:
 
 ```python
 store.subscribe(lambda batch: sign_out(), key="token")
@@ -636,7 +640,7 @@ store.observe("volume", float, lambda volume: player.set_volume(volume or 1.0))
 store.observe(VOLUME, player.set_volume)
 ```
 
-It runs whenever the key is written, even with the value it had, and on every external change, so
+It runs whenever the key is written, even with the value it had, and on every batch with no keys, so
 it can be given the value it was last given. A value its converter cannot read goes to
 `on_error=` if one is passed. Without one, the error of the first read is raised from `observe`
 and nothing is subscribed, and the error of a later read goes to `sys.unraisablehook`.
@@ -658,7 +662,7 @@ async for volume in store.values(VOLUME):
 - The store is followed from the call, and not from the first `await`, so nothing that happens
   in between is missed.
 - A consumer of `changes()` that falls behind misses no key, but receives the batches that are
-  waiting as one, with each key once. A consumer of `values()` that falls behind skips to the
+  waiting as one, with each key once, or with no keys if any of them had none. A consumer of `values()` that falls behind skips to the
   newest value.
 - A value its converter cannot read is raised from the iteration of `values()`, which ends it.
 - Both end when the store is closed. `values()` produces nothing while the store is suspended.
@@ -758,7 +762,7 @@ directory.restore_all_stores("/var/backups/mmkv")
 - The store's locks are held while its files are copied, so a backup holds every write that
   returned before it began, whichever process made it.
 - Restoring an open store reloads it. Every `Store` over it reads the restored values, and its
-  listeners are told of an external change.
+  listeners are given a batch with no keys.
 - A copy that does not match its checksum is not restored, and `MMKVError` is raised with
   `Status.BACKUP_INVALID`.
 - Files are copied as they are. The backup of an encrypted store is encrypted with the same key.
@@ -780,7 +784,8 @@ if store.byte_size > 4 * 1024 * 1024:
   Nothing is lost, and the next read or write loads the file again.
 - `sync()` blocks until the contents are flushed to disk. The operating system flushes a
   memory-mapped file by itself, even if the process crashes, so this only matters when the
-  machine may lose power.
+  machine may lose power. It raises `MMKVError` with `Status.SYNC_FAILED` when the flush could not
+  be confirmed.
 - `rekey(Encryption.aes256(new_key))` re-encrypts the store, and `rekey(None)` decrypts it.
 - `suspend()` and `resume()` stop a multi-process store from taking its file lock, and let it
   take it again. They exist for iOS, and are here because the C interface has them. While a store
@@ -792,7 +797,7 @@ if store.byte_size > 4 * 1024 * 1024:
 
 MMKV logs when something goes wrong with a store's files. Its messages go to the `logging` logger
 named `swiftmmkv` from the moment the package is imported. A record has the level of its message,
-and the MMKV source file, function and line as its `pathname`, `funcName` and `lineno`.
+and the library's source file, function and line as its `pathname`, `funcName` and `lineno`.
 
 ```python
 import logging
@@ -819,9 +824,6 @@ swiftmmkv.logger.setLevel(logging.INFO)
 swiftmmkv.set_log_handler(lambda message: print(message.level.name, message.text))
 ```
 
-One message reaches neither. At `LogLevel.INFO`, MMKV prints its version to standard output the
-first time a store is opened in a process, before it has a handler to give the message to.
-
 A store's file can fail its integrity check after the process is killed in the middle of a write.
 The store's `recovery` setting decides what becomes of the contents; to be told when it happens,
 subscribe before opening the stores:
@@ -845,7 +847,8 @@ holds under free-threaded Python too. The interpreter lock is given up for the l
 call into the library, so one thread's read or write does not hold up the others.
 
 A listener runs on the thread that made or noticed the change: the thread that called `set`, or
-for an external change, the thread whose read or write noticed it. It runs with the interpreter
+for an external change, the thread whose read or write noticed it, or the library's own thread
+that watches for them. It runs with the interpreter
 lock held, as any Python code does. An async iterator hands its batches to the event loop it is
 consumed on.
 
@@ -920,8 +923,8 @@ The file records no types, so each side reads a key with the type the other wrot
   set.
 - Avoid expiring values on a shared store. The first write that expires changes the file's format,
   and react-native-mmkv has no option for it. `store.disable_expiry()` changes it back.
-- Neither side learns which key the other changed. A listener here receives an external change
-  with no keys.
+- A listener here is told which keys JavaScript changed. JavaScript is not told which keys Python
+  changed.
 
 ## Behaviour that may surprise
 

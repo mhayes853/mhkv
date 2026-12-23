@@ -263,7 +263,7 @@ def test_a_resumed_store_reads_its_values_again(shared: Store) -> None:
     assert shared.get("theme", str) == "light"
 
 
-def test_resuming_tells_listeners_of_an_external_change(shared: Store) -> None:
+def test_resuming_tells_listeners_that_any_key_may_have_changed(shared: Store) -> None:
     batches: list[ChangeBatch] = []
     shared.subscribe(batches.append)
     shared.suspend()

@@ -13,7 +13,7 @@ import pytest
 
 from swiftmmkv import _raw
 
-HEADER = Path(__file__).parents[2] / "Sources" / "CSwiftMMKV" / "include" / "swiftmmkv.h"
+HEADER = Path(__file__).parents[2] / "swift" / "Sources" / "CSwiftMMKV" / "include" / "swiftmmkv.h"
 
 #: The types the header only ever passes by pointer.
 OPAQUE = {"swiftmmkv_configuration", "swiftmmkv_store", "swiftmmkv_subscription"}
@@ -137,7 +137,7 @@ def test_every_constant_of_the_header_has_its_value() -> None:
     constants = re.findall(r"^#define (SWIFTMMKV_[A-Z0-9_]+) (\S+)$", header_source(), re.M)
     assert len(constants) > 30
     for name, value in constants:
-        assert getattr(_raw, name) == int(value.rstrip("UL")), name
+        assert getattr(_raw, name) == int(value.strip("()").rstrip("UL")), name
     wrapped = {name for name in vars(_raw) if name.startswith("SWIFTMMKV_")}
     assert wrapped == {name for name, _ in constants}
 
@@ -145,7 +145,7 @@ def test_every_constant_of_the_header_has_its_value() -> None:
 def test_every_type_of_the_header_has_a_name() -> None:
     source = header_source()
     scalars = re.findall(r"^typedef (\w+) (swiftmmkv_\w+);$", source, re.M)
-    assert len(scalars) == 8
+    assert len(scalars) == 9
     for c_type, name in scalars:
         assert getattr(_raw, name) is SCALARS[c_type], name
     opaque = set(re.findall(r"^typedef struct (swiftmmkv_\w+) \1;$", source, re.M))
@@ -159,14 +159,18 @@ def test_the_change_batch_has_the_fields_of_its_declaration() -> None:
     assert body is not None
     fields = [" ".join(field.split()) for field in body[1].split(";") if field.strip()]
     assert fields == [
+        "uint32_t kind",
+        "int32_t whole_store_reason",
+        "bool is_external",
         "const char *_Nonnull const *_Nullable keys",
         "size_t key_count",
-        "bool is_external",
     ]
     assert _raw.swiftmmkv_change_batch._fields_ == [
+        ("kind", ctypes.c_uint32),
+        ("whole_store_reason", ctypes.c_int32),
+        ("is_external", c_bool),
         ("keys", POINTER(c_char_p)),
         ("key_count", c_size_t),
-        ("is_external", c_bool),
     ]
 
 

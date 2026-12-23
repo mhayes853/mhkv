@@ -215,7 +215,8 @@ def subscribe_to_integrity_failures(deliver: Callable[[str, int], object]) -> Su
 @final
 @dataclass(frozen=True, slots=True)
 class ChangeBatch:
-    """What one operation changed in a store.
+    """One change to a store: what one operation set or removed here, what another process
+    set or removed, or a change that may have touched any key.
 
     An operation is one call, such as `Store.remove_under`, or everything a `Store.locked`
     block does, so a block that writes three keys is one batch of three, delivered after
@@ -228,11 +229,14 @@ class ChangeBatch:
 
     #: The store that changed.
     store: Store
-    #: The keys that were set or removed through this package, in this process, each once.
-    #: For a subscription to a key or a prefix, only the keys it follows.
+    #: The keys that were set or removed, here or by another process, each once. For a
+    #: subscription to a key or a prefix, only the keys it follows. It is empty when any key
+    #: may have changed: when the store was closed, resumed, or restored from a backup, or when
+    #: another process changed keys the store could not identify.
     keys: tuple[str, ...]
-    #: Whether another process, or another copy of MMKV in this process, changed the store.
-    #: Which keys it changed is not known, so any key may have changed, and not only `keys`.
+    #: Whether the change came from another process, or another copy of MMKV in this process,
+    #: and not through this package. Resuming a store counts, since another process may have
+    #: changed it in the meantime.
     is_external: bool
 
     def __contains__(self, key: object, /) -> bool:
@@ -347,7 +351,7 @@ class _Follower:
 class Changes(_Follower):
     """The async iterator `Store.changes` returns."""
 
-    __slots__ = ("_has_closed", "_is_external", "_keys", "_lock")
+    __slots__ = ("_has_closed", "_is_external", "_is_whole_store", "_keys", "_lock")
 
     def __init__(
         self, store: Store, key: str | Key[Any] | None, under: str | None, separator: str
@@ -356,6 +360,7 @@ class Changes(_Follower):
         # A dict for the keys, which keeps each once and in the order it first changed.
         self._keys: dict[str, None] = {}
         self._is_external = False
+        self._is_whole_store = False
         self._has_closed = False
         super().__init__(store, key, under, separator)
         if store.closed:
@@ -366,6 +371,7 @@ class Changes(_Follower):
         has_closed = self._store.closed
         with self._lock:
             self._keys.update(dict.fromkeys(batch.keys))
+            self._is_whole_store = self._is_whole_store or not batch.keys
             self._is_external = self._is_external or batch.is_external
             self._has_closed = self._has_closed or has_closed
 
@@ -374,8 +380,12 @@ class Changes(_Follower):
             with self._lock:
                 keys, self._keys = tuple(self._keys), {}
                 is_external, self._is_external = self._is_external, False
+                is_whole_store, self._is_whole_store = self._is_whole_store, False
                 has_closed = self._has_closed
-            if keys or is_external:
+            if is_whole_store:
+                # Naming some keys would say that the others have not changed.
+                return ChangeBatch(self._store, (), is_external)
+            if keys:
                 return ChangeBatch(self._store, keys, is_external)
             if has_closed:
                 self._subscription.cancel()

@@ -56,6 +56,12 @@ class Status(enum.IntEnum):
     UNKNOWN_ERROR = _raw.SWIFTMMKV_UNKNOWN_ERROR
     #: The store is closed, so it turns every operation away. Open the store again to use it.
     STORE_IS_CLOSED = _raw.SWIFTMMKV_STORE_IS_CLOSED
+    #: The store's file is intact but was written with another encryption key than the one it
+    #: was opened with, or with a key when it was opened without one. Nothing in the file is
+    #: changed.
+    WRONG_ENCRYPTION_KEY = _raw.SWIFTMMKV_WRONG_ENCRYPTION_KEY
+    #: The store could not confirm that its data and metadata reached disk.
+    SYNC_FAILED = _raw.SWIFTMMKV_SYNC_FAILED
 
 
 class MMKVError(Exception):

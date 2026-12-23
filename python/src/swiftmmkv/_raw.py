@@ -38,7 +38,7 @@ from typing import Any
 
 # MARK: - Version
 
-SWIFTMMKV_ABI_VERSION = 1
+SWIFTMMKV_ABI_VERSION = 3
 
 # MARK: - Status
 
@@ -63,11 +63,18 @@ SWIFTMMKV_APP_GROUP_CONTAINER_UNAVAILABLE = 16
 SWIFTMMKV_DISABLE_EXPIRY_FAILED = 17
 SWIFTMMKV_UNKNOWN_ERROR = 18
 SWIFTMMKV_STORE_IS_CLOSED = 19
+SWIFTMMKV_WRONG_ENCRYPTION_KEY = 20
+SWIFTMMKV_SYNC_FAILED = 21
 
 # MARK: - Expiry
 
 swiftmmkv_expiry = c_uint64
 SWIFTMMKV_EXPIRY_DEFAULT = 0
+
+# MARK: - External Changes
+
+swiftmmkv_external_changes = c_uint64
+SWIFTMMKV_EXTERNAL_CHANGES_DEFAULT = 0
 
 # MARK: - Configuration
 
@@ -102,6 +109,7 @@ SWIFTMMKV_LOG_NONE = 4
 swiftmmkv_integrity_failure_kind = c_int32
 SWIFTMMKV_INTEGRITY_FAILURE_CHECKSUM = 0
 SWIFTMMKV_INTEGRITY_FAILURE_FILE_LENGTH = 1
+SWIFTMMKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY = 2
 
 # MARK: - Handles
 
@@ -113,14 +121,26 @@ swiftmmkv_subscription = c_void_p
 
 # MARK: - Changes
 
+SWIFTMMKV_CHANGE_LOCAL_KEYS = 0
+SWIFTMMKV_CHANGE_EXTERNAL_KEYS = 1
+SWIFTMMKV_CHANGE_WHOLE_STORE = 2
+
+SWIFTMMKV_WHOLE_STORE_REASON_NONE = -1
+SWIFTMMKV_WHOLE_STORE_REASON_EXTERNAL_CHANGE = 0
+SWIFTMMKV_WHOLE_STORE_REASON_RESUMED = 1
+SWIFTMMKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP = 2
+SWIFTMMKV_WHOLE_STORE_REASON_CLOSED = 3
+
 
 class swiftmmkv_change_batch(ctypes.Structure):  # noqa: N801
-    """What one operation changed. Only read through the pointer a callback is given."""
+    """One change to a store. Only read through the pointer a callback is given."""
 
     _fields_ = [
+        ("kind", c_uint32),
+        ("whole_store_reason", c_int32),
+        ("is_external", c_bool),
         ("keys", POINTER(c_char_p)),
         ("key_count", c_size_t),
-        ("is_external", c_bool),
     ]
 
 
@@ -180,6 +200,18 @@ swiftmmkv_status_message = _bind("swiftmmkv_status_message", c_char_p, swiftmmkv
 swiftmmkv_expiry_never = _bind("swiftmmkv_expiry_never", swiftmmkv_expiry)
 swiftmmkv_expiry_after = _bind("swiftmmkv_expiry_after", swiftmmkv_expiry, c_double)
 swiftmmkv_expiry_at = _bind("swiftmmkv_expiry_at", swiftmmkv_expiry, c_double)
+
+# MARK: - External Changes
+
+swiftmmkv_external_changes_notifications_only = _bind(
+    "swiftmmkv_external_changes_notifications_only", swiftmmkv_external_changes
+)
+swiftmmkv_external_changes_polling = _bind(
+    "swiftmmkv_external_changes_polling", swiftmmkv_external_changes, c_double, c_bool
+)
+swiftmmkv_external_changes_manual = _bind(
+    "swiftmmkv_external_changes_manual", swiftmmkv_external_changes
+)
 
 # MARK: - Configuration
 
@@ -243,6 +275,12 @@ swiftmmkv_configuration_set_default_expiry = _bind(
     None,
     swiftmmkv_configuration,
     swiftmmkv_expiry,
+)
+swiftmmkv_configuration_set_external_changes = _bind(
+    "swiftmmkv_configuration_set_external_changes",
+    None,
+    swiftmmkv_configuration,
+    swiftmmkv_external_changes,
 )
 
 # MARK: - Stores
@@ -398,6 +436,19 @@ swiftmmkv_store_subscribe = _bind(
     swiftmmkv_change_callback,
     swiftmmkv_context_release,
 )
+swiftmmkv_change_batch_has_change_candidate = _bind(
+    "swiftmmkv_change_batch_has_change_candidate",
+    c_bool,
+    POINTER(swiftmmkv_change_batch),
+    c_char_p,
+)
+swiftmmkv_change_batch_has_change_candidates_under = _bind(
+    "swiftmmkv_change_batch_has_change_candidates_under",
+    c_bool,
+    POINTER(swiftmmkv_change_batch),
+    c_char_p,
+    c_char_p,
+)
 swiftmmkv_store_subscribe_key = _bind(
     "swiftmmkv_store_subscribe_key",
     swiftmmkv_subscription,
@@ -438,7 +489,7 @@ swiftmmkv_store_byte_size = _bind("swiftmmkv_store_byte_size", c_size_t, swiftmm
 swiftmmkv_store_used_byte_size = _bind("swiftmmkv_store_used_byte_size", c_size_t, swiftmmkv_store)
 swiftmmkv_store_trim = _bind("swiftmmkv_store_trim", None, swiftmmkv_store)
 swiftmmkv_store_release_memory = _bind("swiftmmkv_store_release_memory", None, swiftmmkv_store)
-swiftmmkv_store_sync = _bind("swiftmmkv_store_sync", None, swiftmmkv_store)
+swiftmmkv_store_sync = _bind("swiftmmkv_store_sync", swiftmmkv_status, swiftmmkv_store)
 swiftmmkv_store_is_expiry_enabled = _bind(
     "swiftmmkv_store_is_expiry_enabled", c_bool, swiftmmkv_store
 )

@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,15 @@ def multi_process(tmp_path: Path) -> Iterator[Store]:
     store.set("opened", True)
     yield store
     store.close()
+
+
+def wait_for_a_batch(store: Store, batches: list[ChangeBatch]) -> None:
+    """Looks for external changes until a listener has been told of one. The store also
+    watches for them on a thread of its own, which can be the one that tells the listener."""
+    deadline = time.monotonic() + TIMEOUT
+    while not batches and time.monotonic() < deadline:
+        store.check_for_external_changes()
+        time.sleep(0.01)
 
 
 def write_from_another_process(store: Store, key: str, value: str) -> None:
@@ -427,23 +437,33 @@ def test_a_listener_hears_of_a_change_from_another_process(multi_process: Store)
     batches: list[ChangeBatch] = []
     with multi_process.subscribe(batches.append):
         write_from_another_process(multi_process, "username", "blob")
-        multi_process.check_for_external_changes()
+        wait_for_a_batch(multi_process, batches)
 
     assert len(batches) == 1
     assert batches[0].is_external
-    assert batches[0].keys == ()
+    assert batches[0].keys == ("username",)
     assert batches[0].get("username", str) == "blob"
 
 
-def test_a_key_subscription_hears_of_any_change_from_another_process(
+def test_a_key_subscription_hears_of_that_key_alone_from_another_process(
     multi_process: Store,
 ) -> None:
     batches: list[ChangeBatch] = []
     with multi_process.subscribe(batches.append, key="username"):
         write_from_another_process(multi_process, "other", "value")
-        multi_process.check_for_external_changes()
+        write_from_another_process(multi_process, "username", "blob")
+        wait_for_a_batch(multi_process, batches)
 
-    assert [(batch.keys, batch.is_external) for batch in batches] == [((), True)]
+    assert [(batch.keys, batch.is_external) for batch in batches] == [(("username",), True)]
+
+
+def test_a_listener_hears_of_an_external_change_without_checking_for_one(
+    multi_process: Store,
+) -> None:
+    heard = threading.Event()
+    with multi_process.subscribe(lambda batch: heard.set()):
+        write_from_another_process(multi_process, "username", "blob")
+        assert heard.wait(TIMEOUT)
 
 
 def test_checking_for_external_changes_when_there_are_none_tells_nothing(
@@ -552,7 +572,9 @@ def test_letting_go_of_a_subscription_does_not_cancel_it(store: Store) -> None:
     assert [batch.keys for batch in batches] == [("a",)]
 
 
-def test_closing_a_store_tells_its_listeners_once_of_an_external_change(store: Store) -> None:
+def test_closing_a_store_tells_its_listeners_once_that_any_key_may_have_changed(
+    store: Store,
+) -> None:
     batches: list[ChangeBatch] = []
     subscription = store.subscribe(batches.append)
     store.set("a", 1)
@@ -561,7 +583,7 @@ def test_closing_a_store_tells_its_listeners_once_of_an_external_change(store: S
 
     assert [(batch.keys, batch.is_external) for batch in batches] == [
         (("a",), False),
-        ((), True),
+        ((), False),
     ]
     assert batches[-1].store.get("a", int) is None
     subscription.cancel()
@@ -606,7 +628,7 @@ def test_closing_a_store_tells_the_listeners_of_another_store_over_its_files(
     shared.set("a", 1)
 
     assert shared.closed
-    assert [(batch.keys, batch.is_external) for batch in batches] == [((), True)]
+    assert [(batch.keys, batch.is_external) for batch in batches] == [((), False)]
     subscription.cancel()
 
 
@@ -615,7 +637,7 @@ def test_a_listener_may_close_the_store(store: Store) -> None:
 
     def on_change(batch: ChangeBatch) -> None:
         batches.append(batch)
-        if not batch.is_external:
+        if batch.keys:
             batch.store.close()
 
     subscription = store.subscribe(on_change)
@@ -625,7 +647,7 @@ def test_a_listener_may_close_the_store(store: Store) -> None:
     assert store.closed
     assert [(batch.keys, batch.is_external) for batch in batches] == [
         (("a",), False),
-        ((), True),
+        ((), False),
     ]
     subscription.cancel()
 

@@ -214,7 +214,7 @@ def test_threads_subscribing_and_cancelling_while_others_write(store: Store) -> 
 
     assert results[0] == [100] * 4
     assert all(writes > 0 for writes in results[1:])
-    assert all(batch.keys or batch.is_external for batch in heard)
+    assert all(batch.keys for batch in heard)
 
 
 def test_a_listener_cancelled_on_another_thread_is_not_called_afterwards(store: Store) -> None:

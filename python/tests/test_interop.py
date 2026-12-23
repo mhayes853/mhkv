@@ -5,7 +5,7 @@ These are skipped unless `SWIFTMMKV_INTEROP_DIRECTORY` names a directory. The CI
 and `written-by-swift-encrypted` there. These tests read them and write `written-by-python`
 and `written-by-python-encrypted`, which the job then has `BindingInteropTests` read back.
 
-The values are the ones `Tests/SwiftMMKVTests/BindingInteropTests.swift` writes and expects.
+The values are the ones `swift/Tests/SwiftMMKVTests/BindingInteropTests.swift` writes and expects.
 """
 
 from __future__ import annotations

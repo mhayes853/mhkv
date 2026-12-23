@@ -321,7 +321,7 @@ def test_a_directory_restores_over_an_open_store(
     assert store.get("theme", str) == "dark"
 
 
-def test_a_directory_restore_tells_listeners_of_an_external_change(
+def test_a_directory_restore_tells_listeners_that_any_key_may_have_changed(
     directory: Directory, opened: list[Store], tmp_path: Path
 ) -> None:
     store = open_in(opened, directory, "settings")
@@ -332,7 +332,7 @@ def test_a_directory_restore_tells_listeners_of_an_external_change(
 
     directory.restore_store("settings", tmp_path / "backup")
 
-    assert [(batch.keys, batch.is_external) for batch in batches] == [((), True)]
+    assert [(batch.keys, batch.is_external) for batch in batches] == [((), False)]
 
 
 def test_every_store_is_backed_up_and_counted(directory: Directory, tmp_path: Path) -> None:
@@ -421,7 +421,7 @@ def test_a_later_backup_replaces_an_earlier_one(store: Store, tmp_path: Path) ->
     assert store.get("theme", str) == "light"
 
 
-def test_a_store_restore_tells_listeners_of_an_external_change(
+def test_a_store_restore_tells_listeners_that_any_key_may_have_changed(
     store: Store, tmp_path: Path
 ) -> None:
     store.set("theme", "dark")
@@ -431,7 +431,7 @@ def test_a_store_restore_tells_listeners_of_an_external_change(
 
     store.restore(tmp_path / "backup")
 
-    assert [(batch.keys, batch.is_external) for batch in batches] == [((), True)]
+    assert [(batch.keys, batch.is_external) for batch in batches] == [((), False)]
 
 
 def test_a_store_restore_shows_in_another_store_over_its_files(

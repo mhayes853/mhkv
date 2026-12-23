@@ -1,4 +1,4 @@
-"""Python bindings for swift-mmkv, a wrapper around the core of MMKV, Tencent's
+"""Python bindings for swift-mmkv, a Swift implementation of MMKV, Tencent's
 memory-mapped key-value store.
 
 ::
