@@ -366,7 +366,7 @@ extension StoreState {
     }
     guard self.file.syncToDrive() else { return false }
     var replacement = snapshot.metadata
-    replacement.sequence = journal.original.sequence
+    replacement.moveToSequence(journal.original.sequence)
     replacement.write(to: meta)
     self.metaInfo = replacement
     return self.finishRewrite(journal)

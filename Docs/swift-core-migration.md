@@ -165,10 +165,22 @@ or a lock upgrade. It also links to the regression tests and lists the remaining
   `releaseMemory()`, the Swift core remaps a previously loaded store to make this checkpoint.
   Call `try store.sync()` and handle `.syncFailed` if the checkpoint could not be confirmed.
   Recovery depends on successful flushes and an intact confirmed prefix.
-- **A wrong encryption key is noticed.** Data that matches its checksum but cannot be decoded
-  was encrypted with another key. The C++ core treats it as an empty store, and its next write
-  replaces the file. The Swift core refuses to open the store, or to write to one it has
-  already opened.
+- **A wrong encryption key is noticed.** The C++ core treats data it cannot decode as an empty
+  store, and its next write replaces the file. The Swift core refuses to open the store, or to
+  write to one it has already opened. It tells a wrong key in two ways:
+  - Each time it rewrites an encrypted store it records a check of the key in the metadata, and
+    compares it when it loads the store. The check is 64 bits of a block encrypted with the key,
+    which is not a block of the data's keystream. It takes the last 16 of the 64 bytes MMKV
+    reserves in the `.crc` file, which every core copies back unchanged. It is stored with the
+    sequence number and counts only under that number. The C++ core starts a new sequence
+    whenever it rewrites a store, so a check it leaves behind is ignored, not held against a key
+    it changed. Data that was never encrypted has no IV, so a key is refused for that too.
+  - Without a check that counts, data that matches its checksum but cannot be decoded was
+    encrypted with another key. This misses about one wrong key in 1,400 for a small store,
+    where the data decodes by chance. It is all there is for a store last rewritten by the C++
+    core, which includes react-native-mmkv, or by a Swift core from before the check, until this
+    core next rewrites it. Appending does not add a check. It is also all there is for a key
+    given for a store that was once encrypted and is now plain text, as that keeps its IV.
 - **Lock upgrades look again.** Upgrading a shared file lock to an exclusive one can let
   another process write in between. Where the C++ core then writes what it decided beforehand,
   the Swift core first loads what changed. The metadata mapping owns the process lock.

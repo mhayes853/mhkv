@@ -104,7 +104,8 @@ struct MetaInfo: Equatable, Sendable {
   /// The size and checksum as of the last full write-back, which a damaged file falls back to.
   var lastActualSize: UInt32 = 0
   var lastCRCDigest: UInt32 = 0
-  /// Sixteen reserved words that MMKV never sets but copies back unchanged, kept inline.
+  /// Sixteen reserved words that MMKV never sets but copies back unchanged, kept inline. The last
+  /// four hold the ``keyCheck``.
   var rawReserved = InlineReserved64()
   var flags: UInt64 = 0
 
@@ -122,6 +123,58 @@ struct MetaInfo: Equatable, Sendable {
     self.lastCRCDigest = word(36)
     self.rawReserved = InlineReserved64(reading: memory + 40)
     self.flags = UInt64(littleEndian: memory.loadUnaligned(fromByteOffset: 104, as: UInt64.self))
+  }
+
+  // MARK: - Checking the key
+
+  /// Marks the reserved words as holding a key check, so that nothing else is taken for one.
+  private static let keyCheckMark: UInt32 = 0x314B_4353  // "SCK1"
+
+  /// Where the key check's header, its mark and sequence number, is in the struct.
+  private static let keyCheckHeaderOffset = 88
+
+  /// Tells whether a key is the one the data is encrypted with, or is `nil` when that is not known.
+  ///
+  /// It is recorded with the sequence number, and means nothing under another. The data gets
+  /// another key, or loses its key, only in a rewrite, and every core starts a new sequence for
+  /// one. The C++ core copies the reserved words back as they were, so after it rewrites a store
+  /// the check no longer counts, where it could otherwise refuse the right key.
+  private(set) var keyCheck: UInt64? {
+    get {
+      guard self.rawReserved.storage.6 == self.keyCheckHeader else { return nil }
+      return self.rawReserved.storage.7
+    }
+    set {
+      self.rawReserved.storage.6 = newValue == nil ? 0 : self.keyCheckHeader
+      self.rawReserved.storage.7 = newValue ?? 0
+    }
+  }
+
+  private var keyCheckHeader: UInt64 {
+    UInt64(Self.keyCheckMark) | UInt64(self.sequence) << 32
+  }
+
+  /// Records the check of the cryptor the data was just rewritten with, or none for plain text.
+  mutating func recordKeyCheck(of crypter: AESCryptor?) {
+    self.keyCheck = crypter?.keyCheck(iv: self.rawVector)
+  }
+
+  /// Changes the sequence number without the data's key changing, so that a key check that counts
+  /// goes on counting.
+  mutating func moveToSequence(_ sequence: UInt32) {
+    let keyCheck = self.keyCheck
+    self.sequence = sequence
+    self.keyCheck = keyCheck
+  }
+
+  /// Whether the metadata shows that data it describes is not encrypted with `crypter`'s key, or
+  /// is encrypted when `crypter` is `nil`. When it does not, the key can still be wrong.
+  func rulesOut(_ crypter: AESCryptor?) -> Bool {
+    if let keyCheck {
+      return crypter?.keyCheck(iv: self.rawVector) != keyCheck
+    }
+    // Encrypting data records a random IV, so data without one is plain text.
+    return crypter != nil && self.version >= Version.randomIV && self.rawVector == InlineBytes16()
   }
 
   /// The fields that tell whether another process changed the data, read without the rest, so
@@ -151,7 +204,9 @@ struct MetaInfo: Equatable, Sendable {
 
   /// Writes the whole struct, as `MMKVMetaInfo::write` does, but in an order that suits a process
   /// stopping part way: the size and checksum after everything they depend on, such as the IV
-  /// and the flags, and the sequence number last of all.
+  /// and the flags, and then the sequence number. The key check's header follows even that: a
+  /// header ahead of the sequence number would count once the C++ core rewrote the store and
+  /// reached that number.
   func write(to memory: UnsafeMutableRawPointer) {
     func store(_ value: UInt32, _ offset: Int) {
       memory.storeBytes(of: value.littleEndian, toByteOffset: offset, as: UInt32.self)
@@ -160,16 +215,23 @@ struct MetaInfo: Equatable, Sendable {
     self.rawVector.write(to: memory + 12)
     store(self.lastActualSize, 32)
     store(self.lastCRCDigest, 36)
-    self.rawReserved.write(to: memory + 40)
+    var reserved = self.rawReserved
+    reserved.storage.6 = 0
+    reserved.write(to: memory + 40)
     memory.storeBytes(of: self.flags.littleEndian, toByteOffset: 104, as: UInt64.self)
     store(self.actualSize, 28)
     store(self.crcDigest, 0)
-    store(self.sequence, 8)
+    self.writeSequence(to: memory)
   }
 
-  /// Writes only the sequence number.
+  /// Writes only the sequence number, and the key check's header, which goes with it.
   func writeSequence(to memory: UnsafeMutableRawPointer) {
     memory.storeBytes(of: self.sequence.littleEndian, toByteOffset: 8, as: UInt32.self)
+    memory.storeBytes(
+      of: self.rawReserved.storage.6,
+      toByteOffset: Self.keyCheckHeaderOffset,
+      as: UInt64.self
+    )
   }
 
   /// Writes only the last confirmed size and checksum.

@@ -495,7 +495,7 @@ extension StoreState {
       self.invalidateLoad()
       return false
     }
-    self.recalculateCRCDigest(iv: newIV, deferSequence: journal != nil)
+    self.recalculateCRCDigest(encryption: encryption, iv: newIV, deferSequence: journal != nil)
     if let journal {
       guard self.finishRewrite(journal) else { return false }
     } else if needSync && !self.sync() {
@@ -580,12 +580,15 @@ extension StoreState {
 
   /// Records the data's size and checksum, increasing the sequence after a full rewrite so other
   /// processes load everything again (`writeActualSize`).
+  ///
+  /// - Parameter encryption: What a full rewrite encrypted the data with.
   mutating func writeActualSize(
     _ size: Int,
     crcDigest: UInt32,
     iv: InlineBytes16?,
     increaseSequence: Bool,
-    deferSequence: Bool = false
+    deferSequence: Bool = false,
+    encryption: WriteBackEncryption = .current
   ) {
     if self.isReadOnly {
       return
@@ -615,6 +618,14 @@ extension StoreState {
       // fingerprints are built again at the end of the operation.
       self.changeTracker = nil
       if !deferSequence { self.metaInfo.sequence &+= 1 }
+      let encrypter: AESCryptor? =
+        switch encryption {
+        case .current: self.crypter
+        case .plain: nil
+        case .new(let crypter): crypter
+        }
+      // An empty store takes any key, as its first write encrypts with a new IV.
+      self.metaInfo.recordKeyCheck(of: size > 0 ? encrypter : nil)
       self.metaInfo.lastActualSize = UInt32(truncatingIfNeeded: size)
       self.metaInfo.lastCRCDigest = crcDigest
       if self.metaInfo.version < MetaInfo.Version.actualSize {
@@ -641,7 +652,11 @@ extension StoreState {
   }
 
   /// Computes the checksum of the whole data, then records it with the size.
-  private mutating func recalculateCRCDigest(iv: InlineBytes16?, deferSequence: Bool) {
+  private mutating func recalculateCRCDigest(
+    encryption: WriteBackEncryption,
+    iv: InlineBytes16?,
+    deferSequence: Bool
+  ) {
     guard let memory = self.file.memory else { return }
     self.crcDigest = CRC32.checksum(
       0,
@@ -652,7 +667,8 @@ extension StoreState {
       crcDigest: self.crcDigest,
       iv: iv,
       increaseSequence: true,
-      deferSequence: deferSequence
+      deferSequence: deferSequence,
+      encryption: encryption
     )
   }
 
