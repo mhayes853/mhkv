@@ -816,9 +816,10 @@ impl Store {
         unsafe { raw::swiftmmkv_store_release_memory(self.as_raw()) };
     }
 
-    /// Blocks until the store's contents are flushed to disk.
-    pub fn sync(&self) {
-        unsafe { raw::swiftmmkv_store_sync(self.as_raw()) };
+    /// Blocks until the store's contents are flushed to disk, or returns
+    /// [`Error::SyncFailed`] if the flush could not be confirmed.
+    pub fn sync(&self) -> Result<()> {
+        Error::from_status(unsafe { raw::swiftmmkv_store_sync(self.as_raw()) })
     }
 
     /// Returns whether the store's file format currently tracks per-key expiries.

@@ -11,7 +11,7 @@ use swiftmmkv_sys::*;
 #[test]
 fn header_parity() {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let header_path = manifest_dir.join("../../Sources/CSwiftMMKV/include/swiftmmkv.h");
+    let header_path = manifest_dir.join("../../swift/Sources/CSwiftMMKV/include/swiftmmkv.h");
     let lib_rs_path = manifest_dir.join("src/lib.rs");
 
     let header = fs::read_to_string(&header_path)
@@ -190,5 +190,64 @@ fn raw_smoke_test() {
 
         swiftmmkv_store_close(store);
         swiftmmkv_store_destroy(store);
+    }
+}
+
+#[test]
+fn external_changes_and_change_candidates() {
+    unsafe {
+        let directory = std::env::temp_dir().join(format!("swiftmmkv-sys-{}", std::process::id()));
+        let directory = CString::new(directory.to_str().unwrap()).unwrap();
+        for (value, expected) in [
+            (SWIFTMMKV_EXTERNAL_CHANGES_DEFAULT, SWIFTMMKV_OK),
+            (
+                swiftmmkv_external_changes_notifications_only(),
+                SWIFTMMKV_OK,
+            ),
+            (swiftmmkv_external_changes_polling(0.5, false), SWIFTMMKV_OK),
+            (swiftmmkv_external_changes_manual(), SWIFTMMKV_OK),
+            (
+                swiftmmkv_external_changes_polling(f64::NAN, true),
+                SWIFTMMKV_INVALID_ARGUMENT,
+            ),
+        ] {
+            let cfg =
+                swiftmmkv_configuration_create(directory.as_ptr(), SWIFTMMKV_MODE_MULTI_PROCESS);
+            swiftmmkv_configuration_set_external_changes(cfg, value);
+            let mut store: *mut swiftmmkv_store = ptr::null_mut();
+            assert_eq!(swiftmmkv_store_open(cfg, &mut store), expected);
+            swiftmmkv_configuration_destroy(cfg);
+            if expected == SWIFTMMKV_OK {
+                swiftmmkv_store_close(store);
+                swiftmmkv_store_destroy(store);
+            }
+        }
+        let mut removed = 0;
+        swiftmmkv_directory_remove_all_stores(directory.as_ptr(), &mut removed);
+        let _ = fs::remove_dir(directory.to_str().unwrap());
+
+        let named = CString::new("settings.theme").unwrap();
+        let prefix = CString::new("settings").unwrap();
+        let keys = [named.as_ptr()];
+        let batch = swiftmmkv_change_batch {
+            kind: SWIFTMMKV_CHANGE_LOCAL_KEYS,
+            whole_store_reason: SWIFTMMKV_WHOLE_STORE_REASON_NONE,
+            is_external: false,
+            keys: keys.as_ptr(),
+            key_count: keys.len(),
+        };
+        assert!(swiftmmkv_change_batch_has_change_candidate(
+            &batch,
+            named.as_ptr()
+        ));
+        assert!(!swiftmmkv_change_batch_has_change_candidate(
+            &batch,
+            prefix.as_ptr()
+        ));
+        assert!(swiftmmkv_change_batch_has_change_candidates_under(
+            &batch,
+            prefix.as_ptr(),
+            ptr::null()
+        ));
     }
 }

@@ -2,7 +2,7 @@ use std::env;
 
 use swiftmmkv::{Config, Encryption, Mode, Number, Store};
 
-/// Bidirectional interop test matching `Tests/SwiftMMKVTests/BindingInteropTests.swift`.
+/// Bidirectional interop test matching `swift/Tests/SwiftMMKVTests/BindingInteropTests.swift`.
 ///
 /// Skipped unless `SWIFTMMKV_INTEROP_DIRECTORY` is set.
 #[test]

@@ -1,5 +1,5 @@
-//! Idiomatic Rust bindings for `swift-mmkv`, a wrapper around Tencent's MMKV memory-mapped
-//! key-value store.
+//! Idiomatic Rust bindings for `swift-mmkv`, a Swift implementation of Tencent's MMKV
+//! memory-mapped key-value store.
 //!
 //! Stores written through this crate are wire-compatible with Swift's `SwiftMMKV`, Go, Python,
 //! and `react-native-mmkv`.
@@ -65,6 +65,8 @@ pub enum IntegrityFailureKind {
     Checksum,
     /// The file was shorter or longer than its recorded length.
     FileLength,
+    /// The file is intact but cannot be read with the encryption key the store was opened with.
+    WrongEncryptionKey,
     /// A failure kind introduced by a newer version of the C library.
     Other(i32),
 }
@@ -74,6 +76,7 @@ impl IntegrityFailureKind {
         match kind {
             raw::SWIFTMMKV_INTEGRITY_FAILURE_CHECKSUM => Self::Checksum,
             raw::SWIFTMMKV_INTEGRITY_FAILURE_FILE_LENGTH => Self::FileLength,
+            raw::SWIFTMMKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY => Self::WrongEncryptionKey,
             other => Self::Other(other),
         }
     }

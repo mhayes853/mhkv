@@ -140,6 +140,7 @@ fn triggerable_status_errors() {
     assert_eq!(s_open.restore(&backup_dir), Err(Error::StoreIsClosed));
     assert_eq!(s_open.rekey(&Encryption::None), Err(Error::StoreIsClosed));
     assert_eq!(s_open.disable_expiry(), Err(Error::StoreIsClosed));
+    assert_eq!(s_open.sync(), Err(Error::StoreIsClosed));
 
     // 11. RekeyFailed, RestoreFailed, DisableExpiryFailed on a read-only store.
     let ro_dir = temp_dir("readonly-errors");
@@ -174,6 +175,18 @@ fn triggerable_status_errors() {
     mp.resume();
     assert!(!mp.is_suspended());
     mp.close().unwrap();
+
+    // 13. WrongEncryptionKey, which leaves the file as it was.
+    let encrypted = Config::new(temp_dir("wrong-key"), Mode::SingleProcess);
+    let right = encrypted.clone().encryption(Encryption::aes128("secret"));
+    let store = Store::open(&right).unwrap();
+    store.set("k", "v");
+    store.close().unwrap();
+    let wrong = encrypted.encryption(Encryption::aes128("other"));
+    assert_eq!(Store::open(&wrong).err(), Some(Error::WrongEncryptionKey));
+    let store = Store::open(&right).unwrap();
+    assert_eq!(store.get::<String>("k"), Some("v".into()));
+    store.close().unwrap();
 }
 
 #[test]
@@ -198,7 +211,7 @@ fn directory_backup_restore_and_maintenance() {
     assert!(size_before_trim > 0);
     assert!(a.used_byte_size() > 0);
     a.trim();
-    a.sync();
+    a.sync().unwrap();
     a.release_memory();
     assert_eq!(a.get::<String>("keep"), Some("yes".into()));
 

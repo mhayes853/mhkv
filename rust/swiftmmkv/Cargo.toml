@@ -1,6 +1,6 @@
 [package]
 name = "swiftmmkv"
-description = "Idiomatic Rust bindings for swift-mmkv, a wrapper around Tencent's MMKV key-value store"
+description = "Idiomatic Rust bindings for swift-mmkv, a Swift implementation of Tencent's MMKV key-value store"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

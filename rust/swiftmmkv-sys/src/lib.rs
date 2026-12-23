@@ -1,4 +1,4 @@
-//! Raw FFI bindings to `Sources/CSwiftMMKV/include/swiftmmkv.h`.
+//! Raw FFI bindings to `swift/Sources/CSwiftMMKV/include/swiftmmkv.h`.
 //!
 //! Every constant, type, and function declared in `swiftmmkv.h` is exposed here
 //! under its exact C name. Most users should depend on the safe `swiftmmkv` crate
@@ -11,7 +11,7 @@ use std::ffi::{c_char, c_double, c_float, c_void};
 // MARK: - Version
 
 /// The version of the C interface this crate was built against.
-pub const SWIFTMMKV_ABI_VERSION: u32 = 1;
+pub const SWIFTMMKV_ABI_VERSION: u32 = 3;
 
 // MARK: - Status
 
@@ -38,6 +38,8 @@ pub const SWIFTMMKV_APP_GROUP_CONTAINER_UNAVAILABLE: swiftmmkv_status = 16;
 pub const SWIFTMMKV_DISABLE_EXPIRY_FAILED: swiftmmkv_status = 17;
 pub const SWIFTMMKV_UNKNOWN_ERROR: swiftmmkv_status = 18;
 pub const SWIFTMMKV_STORE_IS_CLOSED: swiftmmkv_status = 19;
+pub const SWIFTMMKV_WRONG_ENCRYPTION_KEY: swiftmmkv_status = 20;
+pub const SWIFTMMKV_SYNC_FAILED: swiftmmkv_status = 21;
 
 // MARK: - Expiry
 
@@ -46,6 +48,14 @@ pub type swiftmmkv_expiry = u64;
 
 /// The expiry of the store that is written to.
 pub const SWIFTMMKV_EXPIRY_DEFAULT: swiftmmkv_expiry = 0;
+
+// MARK: - External Changes
+
+/// How a multi-process store watches for changes made by another process or copy of MMKV.
+pub type swiftmmkv_external_changes = u64;
+
+/// Cross-process notifications, plus polling at the default interval for other writers.
+pub const SWIFTMMKV_EXTERNAL_CHANGES_DEFAULT: swiftmmkv_external_changes = 0;
 
 // MARK: - Configuration
 
@@ -98,12 +108,27 @@ pub type swiftmmkv_locked_callback =
 
 // MARK: - Changes
 
-/// What one operation changed in a store.
+/// One operation set or removed the batch's keys through this package, in this process.
+pub const SWIFTMMKV_CHANGE_LOCAL_KEYS: u32 = 0;
+/// Another process, or another copy of MMKV in this process, set or removed the batch's keys.
+pub const SWIFTMMKV_CHANGE_EXTERNAL_KEYS: u32 = 1;
+/// Any key may read differently, and `whole_store_reason` says why.
+pub const SWIFTMMKV_CHANGE_WHOLE_STORE: u32 = 2;
+
+pub const SWIFTMMKV_WHOLE_STORE_REASON_NONE: i32 = -1;
+pub const SWIFTMMKV_WHOLE_STORE_REASON_EXTERNAL_CHANGE: i32 = 0;
+pub const SWIFTMMKV_WHOLE_STORE_REASON_RESUMED: i32 = 1;
+pub const SWIFTMMKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP: i32 = 2;
+pub const SWIFTMMKV_WHOLE_STORE_REASON_CLOSED: i32 = 3;
+
+/// One change to a store.
 #[repr(C)]
 pub struct swiftmmkv_change_batch {
+    pub kind: u32,
+    pub whole_store_reason: i32,
+    pub is_external: bool,
     pub keys: *const *const c_char,
     pub key_count: usize,
-    pub is_external: bool,
 }
 
 /// Callback invoked with a change batch.
@@ -146,6 +171,7 @@ pub type swiftmmkv_integrity_failure_kind = i32;
 
 pub const SWIFTMMKV_INTEGRITY_FAILURE_CHECKSUM: swiftmmkv_integrity_failure_kind = 0;
 pub const SWIFTMMKV_INTEGRITY_FAILURE_FILE_LENGTH: swiftmmkv_integrity_failure_kind = 1;
+pub const SWIFTMMKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY: swiftmmkv_integrity_failure_kind = 2;
 
 /// Callback invoked when a store file fails an integrity check.
 pub type swiftmmkv_integrity_failure_callback =
@@ -162,6 +188,14 @@ extern "C" {
     pub fn swiftmmkv_expiry_never() -> swiftmmkv_expiry;
     pub fn swiftmmkv_expiry_after(seconds: c_double) -> swiftmmkv_expiry;
     pub fn swiftmmkv_expiry_at(seconds_since_1970: c_double) -> swiftmmkv_expiry;
+
+    // External Changes
+    pub fn swiftmmkv_external_changes_notifications_only() -> swiftmmkv_external_changes;
+    pub fn swiftmmkv_external_changes_polling(
+        interval_seconds: c_double,
+        notifications: bool,
+    ) -> swiftmmkv_external_changes;
+    pub fn swiftmmkv_external_changes_manual() -> swiftmmkv_external_changes;
 
     // Configuration
     pub fn swiftmmkv_configuration_create(
@@ -221,6 +255,10 @@ extern "C" {
     pub fn swiftmmkv_configuration_set_default_expiry(
         configuration: *mut swiftmmkv_configuration,
         expiry: swiftmmkv_expiry,
+    );
+    pub fn swiftmmkv_configuration_set_external_changes(
+        configuration: *mut swiftmmkv_configuration,
+        external_changes: swiftmmkv_external_changes,
     );
 
     // Stores
@@ -407,6 +445,15 @@ extern "C" {
 
     // Changes
     pub fn swiftmmkv_subscription_cancel(subscription: *mut swiftmmkv_subscription);
+    pub fn swiftmmkv_change_batch_has_change_candidate(
+        batch: *const swiftmmkv_change_batch,
+        key: *const c_char,
+    ) -> bool;
+    pub fn swiftmmkv_change_batch_has_change_candidates_under(
+        batch: *const swiftmmkv_change_batch,
+        prefix: *const c_char,
+        separator: *const c_char,
+    ) -> bool;
     pub fn swiftmmkv_store_subscribe(
         store: *mut swiftmmkv_store,
         context: *mut c_void,
@@ -444,7 +491,7 @@ extern "C" {
     pub fn swiftmmkv_store_used_byte_size(store: *mut swiftmmkv_store) -> usize;
     pub fn swiftmmkv_store_trim(store: *mut swiftmmkv_store);
     pub fn swiftmmkv_store_release_memory(store: *mut swiftmmkv_store);
-    pub fn swiftmmkv_store_sync(store: *mut swiftmmkv_store);
+    pub fn swiftmmkv_store_sync(store: *mut swiftmmkv_store) -> swiftmmkv_status;
     pub fn swiftmmkv_store_is_expiry_enabled(store: *mut swiftmmkv_store) -> bool;
     pub fn swiftmmkv_store_disable_expiry(store: *mut swiftmmkv_store) -> swiftmmkv_status;
     pub fn swiftmmkv_store_rekey(

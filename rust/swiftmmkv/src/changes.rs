@@ -80,7 +80,8 @@ impl fmt::Debug for Subscription {
     }
 }
 
-/// What one operation changed in a [`Store`].
+/// One change to a [`Store`]: what one operation set or removed here, what another process set
+/// or removed, or a change that may have touched any key.
 ///
 /// All keys are copied out before the C callback returns, so a `ChangeBatch` can be kept,
 /// cloned, or sent to another thread freely.
@@ -100,14 +101,17 @@ impl ChangeBatch {
         }
     }
 
-    /// The keys written or removed in this process by the operation, each at most once.
+    /// The keys that were written or removed, here or by another process, each at most once.
+    ///
+    /// It is empty when any key may have changed: when the store was closed, resumed, or restored
+    /// from a backup, or when another process changed keys the store could not identify.
     pub fn keys(&self) -> &[String] {
         &self.keys
     }
 
-    /// Whether another process or another copy of MMKV in this process changed the store.
+    /// Whether the change came from another process or another copy of MMKV in this process.
     ///
-    /// External changes do not identify individual keys, so any key may have changed.
+    /// Resuming a store counts, since another process may have changed it in the meantime.
     pub const fn is_external(&self) -> bool {
         self.is_external
     }
@@ -304,6 +308,9 @@ struct PendingChanges {
     store: Store,
     keys: Vec<String>,
     key_set: HashSet<String>,
+    /// Whether a waiting batch had no keys. Naming some keys would then say that the others have
+    /// not changed.
+    is_whole_store: bool,
     is_external: bool,
     has_pending: bool,
 }
@@ -314,12 +321,14 @@ impl PendingChanges {
             store,
             keys: Vec::new(),
             key_set: HashSet::new(),
+            is_whole_store: false,
             is_external: false,
             has_pending: false,
         }
     }
 
     fn push(&mut self, batch: ChangeBatch) {
+        self.is_whole_store |= batch.keys.is_empty();
         for key in batch.keys {
             if self.key_set.insert(key.clone()) {
                 self.keys.push(key);
@@ -337,8 +346,11 @@ impl PendingBuffer for PendingChanges {
         if !self.has_pending {
             return None;
         }
-        let keys = std::mem::take(&mut self.keys);
+        let mut keys = std::mem::take(&mut self.keys);
         self.key_set.clear();
+        if std::mem::take(&mut self.is_whole_store) {
+            keys.clear();
+        }
         let is_external = std::mem::take(&mut self.is_external);
         self.has_pending = false;
         Some(ChangeBatch::new(self.store.clone(), keys, is_external))
@@ -358,7 +370,8 @@ impl<T> PendingBuffer for PendingValue<T> {
 /// An iterator (and `futures_core::Stream` with the `stream` feature) of [`ChangeBatch`]es.
 ///
 /// If the consumer falls behind, pending batches are coalesced into one batch with each changed
-/// key listed once. Iteration ends when the store is closed, and dropping `Changes` cancels its
+/// key listed once, or with no keys if any of them had none. Iteration ends when the store is
+/// closed, and dropping `Changes` cancels its
 /// underlying subscription.
 pub struct Changes {
     channel: Arc<NotifyChannel<PendingChanges>>,

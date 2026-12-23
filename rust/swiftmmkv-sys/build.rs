@@ -12,7 +12,7 @@ fn main() {
         .expect("swiftmmkv-sys must live at <repo>/rust/swiftmmkv-sys")
         .to_path_buf();
 
-    let header = repo_root.join("Sources/CSwiftMMKV/include/swiftmmkv.h");
+    let header = repo_root.join("swift/Sources/CSwiftMMKV/include/swiftmmkv.h");
     let build_script = repo_root.join("Scripts/build-c-library.sh");
 
     println!("cargo:rerun-if-env-changed=SWIFTMMKV_LIB_DIR");
@@ -56,7 +56,6 @@ fn main() {
     match target_os.as_str() {
         "macos" | "ios" | "tvos" | "watchos" | "visionos" => {
             println!("cargo:rustc-link-search=native=/usr/lib/swift");
-            println!("cargo:rustc-link-lib=c++");
             println!("cargo:rustc-link-lib=z");
         }
         "linux" => {

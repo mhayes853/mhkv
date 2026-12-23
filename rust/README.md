@@ -1,10 +1,10 @@
 # swiftmmkv (Rust)
 
-Rust bindings for [swift-mmkv](https://github.com/mhayes853/swift-mmkv), a wrapper around the C++
-core of [MMKV](https://github.com/Tencent/MMKV), Tencent's memory-mapped key-value store.
+Rust bindings for [swift-mmkv](https://github.com/mhayes853/swift-mmkv), a Swift
+implementation of [MMKV](https://github.com/Tencent/MMKV), Tencent's memory-mapped key-value store.
 
 The crate reaches MMKV exclusively through the C interface of `SwiftMMKVC`
-([`swiftmmkv.h`](../Sources/CSwiftMMKV/include/swiftmmkv.h)), so stores written from Rust can be
+([`swiftmmkv.h`](../swift/Sources/CSwiftMMKV/include/swiftmmkv.h)), so stores written from Rust can be
 read from Swift, Go, Python, and [react-native-mmkv](https://github.com/mrousavy/react-native-mmkv)
 without converting any data. The core crate depends on nothing beyond the Rust standard library.
 
@@ -271,6 +271,11 @@ let sub = store.subscribe(|batch| {
 // Dropping `sub` cancels it automatically; call `sub.cancel()` early or `sub.detach()` to keep it.
 ```
 
+- `batch.keys()` names the keys that were set or removed, here or by another process. A batch with
+  no keys says any key may have changed: the store was closed, resumed or restored, or another
+  process changed keys the store could not identify.
+- While it has listeners, a multi-process store watches for changes made by other processes by
+  itself, and tells of them on a thread of its own.
 - Narrow with `subscribe_key`, `subscribe_under`, and `subscribe_under_with_separator`.
 - Follow a key's value (immediately plus on each change) with `observe`, `observe_converted`, or
   `observe_key`.
@@ -295,7 +300,7 @@ dir.restore_all_stores("/var/backups/mmkv")?;
 
 store.trim();
 store.release_memory();
-store.sync();
+store.sync()?;
 store.rekey(&Encryption::aes256("new-key"))?;
 store.suspend()?;
 store.resume();

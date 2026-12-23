@@ -167,11 +167,11 @@ fn subscription_cancel_on_drop_detach_and_cancel_inside_callback() {
     store.set("p", 2_i32);
     assert_eq!(after_panic.load(Ordering::SeqCst), 2);
 
-    // Closing store while listeners are attached fires final external notification cleanly.
+    // Closing store while listeners are attached fires a final batch with no keys.
     let closed_notified = Arc::new(AtomicUsize::new(0));
     let cn = Arc::clone(&closed_notified);
     let _alive_sub = store.subscribe(move |batch| {
-        if batch.is_external() {
+        if batch.keys().is_empty() && !batch.is_external() {
             cn.fetch_add(1, Ordering::SeqCst);
         }
     });
@@ -219,6 +219,15 @@ fn subscribe_key_under_observe_and_iterators() {
         HashSet::from(["c1".to_string(), "c2".to_string()])
     );
 
+    // A batch with no keys, such as a restore's, leaves the coalesced batch with none.
+    let backup = Config::temporary();
+    store.back_up(backup.directory()).unwrap();
+    store.set("c3", 1_i32);
+    assert!(store.restore(backup.directory()).unwrap());
+    let batch = changes.try_next().expect("batch of the restore");
+    assert!(batch.keys().is_empty());
+    assert!(!batch.is_external());
+
     // Values iterator delivers initial, skips to newest, and ends on close.
     let mut vals = store.values_for(&TOKEN);
     assert_eq!(vals.try_next(), Some(None));
@@ -233,7 +242,7 @@ fn subscribe_key_under_observe_and_iterators() {
         store_bg.close().unwrap();
     });
 
-    // Drain final external batch on changes, then expect None.
+    // Drain the final batch on changes, then expect None.
     let mut ended = false;
     for _ in 0..5 {
         if changes.recv_timeout(Duration::from_secs(2)).is_none() {

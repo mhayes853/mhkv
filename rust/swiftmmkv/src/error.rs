@@ -158,6 +158,11 @@ define_status_and_error! {
     UnknownError => SWIFTMMKV_UNKNOWN_ERROR,
     /// The store is closed and turns every operation away.
     StoreIsClosed => SWIFTMMKV_STORE_IS_CLOSED,
+    /// The store's file is intact but was written with another encryption key. Nothing in the
+    /// file is changed.
+    WrongEncryptionKey => SWIFTMMKV_WRONG_ENCRYPTION_KEY,
+    /// The store could not confirm that its data and metadata reached disk.
+    SyncFailed => SWIFTMMKV_SYNC_FAILED,
 }
 
 pub(crate) fn status_message(code: raw::swiftmmkv_status) -> &'static str {
