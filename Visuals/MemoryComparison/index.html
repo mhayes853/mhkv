@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>SwiftMMKV · Memory, core by core</title>
+<title>MHKV · Memory, core by core</title>
 <style>
 :root{
   --bg:#0a0d13; --bg2:#0e131c; --panel:#121925; --panel2:#182133; --line:#232f45; --line2:#31415f;
@@ -142,7 +142,7 @@ footer code{color:var(--muted)}
 </head>
 <body>
 <header class="hero">
-  <div class="eyebrow">SwiftMMKV · Memory</div>
+  <div class="eyebrow">MHKV · Memory</div>
   <h1>Where each core's memory goes, key by key</h1>
   <p>The same stores, opened by the C++ core and by the Swift core, with each core's heap taken apart into what it is made of. The Swift core keeps one fixed-size slot per key in a hash table, plus an arena for an encrypted store's keys and small values. The C++ core allocates a node per key and, for an encrypted store, a buffer per value. Most of what the Swift core still spends is empty slots.</p>
   <div class="facts">

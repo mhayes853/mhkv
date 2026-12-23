@@ -11,7 +11,7 @@ It is the situation the package exists for: an app that is part React Native and
 with two copies of MMKV in one process.
 
 On launch the app runs the checks in `checks.ts`. Each one opens a store from JavaScript through
-react-native-mmkv and from native code through swift-mmkv, both in multi-process mode, and
+react-native-mmkv and from native code through mhkv, both in multi-process mode, and
 covers one of:
 
 - values written on one side and read on the other, for strings, numbers, Booleans, and bytes
@@ -19,7 +19,7 @@ covers one of:
 - interleaved read-modify-writes, which lose updates if either copy serves stale contents
 - values large enough to grow the file
 - an encrypted store
-- swift-mmkv's change listeners noticing JavaScript's writes
+- mhkv's change listeners noticing JavaScript's writes
 
 The results are shown on screen and written to a file that the run script reads back.
 
@@ -48,11 +48,11 @@ Swift 6.4.
 ### Layout
 
 - `checks.ts`: the checks, written against both APIs.
-- `modules/native-mmkv`: a local Expo module that exposes swift-mmkv to JavaScript. Both
+- `modules/native-mmkv`: a local Expo module that exposes mhkv to JavaScript. Both
   platforms build the package at the root of this repository, so the app always tests the
   working tree.
   - `ios`: a Swift module whose podspec depends on the package through React Native's
     `spm_dependency`.
   - `android`: a Kotlin module that calls a Swift shared library through JNI. The library is the
-    package in `android/swift`, which uses swift-mmkv without its `Foundation` trait.
+    package in `android/swift`, which uses mhkv without its `Foundation` trait.
 - `scripts`: builds, runs, and reports.

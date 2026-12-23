@@ -1,6 +1,6 @@
 import Foundation
+import MHKV
 import MMKVReference
-import SwiftMMKV
 import Testing
 
 // Holds the library to MMKV's C++ core: the same operations give the same results, each reads

@@ -46,15 +46,15 @@ why.
 ## Fixtures
 
 The library's own tests check that it reads MMKV's format against files the core wrote, which
-are checked in at `swift/Tests/SwiftMMKVCoreTests/Fixtures`, so that those tests build no C++. To
+are checked in at `swift/Tests/MHKVCoreTests/Fixtures`, so that those tests build no C++. To
 write them again, after updating the core:
 
 ```sh
-swift run --package-path Reference GenerateFixtures swift/Tests/SwiftMMKVCoreTests/Fixtures
+swift run --package-path Reference GenerateFixtures swift/Tests/MHKVCoreTests/Fixtures
 ```
 
 `Sources/GenerateFixtures/main.swift` says what each fixture holds. Keep it in step with
-`StoreFileTests` in `swift/Tests/SwiftMMKVCoreTests/FormatTests.swift`, which says what it expects of
+`StoreFileTests` in `swift/Tests/MHKVCoreTests/FormatTests.swift`, which says what it expects of
 each.
 
 ## Benchmarks
@@ -67,14 +67,14 @@ README.
 ```sh
 Reference/Scripts/vendor-mmkv.sh v2.4.3
 swift test --package-path Reference
-swift run --package-path Reference GenerateFixtures swift/Tests/SwiftMMKVCoreTests/Fixtures
+swift run --package-path Reference GenerateFixtures swift/Tests/MHKVCoreTests/Fixtures
 swift test
 ```
 
 The copy is unmodified. Everything this package changes about it is done from `Package.swift`
 and the files beside `mmkv/`. A newer core changes nothing about the library by itself: read
 what changed upstream, and port what the library should follow by hand. The C code the library
-does share with MMKV, its AES, MD5, and CRC-32, is in `swift/Sources/CSwiftMMKVCrypto` of the main
+does share with MMKV, its AES, MD5, and CRC-32, is in `swift/Sources/CMHKVCrypto` of the main
 package, ported once, and is not updated by the script.
 
 `Package.swift` renames the core's global symbols with the preprocessor (`renamedCoreSymbols`).

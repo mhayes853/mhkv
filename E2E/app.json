@@ -1,16 +1,16 @@
 {
   "expo": {
-    "name": "SwiftMMKV E2E",
-    "slug": "swift-mmkv-e2e",
+    "name": "MHKV E2E",
+    "slug": "mhkv-e2e",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "ios": {
-      "bundleIdentifier": "dev.swiftmmkv.e2e",
+      "bundleIdentifier": "dev.mhkv.e2e",
       "supportsTablet": true
     },
     "android": {
-      "package": "dev.swiftmmkv.e2e"
+      "package": "dev.mhkv.e2e"
     },
     "plugins": [
       [

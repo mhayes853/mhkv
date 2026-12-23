@@ -1,5 +1,5 @@
 import Foundation
-import SwiftMMKV
+import MHKV
 
 struct Failure: Error, CustomStringConvertible {
   let description: String

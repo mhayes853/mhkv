@@ -3,9 +3,9 @@
 #
 # Usage: Scripts/build-c-library.sh [--static] [--output <directory>]
 #
-# The directory, .build/c-library by default, receives swiftmmkv.h and one of
-#   libswiftmmkv.so or libswiftmmkv.dylib   a shared library, to load at run time
-#   libswiftmmkv.a                          with --static, to link into the binding's binary
+# The directory, .build/c-library by default, receives mhkv.h and one of
+#   libmhkv.so or libmhkv.dylib   a shared library, to load at run time
+#   libmhkv.a                     with --static, to link into the binding's binary
 #
 # The library is built for release and without Foundation, which the C interface does not use.
 # No Linux has the Swift runtime, so on Linux the library carries it. Linking it also needs
@@ -27,44 +27,44 @@ while [ $# -gt 0 ]; do
 done
 
 system="$(uname -s)"
-if [ "$kind" = static ]; then product=SwiftMMKVCStatic; else product=SwiftMMKVCDynamic; fi
+if [ "$kind" = static ]; then product=MHKVCStatic; else product=MHKVCDynamic; fi
 arguments=(
   --package-path "$root" --scratch-path "$root/.build/c-library-build"
   --configuration release --disable-default-traits
 )
 if [ "$kind" = shared ] && [ "$system" = Linux ]; then
   # The name is recorded in whatever links the library, which looks for it under that name.
-  arguments+=(-Xswiftc -static-stdlib -Xlinker -soname=libswiftmmkv.so)
+  arguments+=(-Xswiftc -static-stdlib -Xlinker -soname=libmhkv.so)
 fi
 
 swift build "${arguments[@]}" --product "$product" >&2
 built="$(swift build "${arguments[@]}" --show-bin-path)"
 
 mkdir -p "$output"
-cp "$root/swift/Sources/CSwiftMMKV/include/swiftmmkv.h" "$output/swiftmmkv.h"
+cp "$root/swift/Sources/CMHKV/include/mhkv.h" "$output/mhkv.h"
 
 if [ "$kind" = shared ] && [ "$system" = Darwin ]; then
-  library="$output/libswiftmmkv.dylib"
+  library="$output/libmhkv.dylib"
   cp "$built/lib$product.dylib" "$library"
-  install_name_tool -id @rpath/libswiftmmkv.dylib "$library"
+  install_name_tool -id @rpath/libmhkv.dylib "$library"
 elif [ "$kind" = shared ]; then
-  library="$output/libswiftmmkv.so"
+  library="$output/libmhkv.so"
   cp "$built/lib$product.so" "$library"
   # Half of the library is symbols that nothing looks up by name.
   if command -v strip >/dev/null; then strip --strip-unneeded "$library"; fi
 elif [ "$system" = Linux ]; then
-  library="$output/libswiftmmkv.a"
+  library="$output/libmhkv.a"
   # The archive of the package holds none of the Swift runtime, so the parts of it that the
   # package uses are added. The package becomes one object first, together with the object
   # that registers a binary's Swift metadata: nothing refers to that one by name, so a linker
   # would leave it out of the binary if it were a member of its own.
   resources="$(swiftc -print-target-info | sed -n 's/.*"runtimeResourcePath": "\(.*\)".*/\1/p')"
   runtime="${resources}_static/linux"
-  "${LD:-ld}" -r -o "$built/swiftmmkv.o" \
+  "${LD:-ld}" -r -o "$built/mhkv.o" \
     --whole-archive "$built/lib$product.a" --no-whole-archive "$runtime/$(uname -m)/swiftrt.o"
   {
     echo "create $library"
-    echo "addmod $built/swiftmmkv.o"
+    echo "addmod $built/mhkv.o"
     for name in swiftObservation swiftSynchronization swift_Concurrency swiftGlibc swiftCore \
       dispatch BlocksRuntime; do
       echo "addlib $runtime/lib$name.a"
@@ -73,7 +73,7 @@ elif [ "$system" = Linux ]; then
     echo end
   } | "${AR:-ar}" -M
 else
-  library="$output/libswiftmmkv.a"
+  library="$output/libmhkv.a"
   cp "$built/lib$product.a" "$library"
 fi
 

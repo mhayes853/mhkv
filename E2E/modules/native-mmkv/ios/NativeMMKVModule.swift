@@ -1,8 +1,8 @@
 import ExpoModulesCore
 import Foundation
-import SwiftMMKV
+import MHKV
 
-/// Exposes swift-mmkv to JavaScript, so the test app can compare what Swift sees in a store
+/// Exposes mhkv to JavaScript, so the test app can compare what Swift sees in a store
 /// with what react-native-mmkv sees in the same files.
 public final class NativeMMKVModule: Module {
   private let stores = Stores()
