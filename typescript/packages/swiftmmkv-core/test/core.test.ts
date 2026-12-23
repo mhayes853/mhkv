@@ -14,6 +14,16 @@ import {
   type ConfigurationHandle,
   type RawChangeBatch,
 } from '../src/index.js';
+import {
+  SWIFTMMKV_CHANGE_LOCAL_KEYS,
+  SWIFTMMKV_CHANGE_WHOLE_STORE,
+  SWIFTMMKV_SYNC_FAILED,
+  SWIFTMMKV_WHOLE_STORE_REASON_CLOSED,
+  SWIFTMMKV_WHOLE_STORE_REASON_NONE,
+  SWIFTMMKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP,
+  SWIFTMMKV_WHOLE_STORE_REASON_RESUMED,
+  SWIFTMMKV_WRONG_ENCRYPTION_KEY,
+} from '../src/raw.js';
 
 /** Minimal mock backend for testing swiftmmkv-core invariants independent of native code. */
 function createMockRaw(overrides?: Partial<SwiftMMKVRaw>): SwiftMMKVRaw {
@@ -25,12 +35,23 @@ function createMockRaw(overrides?: Partial<SwiftMMKVRaw>): SwiftMMKVRaw {
   let deferredKeys = new Set<string>();
   let logLevel = 2;
 
-  const notify = (keys: string[], isExternal = false) => {
-    if (lockDepth > 0 && !isExternal) {
+  const notifyWholeStore = (wholeStoreReason: number, isExternal: boolean) => {
+    for (const l of [...listeners]) {
+      l({ kind: SWIFTMMKV_CHANGE_WHOLE_STORE, wholeStoreReason, isExternal, keys: [] });
+    }
+  };
+
+  const notify = (keys: string[]) => {
+    if (lockDepth > 0) {
       for (const k of keys) deferredKeys.add(k);
       return;
     }
-    const batch: RawChangeBatch = { keys, isExternal };
+    const batch: RawChangeBatch = {
+      kind: SWIFTMMKV_CHANGE_LOCAL_KEYS,
+      wholeStoreReason: SWIFTMMKV_WHOLE_STORE_REASON_NONE,
+      isExternal: false,
+      keys,
+    };
     for (const l of [...listeners]) {
       l(batch);
     }
@@ -42,6 +63,10 @@ function createMockRaw(overrides?: Partial<SwiftMMKVRaw>): SwiftMMKVRaw {
     swiftmmkv_expiry_never: () => 1n,
     swiftmmkv_expiry_after: (sec) => BigInt(Math.max(1, Math.ceil(sec))),
     swiftmmkv_expiry_at: (sec) => BigInt(Math.max(1, Math.ceil(sec))),
+
+    swiftmmkv_external_changes_notifications_only: () => 1n,
+    swiftmmkv_external_changes_polling: () => 2n,
+    swiftmmkv_external_changes_manual: () => 3n,
 
     swiftmmkv_configuration_create: () => ({}) as ConfigurationHandle,
     swiftmmkv_configuration_create_temporary: () => ({}) as ConfigurationHandle,
@@ -58,6 +83,7 @@ function createMockRaw(overrides?: Partial<SwiftMMKVRaw>): SwiftMMKVRaw {
     swiftmmkv_configuration_set_compare_before_set: () => {},
     swiftmmkv_configuration_set_item_size_limit: () => {},
     swiftmmkv_configuration_set_default_expiry: () => {},
+    swiftmmkv_configuration_set_external_changes: () => {},
 
     swiftmmkv_store_open: () => ({ status: 0, store: {} as StoreHandle }),
     swiftmmkv_store_destroy: () => {},
@@ -208,6 +234,11 @@ function createMockRaw(overrides?: Partial<SwiftMMKVRaw>): SwiftMMKVRaw {
       return true;
     },
 
+    swiftmmkv_change_batch_has_change_candidate: (batch, key) =>
+      batch.kind === SWIFTMMKV_CHANGE_WHOLE_STORE || batch.keys.includes(key),
+    swiftmmkv_change_batch_has_change_candidates_under: (batch, prefix, sep) =>
+      batch.kind === SWIFTMMKV_CHANGE_WHOLE_STORE ||
+      batch.keys.some((k) => k === prefix || k.startsWith(prefix + (sep ?? '.'))),
     swiftmmkv_subscription_cancel: (sub) => {
       if (sub) {
         listeners.delete(sub as unknown as (batch: RawChangeBatch) => void);
@@ -219,11 +250,10 @@ function createMockRaw(overrides?: Partial<SwiftMMKVRaw>): SwiftMMKVRaw {
     },
     swiftmmkv_store_subscribe_key: (_s, key, onChange) => {
       const wrapped = (batch: RawChangeBatch) => {
-        if (batch.isExternal || batch.keys.includes(key)) {
-          onChange({
-            keys: batch.keys.includes(key) ? [key] : [],
-            isExternal: batch.isExternal,
-          });
+        if (batch.kind === SWIFTMMKV_CHANGE_WHOLE_STORE) {
+          onChange(batch);
+        } else if (batch.keys.includes(key)) {
+          onChange({ ...batch, keys: [key] });
         }
       };
       listeners.add(wrapped);
@@ -233,8 +263,10 @@ function createMockRaw(overrides?: Partial<SwiftMMKVRaw>): SwiftMMKVRaw {
       const s = sep ?? '.';
       const wrapped = (batch: RawChangeBatch) => {
         const matched = batch.keys.filter((k) => k === prefix || k.startsWith(prefix + s));
-        if (batch.isExternal || matched.length > 0) {
-          onChange({ keys: matched, isExternal: batch.isExternal });
+        if (batch.kind === SWIFTMMKV_CHANGE_WHOLE_STORE) {
+          onChange(batch);
+        } else if (matched.length > 0) {
+          onChange({ ...batch, keys: matched });
         }
       };
       listeners.add(wrapped);
@@ -248,25 +280,28 @@ function createMockRaw(overrides?: Partial<SwiftMMKVRaw>): SwiftMMKVRaw {
     },
     swiftmmkv_store_resume: () => {
       suspended = false;
-      notify([], true);
+      notifyWholeStore(SWIFTMMKV_WHOLE_STORE_REASON_RESUMED, true);
     },
     swiftmmkv_store_is_closed: () => closed,
     swiftmmkv_store_close: () => {
       if (closed) return;
       closed = true;
-      notify([], true);
+      notifyWholeStore(SWIFTMMKV_WHOLE_STORE_REASON_CLOSED, false);
     },
 
     swiftmmkv_store_byte_size: () => 4096,
     swiftmmkv_store_used_byte_size: () => 128,
     swiftmmkv_store_trim: () => {},
     swiftmmkv_store_release_memory: () => {},
-    swiftmmkv_store_sync: () => {},
+    swiftmmkv_store_sync: () => 0,
     swiftmmkv_store_is_expiry_enabled: () => false,
     swiftmmkv_store_disable_expiry: () => 0,
     swiftmmkv_store_rekey: () => 0,
     swiftmmkv_store_back_up: () => 0,
-    swiftmmkv_store_restore: () => ({ status: 0, restored: true }),
+    swiftmmkv_store_restore: () => {
+      notifyWholeStore(SWIFTMMKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP, false);
+      return { status: 0, restored: true };
+    },
 
     swiftmmkv_directory_contains_store: () => false,
     swiftmmkv_directory_is_store_valid: () => false,
@@ -424,10 +459,62 @@ test('changes() coalesces backpressure and ends on store close', async () => {
   store.close();
   const closing = await iter.next();
   assert.equal(closing.done, false);
-  assert.equal(closing.value.isExternal, true);
+  assert.deepEqual(closing.value.keys, []);
+  assert.equal(closing.value.isExternal, false);
 
   const ended = await iter.next();
   assert.equal(ended.done, true);
+});
+
+test('changes() yields no keys once a batch that may have changed any key is merged in', async () => {
+  const client = createSwiftMMKV(createMockRaw());
+  const store = client.open({ directory: '/tmp/test', mode: Mode.SINGLE_PROCESS });
+  const iter = store.changes()[Symbol.asyncIterator]();
+
+  store.setString('a', '1');
+  store.restore('/tmp/backup');
+  store.setString('b', '2');
+  const merged = await iter.next();
+  assert.deepEqual(merged.value.keys, []);
+  assert.equal(merged.value.isExternal, false);
+
+  // The next batch starts afresh and names its keys again.
+  store.setString('c', '3');
+  assert.deepEqual((await iter.next()).value.keys, ['c']);
+  store.close();
+});
+
+test('sync() and integrity failures map the statuses and kinds of version 3', () => {
+  let status: number = SWIFTMMKV_SYNC_FAILED;
+  const client = createSwiftMMKV(
+    createMockRaw({
+      swiftmmkv_store_sync: () => status,
+      swiftmmkv_store_open: () => ({ status: SWIFTMMKV_WRONG_ENCRYPTION_KEY, store: null }),
+      swiftmmkv_subscribe_to_integrity_failures: (onFailure) => {
+        for (const kind of [0, 1, 2]) onFailure('id', kind);
+        return {} as SubscriptionHandle;
+      },
+    }),
+  );
+  assert.throws(
+    () => client.open({ directory: '/tmp/test', mode: Mode.SINGLE_PROCESS }),
+    (err: unknown) => err instanceof MMKVError && err.code === 'wrong-encryption-key',
+  );
+
+  const store = createSwiftMMKV(createMockRaw({ swiftmmkv_store_sync: () => status })).open({
+    directory: '/tmp/test',
+    mode: Mode.SINGLE_PROCESS,
+  });
+  assert.throws(
+    () => store.sync(),
+    (err: unknown) => err instanceof MMKVError && err.code === 'sync-failed',
+  );
+  status = 0;
+  store.sync();
+
+  const kinds: string[] = [];
+  client.subscribeToIntegrityFailures((f) => kinds.push(f.kind));
+  assert.deepEqual(kinds, ['checksum', 'file-length', 'wrong-encryption-key']);
 });
 
 test('createMMKV respects backend defaultDirectory and react-native-mmkv surface', () => {

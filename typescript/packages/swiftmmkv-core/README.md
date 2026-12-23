@@ -8,7 +8,7 @@ Shared, zero-dependency TypeScript core API and raw backend contract for
 `swiftmmkv-core` defines:
 
 - `swiftmmkv-core/raw`: the `SwiftMMKVRaw` backend interface mirroring
-  [`swiftmmkv.h`](../../../Sources/CSwiftMMKV/include/swiftmmkv.h) one-to-one, plus all C constants
+  [`swiftmmkv.h`](../../../swift/Sources/CSwiftMMKV/include/swiftmmkv.h) one-to-one, plus all C constants
   and ABI version validation (`assertBackendCompatible`).
 - `swiftmmkv-core`: the idiomatic TypeScript API (`MMKVStore`, `MMKVDirectory`, `Key`, `Expiry`,
   `MMKVError`, `createSwiftMMKV`), which is also a drop-in superset of `react-native-mmkv` v4.

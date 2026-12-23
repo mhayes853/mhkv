@@ -1,6 +1,6 @@
-// Raw backend contract mirroring Sources/CSwiftMMKV/include/swiftmmkv.h one-to-one.
+// Raw backend contract mirroring swift/Sources/CSwiftMMKV/include/swiftmmkv.h one-to-one.
 
-export const SWIFTMMKV_ABI_VERSION = 1 as const;
+export const SWIFTMMKV_ABI_VERSION = 3 as const;
 
 // Status codes
 export const SWIFTMMKV_OK = 0 as const;
@@ -23,9 +23,26 @@ export const SWIFTMMKV_APP_GROUP_CONTAINER_UNAVAILABLE = 16 as const;
 export const SWIFTMMKV_DISABLE_EXPIRY_FAILED = 17 as const;
 export const SWIFTMMKV_UNKNOWN_ERROR = 18 as const;
 export const SWIFTMMKV_STORE_IS_CLOSED = 19 as const;
+export const SWIFTMMKV_WRONG_ENCRYPTION_KEY = 20 as const;
+export const SWIFTMMKV_SYNC_FAILED = 21 as const;
 
 // Expiry
 export const SWIFTMMKV_EXPIRY_DEFAULT = 0n;
+
+// External changes
+export const SWIFTMMKV_EXTERNAL_CHANGES_DEFAULT = 0n;
+
+// Kinds of change
+export const SWIFTMMKV_CHANGE_LOCAL_KEYS = 0 as const;
+export const SWIFTMMKV_CHANGE_EXTERNAL_KEYS = 1 as const;
+export const SWIFTMMKV_CHANGE_WHOLE_STORE = 2 as const;
+
+// Reasons for a whole-store change
+export const SWIFTMMKV_WHOLE_STORE_REASON_NONE = -1 as const;
+export const SWIFTMMKV_WHOLE_STORE_REASON_EXTERNAL_CHANGE = 0 as const;
+export const SWIFTMMKV_WHOLE_STORE_REASON_RESUMED = 1 as const;
+export const SWIFTMMKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP = 2 as const;
+export const SWIFTMMKV_WHOLE_STORE_REASON_CLOSED = 3 as const;
 
 // Mode
 export const SWIFTMMKV_MODE_SINGLE_PROCESS = 0 as const;
@@ -54,6 +71,7 @@ export const SWIFTMMKV_LOG_NONE = 4 as const;
 // Integrity failures
 export const SWIFTMMKV_INTEGRITY_FAILURE_CHECKSUM = 0 as const;
 export const SWIFTMMKV_INTEGRITY_FAILURE_FILE_LENGTH = 1 as const;
+export const SWIFTMMKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY = 2 as const;
 
 /** Opaque handle wrapping a `swiftmmkv_configuration *`. */
 export type ConfigurationHandle = { readonly __swiftmmkv_brand: 'configuration' };
@@ -67,9 +85,17 @@ export type SubscriptionHandle = { readonly __swiftmmkv_brand: 'subscription' };
 /** Opaque `swiftmmkv_expiry` (`uint64_t`) returned by the C expiry constructors. */
 export type RawExpiry = bigint;
 
+/** Opaque `swiftmmkv_external_changes` (`uint64_t`) returned by the C external-change constructors. */
+export type RawExternalChanges = bigint;
+
 export interface RawChangeBatch {
-  readonly keys: readonly string[];
+  /** One of the `SWIFTMMKV_CHANGE_*` values. */
+  readonly kind: number;
+  /** One of the `SWIFTMMKV_WHOLE_STORE_REASON_*` values. */
+  readonly wholeStoreReason: number;
   readonly isExternal: boolean;
+  /** Empty for a whole-store change, after which any key may have changed. */
+  readonly keys: readonly string[];
 }
 
 export interface RawLogMessage {
@@ -89,6 +115,14 @@ export interface SwiftMMKVRaw {
   swiftmmkv_expiry_never(): RawExpiry;
   swiftmmkv_expiry_after(seconds: number): RawExpiry;
   swiftmmkv_expiry_at(secondsSince1970: number): RawExpiry;
+
+  // External changes
+  swiftmmkv_external_changes_notifications_only(): RawExternalChanges;
+  swiftmmkv_external_changes_polling(
+    intervalSeconds: number,
+    notifications: boolean,
+  ): RawExternalChanges;
+  swiftmmkv_external_changes_manual(): RawExternalChanges;
 
   // Configuration
   swiftmmkv_configuration_create(directory: string, mode: number): ConfigurationHandle;
@@ -130,6 +164,10 @@ export interface SwiftMMKVRaw {
   swiftmmkv_configuration_set_default_expiry(
     configuration: ConfigurationHandle,
     expiry: RawExpiry,
+  ): void;
+  swiftmmkv_configuration_set_external_changes(
+    configuration: ConfigurationHandle,
+    externalChanges: RawExternalChanges,
   ): void;
 
   // Stores
@@ -241,6 +279,12 @@ export interface SwiftMMKVRaw {
   swiftmmkv_store_unlock_exclusive(store: StoreHandle): boolean;
 
   // Changes
+  swiftmmkv_change_batch_has_change_candidate(batch: RawChangeBatch, key: string): boolean;
+  swiftmmkv_change_batch_has_change_candidates_under(
+    batch: RawChangeBatch,
+    prefix: string,
+    separator: string | null,
+  ): boolean;
   swiftmmkv_subscription_cancel(subscription: SubscriptionHandle | null): void;
   swiftmmkv_store_subscribe(
     store: StoreHandle,
@@ -271,7 +315,7 @@ export interface SwiftMMKVRaw {
   swiftmmkv_store_used_byte_size(store: StoreHandle): number;
   swiftmmkv_store_trim(store: StoreHandle): void;
   swiftmmkv_store_release_memory(store: StoreHandle): void;
-  swiftmmkv_store_sync(store: StoreHandle): void;
+  swiftmmkv_store_sync(store: StoreHandle): number;
   swiftmmkv_store_is_expiry_enabled(store: StoreHandle): boolean;
   swiftmmkv_store_disable_expiry(store: StoreHandle): number;
   swiftmmkv_store_rekey(
@@ -330,6 +374,9 @@ export const SWIFTMMKV_RAW_FUNCTIONS: readonly (keyof SwiftMMKVRaw)[] = [
   'swiftmmkv_expiry_never',
   'swiftmmkv_expiry_after',
   'swiftmmkv_expiry_at',
+  'swiftmmkv_external_changes_notifications_only',
+  'swiftmmkv_external_changes_polling',
+  'swiftmmkv_external_changes_manual',
   'swiftmmkv_configuration_create',
   'swiftmmkv_configuration_create_temporary',
   'swiftmmkv_configuration_destroy',
@@ -345,6 +392,7 @@ export const SWIFTMMKV_RAW_FUNCTIONS: readonly (keyof SwiftMMKVRaw)[] = [
   'swiftmmkv_configuration_set_compare_before_set',
   'swiftmmkv_configuration_set_item_size_limit',
   'swiftmmkv_configuration_set_default_expiry',
+  'swiftmmkv_configuration_set_external_changes',
   'swiftmmkv_store_open',
   'swiftmmkv_store_destroy',
   'swiftmmkv_store_set_bool',
@@ -380,6 +428,8 @@ export const SWIFTMMKV_RAW_FUNCTIONS: readonly (keyof SwiftMMKVRaw)[] = [
   'swiftmmkv_store_with_exclusive_lock',
   'swiftmmkv_store_lock_exclusive',
   'swiftmmkv_store_unlock_exclusive',
+  'swiftmmkv_change_batch_has_change_candidate',
+  'swiftmmkv_change_batch_has_change_candidates_under',
   'swiftmmkv_subscription_cancel',
   'swiftmmkv_store_subscribe',
   'swiftmmkv_store_subscribe_key',

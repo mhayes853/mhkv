@@ -11,13 +11,14 @@ import {
   SWIFTMMKV_ABI_VERSION,
   SWIFTMMKV_RAW_FUNCTIONS,
 } from '../src/index.js';
+import * as rawModule from '../src/raw.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 function findHeaderPath(): string {
   let dir = here;
   for (let i = 0; i < 8; i++) {
-    const candidate = path.join(dir, 'Sources', 'CSwiftMMKV', 'include', 'swiftmmkv.h');
+    const candidate = path.join(dir, 'swift', 'Sources', 'CSwiftMMKV', 'include', 'swiftmmkv.h');
     if (fs.existsSync(candidate)) {
       return candidate;
     }
@@ -56,6 +57,61 @@ test('node raw layer wraps every function declared in swiftmmkv.h', () => {
   }
   for (const name of SWIFTMMKV_RAW_FUNCTIONS) {
     assert.ok(declared.has(name), `Extra function in SWIFTMMKV_RAW_FUNCTIONS: ${name}`);
+  }
+});
+
+test('raw change batches answer candidate checks', () => {
+  const names = {
+    kind: rawModule.SWIFTMMKV_CHANGE_EXTERNAL_KEYS,
+    wholeStoreReason: rawModule.SWIFTMMKV_WHOLE_STORE_REASON_NONE,
+    isExternal: true,
+    keys: ['', 'user.name', 'a/b'],
+  };
+  assert.equal(raw.swiftmmkv_change_batch_has_change_candidate(names, 'user.name'), true);
+  assert.equal(raw.swiftmmkv_change_batch_has_change_candidate(names, ''), true);
+  assert.equal(raw.swiftmmkv_change_batch_has_change_candidate(names, 'user'), false);
+  assert.equal(raw.swiftmmkv_change_batch_has_change_candidates_under(names, 'user', null), true);
+  assert.equal(raw.swiftmmkv_change_batch_has_change_candidates_under(names, 'a', null), false);
+  assert.equal(raw.swiftmmkv_change_batch_has_change_candidates_under(names, 'a', '/'), true);
+
+  const wholeStore = {
+    kind: rawModule.SWIFTMMKV_CHANGE_WHOLE_STORE,
+    wholeStoreReason: rawModule.SWIFTMMKV_WHOLE_STORE_REASON_CLOSED,
+    isExternal: false,
+    keys: [],
+  };
+  assert.equal(raw.swiftmmkv_change_batch_has_change_candidate(wholeStore, 'any'), true);
+  assert.equal(raw.swiftmmkv_change_batch_has_change_candidates_under(wholeStore, 'any', null), true);
+  assert.throws(
+    () => raw.swiftmmkv_change_batch_has_change_candidate({} as typeof names, 'any'),
+    TypeError,
+  );
+});
+
+test('raw external-change settings reach the configuration', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swiftmmkv-external-'));
+  try {
+    const openStatus = (externalChanges: bigint): number => {
+      const cfg = raw.swiftmmkv_configuration_create(dir, rawModule.SWIFTMMKV_MODE_MULTI_PROCESS);
+      raw.swiftmmkv_configuration_set_external_changes(cfg, externalChanges);
+      const opened = raw.swiftmmkv_store_open(cfg);
+      raw.swiftmmkv_configuration_destroy(cfg);
+      if (opened.store) {
+        raw.swiftmmkv_store_close(opened.store);
+        raw.swiftmmkv_store_destroy(opened.store);
+      }
+      return opened.status;
+    };
+    assert.equal(openStatus(rawModule.SWIFTMMKV_EXTERNAL_CHANGES_DEFAULT), rawModule.SWIFTMMKV_OK);
+    assert.equal(openStatus(raw.swiftmmkv_external_changes_notifications_only()), rawModule.SWIFTMMKV_OK);
+    assert.equal(openStatus(raw.swiftmmkv_external_changes_manual()), rawModule.SWIFTMMKV_OK);
+    assert.equal(openStatus(raw.swiftmmkv_external_changes_polling(0.5, true)), rawModule.SWIFTMMKV_OK);
+    assert.equal(
+      openStatus(raw.swiftmmkv_external_changes_polling(-1, false)),
+      rawModule.SWIFTMMKV_INVALID_ARGUMENT,
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

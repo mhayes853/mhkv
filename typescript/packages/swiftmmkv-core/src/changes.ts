@@ -20,7 +20,13 @@ export interface Subscription extends Disposable {
 }
 
 export interface ChangeBatch extends KeyValueReader {
+  /**
+   * The keys that changed, including those another process changed. Empty when any key may have
+   * changed: after a close, a resume, a restore, or a change by another process that could not be
+   * narrowed to keys.
+   */
   readonly keys: readonly string[];
+  /** Whether another process made the change, or may have made one while the store was suspended. */
   readonly isExternal: boolean;
   getNumber(key: string): number | undefined;
   getBuffer(key: string): ArrayBuffer | undefined;
@@ -51,7 +57,7 @@ export interface BatchStoreAccess extends KeyValueReader {
 
 export function createChangeBatch(
   store: BatchStoreAccess,
-  rawBatch: RawChangeBatch,
+  rawBatch: Pick<RawChangeBatch, 'keys' | 'isExternal'>,
 ): ChangeBatch {
   const keys = Object.freeze([...rawBatch.keys]);
   const isExternal = rawBatch.isExternal;
@@ -153,7 +159,10 @@ function createSubscriptionAsyncIterable<T>(
   };
 }
 
-/** Coalescing `AsyncIterable<ChangeBatch>` that keeps every changed key without dropping under backpressure. */
+/**
+ * Coalescing `AsyncIterable<ChangeBatch>` that keeps every changed key without dropping under
+ * backpressure. Merging in a batch without keys yields one without keys: any key may have changed.
+ */
 export function createChangesAsyncIterable(
   store: BatchStoreAccess & { readonly isClosed: boolean },
   subscribe: (listener: (batch: ChangeBatch) => void) => Subscription,
@@ -164,12 +173,14 @@ export function createChangesAsyncIterable(
     subscribe,
     () => {
       let pendingKeys: Set<string> | null = null;
+      let pendingWholeStore = false;
       let pendingExternal = false;
       let hasPending = false;
       return {
         onEvent(batch, finish) {
           if (!pendingKeys) pendingKeys = new Set();
           for (const k of batch.keys) pendingKeys.add(k);
+          pendingWholeStore = pendingWholeStore || batch.keys.length === 0;
           pendingExternal = pendingExternal || batch.isExternal;
           hasPending = true;
           if (store.isClosed) finish();
@@ -177,16 +188,18 @@ export function createChangesAsyncIterable(
         takePending() {
           if (!hasPending) return { has: false };
           const value = createChangeBatch(store, {
-            keys: pendingKeys ? [...pendingKeys] : [],
+            keys: pendingKeys && !pendingWholeStore ? [...pendingKeys] : [],
             isExternal: pendingExternal,
           });
           pendingKeys = null;
+          pendingWholeStore = false;
           pendingExternal = false;
           hasPending = false;
           return { has: true, value };
         },
         clearPending() {
           pendingKeys = null;
+          pendingWholeStore = false;
           pendingExternal = false;
           hasPending = false;
         },

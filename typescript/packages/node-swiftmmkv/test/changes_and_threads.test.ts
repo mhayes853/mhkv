@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -59,15 +60,62 @@ test('subscription cancelled during callback and store closed while listeners at
   assert.deepEqual(initial, { done: false, value: 'def' });
 
   store.close();
-  assert.deepEqual(externalEvents, [true]);
+  assert.deepEqual(externalEvents, [false]);
 
   const closeBatch = await iter.next();
   assert.equal(closeBatch.done, false);
-  assert.equal(closeBatch.value.isExternal, true);
+  assert.deepEqual(closeBatch.value.keys, []);
+  assert.equal(closeBatch.value.isExternal, false);
   assert.equal((await iter.next()).done, true);
   assert.equal((await valIter.next()).done, true);
 
   sub2.cancel();
+});
+
+test('changes() keeps a restore that waits with other changes', async () => {
+  const backup = makeTempDir('swiftmmkv-backup-');
+  try {
+    using store = openTemporary();
+    store.setString('a', 'backed up');
+    store.backUp(backup);
+
+    const iter = store.changes()[Symbol.asyncIterator]();
+    store.setString('a', 'later');
+    assert.equal(store.restore(backup), true);
+    const merged = await iter.next();
+    assert.deepEqual(merged.value.keys, []);
+    assert.equal(merged.value.isExternal, false);
+    assert.equal(merged.value.getString('a'), 'backed up');
+  } finally {
+    fs.rmSync(backup, { recursive: true, force: true });
+  }
+});
+
+test('a change by another process names its keys without checking for one', async () => {
+  const dir = makeTempDir('swiftmmkv-external-');
+  try {
+    using store = open({ directory: dir, mode: Mode.MULTI_PROCESS, id: 'shared' });
+    store.setString('mine', '1');
+    const heard = new Promise<{ keys: readonly string[]; isExternal: boolean }>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('No external change arrived')), 10_000);
+      store.subscribe((batch) => {
+        clearTimeout(timeout);
+        resolve({ keys: batch.keys, isExternal: batch.isExternal });
+      });
+    });
+    execFileSync(process.execPath, [
+      '--input-type=module',
+      '-e',
+      `import { open, Mode } from ${JSON.stringify(indexUrl)};
+       const store = open({ directory: ${JSON.stringify(dir)}, mode: Mode.MULTI_PROCESS, id: 'shared' });
+       store.setString('theirs', '2');
+       store.close();`,
+    ]);
+    assert.deepEqual(await heard, { keys: ['theirs'], isExternal: true });
+    assert.equal(store.getString('theirs'), '2');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('concurrent worker_threads access and cross-thread change callbacks', async () => {

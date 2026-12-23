@@ -22,6 +22,10 @@ typedef struct SwiftMMKVApi {
   swiftmmkv_expiry (*expiry_after)(double);
   swiftmmkv_expiry (*expiry_at)(double);
 
+  swiftmmkv_external_changes (*external_changes_notifications_only)(void);
+  swiftmmkv_external_changes (*external_changes_polling)(double, bool);
+  swiftmmkv_external_changes (*external_changes_manual)(void);
+
   swiftmmkv_configuration *(*configuration_create)(const char *, swiftmmkv_mode);
   swiftmmkv_configuration *(*configuration_create_temporary)(void);
   void (*configuration_destroy)(swiftmmkv_configuration *);
@@ -37,6 +41,7 @@ typedef struct SwiftMMKVApi {
   void (*configuration_set_compare_before_set)(swiftmmkv_configuration *, bool);
   void (*configuration_set_item_size_limit)(swiftmmkv_configuration *, size_t);
   void (*configuration_set_default_expiry)(swiftmmkv_configuration *, swiftmmkv_expiry);
+  void (*configuration_set_external_changes)(swiftmmkv_configuration *, swiftmmkv_external_changes);
 
   swiftmmkv_status (*store_open)(const swiftmmkv_configuration *, swiftmmkv_store **);
   void (*store_destroy)(swiftmmkv_store *);
@@ -79,6 +84,9 @@ typedef struct SwiftMMKVApi {
   bool (*store_lock_exclusive)(swiftmmkv_store *);
   bool (*store_unlock_exclusive)(swiftmmkv_store *);
 
+  bool (*change_batch_has_change_candidate)(const swiftmmkv_change_batch *, const char *);
+  bool (*change_batch_has_change_candidates_under)(
+    const swiftmmkv_change_batch *, const char *, const char *);
   void (*subscription_cancel)(swiftmmkv_subscription *);
   swiftmmkv_subscription *(*store_subscribe)(
     swiftmmkv_store *, void *, swiftmmkv_change_callback, swiftmmkv_context_release);
@@ -99,7 +107,7 @@ typedef struct SwiftMMKVApi {
   size_t (*store_used_byte_size)(swiftmmkv_store *);
   void (*store_trim)(swiftmmkv_store *);
   void (*store_release_memory)(swiftmmkv_store *);
-  void (*store_sync)(swiftmmkv_store *);
+  swiftmmkv_status (*store_sync)(swiftmmkv_store *);
   bool (*store_is_expiry_enabled)(swiftmmkv_store *);
   swiftmmkv_status (*store_disable_expiry)(swiftmmkv_store *);
   swiftmmkv_status (*store_rekey)(swiftmmkv_store *, swiftmmkv_encryption, const void *, size_t);
@@ -468,7 +476,13 @@ typedef struct CallbackContext {
   CallbackKind kind;
 } CallbackContext;
 
-typedef struct ChangePayload { char **keys; size_t count; bool is_external; } ChangePayload;
+typedef struct ChangePayload {
+  char **keys;
+  size_t count;
+  uint32_t kind;
+  int32_t whole_store_reason;
+  bool is_external;
+} ChangePayload;
 typedef struct LogPayload { int32_t level; char *text, *file, *fn; int32_t line; } LogPayload;
 typedef struct IntegrityPayload { char *id; int32_t kind; } IntegrityPayload;
 
@@ -534,6 +548,8 @@ static void invoke_js_cb(napi_env env, napi_value js_fn, CallbackKind kind, void
       napi_create_string_utf8(env, p->keys[i], NAPI_AUTO_LENGTH, &ks);
       napi_set_element(env, arr, (uint32_t)i, ks);
     }
+    napi_set_named_property(env, obj, "kind", make_u32(env, p->kind));
+    napi_set_named_property(env, obj, "wholeStoreReason", make_i32(env, p->whole_store_reason));
     napi_set_named_property(env, obj, "keys", arr);
     napi_set_named_property(env, obj, "isExternal", make_bool(env, p->is_external));
     argv[0] = obj;
@@ -597,6 +613,8 @@ static void c_change_cb(void *raw_ctx, const swiftmmkv_change_batch *batch) {
   ChangePayload *p = (ChangePayload *)calloc(1, sizeof(ChangePayload));
   if (!p) return;
   p->count = batch->key_count;
+  p->kind = batch->kind;
+  p->whole_store_reason = batch->whole_store_reason;
   p->is_external = batch->is_external;
   if (p->count > 0 && batch->keys) {
     p->keys = (char **)calloc(p->count, sizeof(char *));
@@ -769,6 +787,19 @@ static napi_value fn_expiry_at(napi_env env, napi_callback_info info) {
   return make_u64(env, ea->api.expiry_at(s));
 }
 
+// External changes
+static napi_value fn_external_changes_notifications_only(napi_env env, napi_callback_info info) {
+  GET_ARGS_0(); return make_u64(env, ea->api.external_changes_notifications_only());
+}
+static napi_value fn_external_changes_polling(napi_env env, napi_callback_info info) {
+  GET_ARGS(2); double s = 0; bool notifications = false;
+  if (!arg_f64(env, args[0], &s) || !arg_bool(env, args[1], &notifications)) return NULL;
+  return make_u64(env, ea->api.external_changes_polling(s, notifications));
+}
+static napi_value fn_external_changes_manual(napi_env env, napi_callback_info info) {
+  GET_ARGS_0(); return make_u64(env, ea->api.external_changes_manual());
+}
+
 // Configuration
 static napi_value fn_config_create(napi_env env, napi_callback_info info) {
   GET_ARGS(2); char *dir = dup_str(env, args[0]); if (!dir) return NULL;
@@ -809,6 +840,7 @@ DEF_CFG_SETTER(config_set_file_protection, int32_t, arg_i32, configuration_set_f
 DEF_CFG_SETTER(config_set_compare_before_set, bool, arg_bool, configuration_set_compare_before_set)
 DEF_CFG_SETTER(config_set_item_size_limit, size_t, arg_size, configuration_set_item_size_limit)
 DEF_CFG_SETTER(config_set_default_expiry, uint64_t, arg_u64, configuration_set_default_expiry)
+DEF_CFG_SETTER(config_set_external_changes, uint64_t, arg_u64, configuration_set_external_changes)
 
 static napi_value fn_config_set_encryption(napi_env env, napi_callback_info info) {
   GET_ARGS(3); HandleBox *b = NULL; int32_t enc = 0; const void *key = NULL; size_t key_len = 0;
@@ -1028,6 +1060,54 @@ DEF_STORE_RET(store_lock_exclusive, make_bool, store_lock_exclusive)
 DEF_STORE_RET(store_unlock_exclusive, make_bool, store_unlock_exclusive)
 
 // Subscriptions & changes
+// A C change batch rebuilt from its JS object, for as long as one candidate check runs.
+typedef struct BatchArg { swiftmmkv_change_batch batch; const char **keys; char *packed; } BatchArg;
+
+static void free_batch_arg(BatchArg *b) { free(b->keys); free(b->packed); }
+
+static bool arg_change_batch(napi_env env, napi_value obj, BatchArg *out) {
+  *out = (BatchArg){0};
+  napi_value kind, reason, external, keys;
+  if (napi_get_named_property(env, obj, "kind", &kind) != napi_ok ||
+      napi_get_named_property(env, obj, "wholeStoreReason", &reason) != napi_ok ||
+      napi_get_named_property(env, obj, "isExternal", &external) != napi_ok ||
+      napi_get_named_property(env, obj, "keys", &keys) != napi_ok) {
+    throw_type(env, "Expected a change batch");
+    return false;
+  }
+  size_t size = 0;
+  if (!arg_u32(env, kind, &out->batch.kind) ||
+      !arg_i32(env, reason, &out->batch.whole_store_reason) ||
+      !arg_bool(env, external, &out->batch.is_external) ||
+      !pack_strings(env, keys, &out->packed, &size)) return false;
+  uint32_t count = 0;
+  napi_get_array_length(env, keys, &count);
+  if (count == 0) return true;
+  out->keys = (const char **)calloc(count, sizeof(char *));
+  if (!out->keys) { free_batch_arg(out); throw_err(env, "Out of memory"); return false; }
+  const char *key = out->packed;
+  for (uint32_t i = 0; i < count; i++, key += strlen(key) + 1) out->keys[i] = key;
+  out->batch.keys = out->keys;
+  out->batch.key_count = count;
+  return true;
+}
+
+static napi_value fn_change_batch_has_change_candidate(napi_env env, napi_callback_info info) {
+  GET_ARGS(2); BatchArg b;
+  char *key = dup_str(env, args[1]); if (!key) return NULL;
+  if (!arg_change_batch(env, args[0], &b)) { free(key); return NULL; }
+  bool found = ea->api.change_batch_has_change_candidate(&b.batch, key);
+  free_batch_arg(&b); free(key); return make_bool(env, found);
+}
+static napi_value fn_change_batch_has_change_candidates_under(napi_env env, napi_callback_info info) {
+  GET_ARGS(3); BatchArg b; char *sep = NULL;
+  char *prefix = dup_str(env, args[1]); if (!prefix) return NULL;
+  if (!dup_nullable_str(env, args[2], &sep)) { free(prefix); return NULL; }
+  if (!arg_change_batch(env, args[0], &b)) { free(prefix); free(sep); return NULL; }
+  bool found = ea->api.change_batch_has_change_candidates_under(&b.batch, prefix, sep);
+  free_batch_arg(&b); free(prefix); free(sep); return make_bool(env, found);
+}
+
 static napi_value fn_subscription_cancel(napi_env env, napi_callback_info info) {
   GET_ARGS(1); HandleBox *b = NULL;
   if (!unwrap_handle(env, args[0], &TAG_SUB, true, &b)) return NULL;
@@ -1079,7 +1159,7 @@ DEF_STORE_RET(store_byte_size, make_size, store_byte_size)
 DEF_STORE_RET(store_used_byte_size, make_size, store_used_byte_size)
 DEF_STORE_VOID(store_trim, store_trim)
 DEF_STORE_VOID(store_release_memory, store_release_memory)
-DEF_STORE_VOID(store_sync, store_sync)
+DEF_STORE_RET(store_sync, make_i32, store_sync)
 DEF_STORE_RET(store_is_expiry_enabled, make_bool, store_is_expiry_enabled)
 DEF_STORE_RET(store_disable_expiry, make_i32, store_disable_expiry)
 
@@ -1225,6 +1305,10 @@ static napi_value fn_load_library(napi_env env, napi_callback_info info) {
   BIND_FN(expiry_after, swiftmmkv_expiry_after, fn_expiry_after);
   BIND_FN(expiry_at, swiftmmkv_expiry_at, fn_expiry_at);
 
+  BIND_FN(external_changes_notifications_only, swiftmmkv_external_changes_notifications_only, fn_external_changes_notifications_only);
+  BIND_FN(external_changes_polling, swiftmmkv_external_changes_polling, fn_external_changes_polling);
+  BIND_FN(external_changes_manual, swiftmmkv_external_changes_manual, fn_external_changes_manual);
+
   BIND_FN(configuration_create, swiftmmkv_configuration_create, fn_config_create);
   BIND_FN(configuration_create_temporary, swiftmmkv_configuration_create_temporary, fn_config_create_temporary);
   BIND_FN(configuration_destroy, swiftmmkv_configuration_destroy, fn_config_destroy);
@@ -1240,6 +1324,7 @@ static napi_value fn_load_library(napi_env env, napi_callback_info info) {
   BIND_FN(configuration_set_compare_before_set, swiftmmkv_configuration_set_compare_before_set, fn_config_set_compare_before_set);
   BIND_FN(configuration_set_item_size_limit, swiftmmkv_configuration_set_item_size_limit, fn_config_set_item_size_limit);
   BIND_FN(configuration_set_default_expiry, swiftmmkv_configuration_set_default_expiry, fn_config_set_default_expiry);
+  BIND_FN(configuration_set_external_changes, swiftmmkv_configuration_set_external_changes, fn_config_set_external_changes);
 
   BIND_FN(store_open, swiftmmkv_store_open, fn_store_open);
   BIND_FN(store_destroy, swiftmmkv_store_destroy, fn_store_destroy);
@@ -1282,6 +1367,8 @@ static napi_value fn_load_library(napi_env env, napi_callback_info info) {
   BIND_FN(store_lock_exclusive, swiftmmkv_store_lock_exclusive, fn_store_lock_exclusive);
   BIND_FN(store_unlock_exclusive, swiftmmkv_store_unlock_exclusive, fn_store_unlock_exclusive);
 
+  BIND_FN(change_batch_has_change_candidate, swiftmmkv_change_batch_has_change_candidate, fn_change_batch_has_change_candidate);
+  BIND_FN(change_batch_has_change_candidates_under, swiftmmkv_change_batch_has_change_candidates_under, fn_change_batch_has_change_candidates_under);
   BIND_FN(subscription_cancel, swiftmmkv_subscription_cancel, fn_subscription_cancel);
   BIND_FN(store_subscribe, swiftmmkv_store_subscribe, fn_store_subscribe);
   BIND_FN(store_subscribe_key, swiftmmkv_store_subscribe_key, fn_store_subscribe_key);

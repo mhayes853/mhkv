@@ -8,7 +8,7 @@ find_package(ReactAndroid REQUIRED CONFIG)
 find_package(fbjni REQUIRED CONFIG)
 
 set(SWIFTMMKV_JNILIBS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/main/jniLibs/${ANDROID_ABI}")
-set(SWIFTMMKV_REPO_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../Sources/CSwiftMMKV/include")
+set(SWIFTMMKV_REPO_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../swift/Sources/CSwiftMMKV/include")
 
 add_library(swiftmmkv_c SHARED IMPORTED)
 set_target_properties(swiftmmkv_c PROPERTIES

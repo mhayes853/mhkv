@@ -333,6 +333,32 @@ test('directories, backups, restore, and status errors', () => {
         }),
       (e: unknown) => e instanceof MMKVError && e.code === 'invalid-encryption-key',
     );
+    const encrypted = {
+      directory: dirPath,
+      mode: Mode.SINGLE_PROCESS,
+      id: 'locked',
+      encryption: { cipher: 'aes128', key: 'right-key' },
+    } as const;
+    const locked = open(encrypted);
+    locked.setString('k', 'v');
+    locked.close();
+    assert.throws(
+      () => locked.sync(),
+      (e: unknown) => e instanceof MMKVError && e.code === 'store-is-closed',
+    );
+    const wrongKeys: string[] = [];
+    using wrongKeySub = subscribeToIntegrityFailures((f) => wrongKeys.push(`${f.id}:${f.kind}`));
+    assert.throws(
+      () => open({ ...encrypted, encryption: { cipher: 'aes128', key: 'wrong-key' } }),
+      (e: unknown) => e instanceof MMKVError && e.code === 'wrong-encryption-key',
+    );
+    assert.deepEqual(wrongKeys, ['locked:wrong-encryption-key']);
+    wrongKeySub.cancel();
+    {
+      using reopened = open(encrypted);
+      assert.equal(reopened.getString('k'), 'v');
+    }
+
     assert.throws(
       () => open({ directory: dirPath, mode: 'invalid' as Mode }),
       (e: unknown) => e instanceof MMKVError && e.code === 'invalid-argument',

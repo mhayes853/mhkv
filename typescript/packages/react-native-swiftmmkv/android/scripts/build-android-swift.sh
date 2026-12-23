@@ -42,7 +42,7 @@ readelf=$(find "$sdk/ndk/$ndk" -name llvm-readelf 2> /dev/null | head -1 || true
 rm -rf "$output"
 mkdir -p "$output" "$include_dir"
 cp "$products/libSwiftMMKVCDynamic.so" "$output/"
-cp "$repo_root/Sources/CSwiftMMKV/include/swiftmmkv.h" "$include_dir/swiftmmkv.h"
+cp "$repo_root/swift/Sources/CSwiftMMKV/include/swiftmmkv.h" "$include_dir/swiftmmkv.h"
 
 pending=("$output/libSwiftMMKVCDynamic.so")
 while [ "${#pending[@]}" -gt 0 ]; do

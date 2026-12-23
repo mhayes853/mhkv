@@ -529,8 +529,9 @@ export class MMKVStore implements Iterable<string>, Disposable {
   releaseMemory(): void {
     this.#raw.swiftmmkv_store_release_memory(this.#handle);
   }
+  /** Writes the contents to disk before returning; throws an `MMKVError` when that fails. */
   sync(): void {
-    this.#raw.swiftmmkv_store_sync(this.#handle);
+    throwIfNotOk(this.#raw, this.#raw.swiftmmkv_store_sync(this.#handle));
   }
   get isExpiryEnabled(): boolean {
     return this.#raw.swiftmmkv_store_is_expiry_enabled(this.#handle);

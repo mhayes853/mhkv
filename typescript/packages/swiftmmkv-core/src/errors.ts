@@ -17,8 +17,10 @@ import {
   SWIFTMMKV_STORE_IS_CLOSED,
   SWIFTMMKV_STORE_IS_OPEN,
   SWIFTMMKV_STORE_IS_SUSPENDED,
+  SWIFTMMKV_SYNC_FAILED,
   SWIFTMMKV_UNKNOWN_ERROR,
   SWIFTMMKV_WRITE_FAILED,
+  SWIFTMMKV_WRONG_ENCRYPTION_KEY,
   type SwiftMMKVRaw,
 } from './raw.js';
 
@@ -42,6 +44,8 @@ const STATUS_TO_RAW = {
   'disable-expiry-failed': SWIFTMMKV_DISABLE_EXPIRY_FAILED,
   'unknown-error': SWIFTMMKV_UNKNOWN_ERROR,
   'store-is-closed': SWIFTMMKV_STORE_IS_CLOSED,
+  'wrong-encryption-key': SWIFTMMKV_WRONG_ENCRYPTION_KEY,
+  'sync-failed': SWIFTMMKV_SYNC_FAILED,
 } as const;
 
 export type MMKVStatus = keyof typeof STATUS_TO_RAW;

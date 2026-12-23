@@ -8,7 +8,7 @@ shared zero-dependency core and pluggable runtime backends:
 - [`packages/react-native-swiftmmkv`](packages/react-native-swiftmmkv) — React Native (iOS & Android) backend using a pure C++ JSI TurboModule linking `SwiftMMKVC`, drop-in compatible with `react-native-mmkv` v4.
 - [`e2e/react-native`](e2e/react-native) — dedicated Expo/React Native E2E test app.
 
-All backends reach MMKV solely through [`swiftmmkv.h`](../Sources/CSwiftMMKV/include/swiftmmkv.h)
+All backends reach MMKV solely through [`swiftmmkv.h`](../swift/Sources/CSwiftMMKV/include/swiftmmkv.h)
 and verify `swiftmmkv_abi_version()` on load.
 
 ## Installation & building
@@ -65,7 +65,9 @@ limit, or invalid expiry).
 
 ### Errors
 Every non-`SWIFTMMKV_OK` status becomes an `MMKVError` carrying both `code` (a string literal union
-of every status) and `rawStatus` (the C `swiftmmkv_status` integer).
+of every status) and `rawStatus` (the C `swiftmmkv_status` integer). That includes `store.sync()`,
+which throws when the contents did not reach the disk or the store is suspended or closed. Opening
+an encrypted store with another key throws `wrong-encryption-key` and leaves its files alone.
 
 ### Typed keys & caller-chosen coding
 `Key.*` constructs typed keys (with optional `{ default }`), `Key.json` adds JSON serialization
@@ -83,6 +85,9 @@ in an exclusive lock.
 - `store.subscribe`, `store.subscribeKey`, `store.subscribeUnder`, and `store.subscribeValue`
   return a `Subscription` with idempotent `.cancel()` / `.remove()` / `[Symbol.dispose]()`.
 - `store.changes()` and `store.values(key)` expose changes as coalescing `AsyncIterable`s.
+- A `ChangeBatch` names its `keys`, including those another process changed (`isExternal`). A batch
+  without keys means any key may have changed: after a close, a resume, a restore, or a change by
+  another process that could not be narrowed to keys.
 - Expiry is always an explicit write option (`{ expiry: Expiry.after(60) }`, `Expiry.at(date)`,
   `Expiry.never()`), never an implicit default.
 

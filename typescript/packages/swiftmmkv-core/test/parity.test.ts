@@ -10,17 +10,18 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 function findRepoRoot(start: string): string {
   let dir = start;
   for (let i = 0; i < 8; i++) {
-    const candidate = path.join(dir, 'Sources', 'CSwiftMMKV', 'include', 'swiftmmkv.h');
+    const candidate = path.join(dir, 'swift', 'Sources', 'CSwiftMMKV', 'include', 'swiftmmkv.h');
     if (fs.existsSync(candidate)) {
       return dir;
     }
     dir = path.dirname(dir);
   }
-  throw new Error(`Could not locate Sources/CSwiftMMKV/include/swiftmmkv.h from ${start}`);
+  throw new Error(`Could not locate swift/Sources/CSwiftMMKV/include/swiftmmkv.h from ${start}`);
 }
 
 const headerPath = path.join(
   findRepoRoot(here),
+  'swift',
   'Sources',
   'CSwiftMMKV',
   'include',
@@ -51,7 +52,7 @@ function extractDefinedConstants(source: string): Map<string, string> {
   const re = /^#define\s+(SWIFTMMKV_[A-Z0-9_]+)\s+([^\s/]+)/gm;
   for (const match of source.matchAll(re)) {
     const name = match[1];
-    const value = match[2];
+    const value = match[2]?.replace(/^\((.*)\)$/, '$1');
     if (name && value && name !== 'SWIFTMMKV_H') {
       result.set(name, value);
     }

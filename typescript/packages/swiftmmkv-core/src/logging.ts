@@ -1,6 +1,8 @@
 import { createSubscription, type Subscription } from './changes.js';
 import {
+  SWIFTMMKV_INTEGRITY_FAILURE_CHECKSUM,
   SWIFTMMKV_INTEGRITY_FAILURE_FILE_LENGTH,
+  SWIFTMMKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY,
   SWIFTMMKV_LOG_ERROR,
   SWIFTMMKV_LOG_INFO,
   SWIFTMMKV_LOG_NONE,
@@ -16,7 +18,7 @@ const LOG_LEVEL_TO_RAW = {
 } as const;
 
 export type LogLevel = keyof typeof LOG_LEVEL_TO_RAW;
-export type IntegrityFailureKind = 'checksum' | 'file-length';
+export type IntegrityFailureKind = 'checksum' | 'file-length' | 'wrong-encryption-key';
 
 const RAW_TO_LOG_LEVEL = new Map<number, LogLevel>(
   (Object.entries(LOG_LEVEL_TO_RAW) as [LogLevel, number][]).map(([k, v]) => [v, k]),
@@ -67,6 +69,12 @@ export function createLogController(raw: SwiftMMKVRaw): MMKVLogController {
   };
 }
 
+const RAW_TO_INTEGRITY_FAILURE_KIND = new Map<number, IntegrityFailureKind>([
+  [SWIFTMMKV_INTEGRITY_FAILURE_CHECKSUM, 'checksum'],
+  [SWIFTMMKV_INTEGRITY_FAILURE_FILE_LENGTH, 'file-length'],
+  [SWIFTMMKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY, 'wrong-encryption-key'],
+]);
+
 export function createIntegrityFailureSubscriber(
   raw: SwiftMMKVRaw,
 ): (listener: (failure: IntegrityFailure) => void) => Subscription {
@@ -74,7 +82,7 @@ export function createIntegrityFailureSubscriber(
     const handle = raw.swiftmmkv_subscribe_to_integrity_failures((id, kind) => {
       listener({
         id,
-        kind: kind === SWIFTMMKV_INTEGRITY_FAILURE_FILE_LENGTH ? 'file-length' : 'checksum',
+        kind: RAW_TO_INTEGRITY_FAILURE_KIND.get(kind) ?? 'checksum',
       });
     });
     return createSubscription(() => raw.swiftmmkv_subscription_cancel(handle));

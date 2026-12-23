@@ -165,6 +165,34 @@ jsi::Array unpackStringList(jsi::Runtime &rt, const char *buf, size_t size, size
   return arr;
 }
 
+/// A C change batch rebuilt from its JS object, valid while this value is alive.
+class ChangeBatchArg {
+public:
+  ChangeBatchArg(jsi::Runtime &rt, const jsi::Value &val) {
+    if (!val.isObject()) throw jsi::JSError(rt, "Expected a change batch");
+    auto obj = val.asObject(rt);
+    batch_.kind = static_cast<uint32_t>(requireNumber(rt, obj.getProperty(rt, "kind"), "kind"));
+    batch_.whole_store_reason =
+      static_cast<int32_t>(requireNumber(rt, obj.getProperty(rt, "wholeStoreReason"), "wholeStoreReason"));
+    batch_.is_external = requireBool(rt, obj.getProperty(rt, "isExternal"), "isExternal");
+    packed_ = packStringArray(rt, obj.getProperty(rt, "keys"));
+    for (size_t offset = 0; offset < packed_.size(); offset += std::strlen(&packed_[offset]) + 1) {
+      keys_.push_back(&packed_[offset]);
+    }
+    batch_.keys = keys_.empty() ? nullptr : keys_.data();
+    batch_.key_count = keys_.size();
+  }
+  ChangeBatchArg(const ChangeBatchArg &) = delete;
+  ChangeBatchArg &operator=(const ChangeBatchArg &) = delete;
+
+  const swiftmmkv_change_batch *get() const { return &batch_; }
+
+private:
+  std::vector<char> packed_;
+  std::vector<const char *> keys_;
+  swiftmmkv_change_batch batch_{};
+};
+
 // MARK: - Variable-size read retry helpers (per swiftmmkv.h "Buffers")
 
 template <typename ReadFn>
@@ -270,8 +298,10 @@ void changeTrampoline(void *rawCtx, const swiftmmkv_change_batch *batch) {
   }
   auto lc = ctx->lifecycle;
   auto fn = ctx->jsFn;
+  uint32_t kind = batch->kind;
+  int32_t wholeStoreReason = batch->whole_store_reason;
   bool isExternal = batch->is_external;
-  lc->runOnJs([lc, fn, keys = std::move(keys), isExternal]() {
+  lc->runOnJs([lc, fn, keys = std::move(keys), kind, wholeStoreReason, isExternal]() {
     if (!lc->alive.load() || !fn) return;
     jsi::Runtime &rt = *lc->rt;
     try {
@@ -280,6 +310,8 @@ void changeTrampoline(void *rawCtx, const swiftmmkv_change_batch *batch) {
       for (size_t i = 0; i < keys.size(); i++) {
         arr.setValueAtIndex(rt, i, jsi::String::createFromUtf8(rt, keys[i]));
       }
+      obj.setProperty(rt, "kind", static_cast<double>(kind));
+      obj.setProperty(rt, "wholeStoreReason", static_cast<double>(wholeStoreReason));
       obj.setProperty(rt, "keys", std::move(arr));
       obj.setProperty(rt, "isExternal", isExternal);
       fn->call(rt, std::move(obj));
@@ -328,7 +360,7 @@ void integrityTrampoline(void *rawCtx, const char *id, swiftmmkv_integrity_failu
   });
 }
 
-// MARK: - Main JSI HostObject exposing all 87 functions of swiftmmkv.h
+// MARK: - Main JSI HostObject exposing all 93 functions of swiftmmkv.h
 
 class SwiftMMKVHostObject final : public jsi::HostObject {
 public:
@@ -464,6 +496,19 @@ private:
       return jsi::BigInt::fromUint64(rt, swiftmmkv_expiry_at(requireNumber(rt, args[0], "secondsSince1970")));
     });
 
+    // External changes
+    add("swiftmmkv_external_changes_notifications_only", 0, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, size_t) {
+      return jsi::BigInt::fromUint64(rt, swiftmmkv_external_changes_notifications_only());
+    });
+    add("swiftmmkv_external_changes_polling", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+      requireArgs(rt, count, 2);
+      return jsi::BigInt::fromUint64(rt, swiftmmkv_external_changes_polling(
+        requireNumber(rt, args[0], "intervalSeconds"), requireBool(rt, args[1], "notifications")));
+    });
+    add("swiftmmkv_external_changes_manual", 0, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, size_t) {
+      return jsi::BigInt::fromUint64(rt, swiftmmkv_external_changes_manual());
+    });
+
     // Configuration
     add("swiftmmkv_configuration_create", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
@@ -568,6 +613,13 @@ private:
       swiftmmkv_configuration_set_default_expiry(
         unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration")->ptr(),
         requireUint64(rt, args[1], "expiry"));
+      return jsi::Value::undefined();
+    });
+    add("swiftmmkv_configuration_set_external_changes", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+      requireArgs(rt, count, 2);
+      swiftmmkv_configuration_set_external_changes(
+        unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration")->ptr(),
+        requireUint64(rt, args[1], "externalChanges"));
       return jsi::Value::undefined();
     });
 
@@ -774,6 +826,20 @@ private:
     addStoreOp("swiftmmkv_store_unlock_exclusive", swiftmmkv_store_unlock_exclusive);
 
     // Subscriptions & changes
+    add("swiftmmkv_change_batch_has_change_candidate", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+      requireArgs(rt, count, 2);
+      ChangeBatchArg batch(rt, args[0]);
+      auto key = requireString(rt, args[1], "key");
+      return jsi::Value(swiftmmkv_change_batch_has_change_candidate(batch.get(), key.c_str()));
+    });
+    add("swiftmmkv_change_batch_has_change_candidates_under", 3, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+      requireArgs(rt, count, 3);
+      ChangeBatchArg batch(rt, args[0]);
+      auto prefix = requireString(rt, args[1], "prefix");
+      auto sep = optionalString(rt, args[2], "separator");
+      return jsi::Value(swiftmmkv_change_batch_has_change_candidates_under(
+        batch.get(), prefix.c_str(), sep ? sep->c_str() : nullptr));
+    });
     add("swiftmmkv_subscription_cancel", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       if (count < 1) return jsi::Value::undefined();
       if (auto host = unwrapHandle<SubscriptionHandleHost>(rt, args[0], true, "subscription"); host && host->ptr()) {

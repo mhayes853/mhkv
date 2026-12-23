@@ -11,7 +11,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 function findRepoRoot(start: string): string {
   let dir = start;
   for (let i = 0; i < 8; i++) {
-    if (fs.existsSync(path.join(dir, 'Sources', 'CSwiftMMKV', 'include', 'swiftmmkv.h'))) {
+    if (fs.existsSync(path.join(dir, 'swift', 'Sources', 'CSwiftMMKV', 'include', 'swiftmmkv.h'))) {
       return dir;
     }
     dir = path.dirname(dir);
@@ -20,7 +20,7 @@ function findRepoRoot(start: string): string {
 }
 
 const repoRoot = findRepoRoot(here);
-const headerPath = path.join(repoRoot, 'Sources', 'CSwiftMMKV', 'include', 'swiftmmkv.h');
+const headerPath = path.join(repoRoot, 'swift', 'Sources', 'CSwiftMMKV', 'include', 'swiftmmkv.h');
 const hostObjectPath = path.join(
   repoRoot,
   'typescript',
@@ -85,7 +85,7 @@ test('C++ JSI HostObject compiles cleanly against React Native JSI headers and s
       '-Wextra',
       '-Werror',
       '-fsyntax-only',
-      `-I${path.join(repoRoot, 'Sources', 'CSwiftMMKV', 'include')}`,
+      `-I${path.join(repoRoot, 'swift', 'Sources', 'CSwiftMMKV', 'include')}`,
       `-I${path.dirname(hostObjectPath)}`,
       `-I${rnReactCommon}`,
       `-I${path.join(rnReactCommon, 'jsi')}`,
