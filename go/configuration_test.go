@@ -188,6 +188,9 @@ func TestStoreLifetimeAndCloseSemantics(t *testing.T) {
 	if err := s1.BackUp(filepath.Join(dir, "bak")); !errors.Is(err, swiftmmkv.StatusStoreIsClosed) {
 		t.Fatalf("closed store BackUp = %v, want StatusStoreIsClosed", err)
 	}
+	if err := s1.Sync(); !errors.Is(err, swiftmmkv.StatusStoreIsClosed) {
+		t.Fatalf("closed store Sync = %v, want StatusStoreIsClosed", err)
+	}
 	if err := s1.DisableExpiry(); !errors.Is(err, swiftmmkv.StatusStoreIsClosed) {
 		t.Fatalf("closed store DisableExpiry = %v, want StatusStoreIsClosed", err)
 	}

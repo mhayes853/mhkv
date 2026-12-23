@@ -63,3 +63,48 @@ func TestUnlockExclusiveReturnsFalseWithoutLock(t *testing.T) {
 		t.Fatal("second StoreUnlockExclusive should return false")
 	}
 }
+
+func TestChangeCandidates(t *testing.T) {
+	named := raw.ChangeBatch{Kind: raw.ChangeLocalKeys, WholeStoreReason: raw.WholeStoreReasonNone, Keys: []string{"a", "settings/theme"}}
+	if !raw.ChangeBatchHasChangeCandidate(named, "a") || raw.ChangeBatchHasChangeCandidate(named, "b") {
+		t.Fatal("a batch of keys should have those keys alone as candidates")
+	}
+	slash := "/"
+	if !raw.ChangeBatchHasChangeCandidatesUnder(named, "settings", &slash) {
+		t.Fatal("settings/theme is under settings with the separator /")
+	}
+	if raw.ChangeBatchHasChangeCandidatesUnder(named, "settings", nil) {
+		t.Fatal("settings/theme is not under settings with the default separator")
+	}
+	whole := raw.ChangeBatch{Kind: raw.ChangeWholeStore, WholeStoreReason: raw.WholeStoreReasonClosed}
+	if !raw.ChangeBatchHasChangeCandidate(whole, "b") || !raw.ChangeBatchHasChangeCandidatesUnder(whole, "b", nil) {
+		t.Fatal("any key is a candidate of a whole-store batch")
+	}
+}
+
+func TestExternalChangesConfiguration(t *testing.T) {
+	for name, test := range map[string]struct {
+		value raw.ExternalChanges
+		want  raw.Status
+	}{
+		"default":            {raw.ExternalChangesDefault, raw.StatusOK},
+		"notifications only": {raw.ExternalChangesNotificationsOnly(), raw.StatusOK},
+		"polling":            {raw.ExternalChangesPolling(0.5, false), raw.StatusOK},
+		"manual":             {raw.ExternalChangesManual(), raw.StatusOK},
+		"invalid interval":   {raw.ExternalChangesPolling(-1, true), raw.StatusInvalidArgument},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := raw.ConfigurationCreate(t.TempDir(), raw.ModeMultiProcess)
+			defer raw.ConfigurationDestroy(cfg)
+			raw.ConfigurationSetExternalChanges(cfg, test.value)
+			store, status := raw.StoreOpen(cfg)
+			if status != test.want {
+				t.Fatalf("StoreOpen status = %d, want %d", status, test.want)
+			}
+			if status == raw.StatusOK {
+				raw.StoreClose(store)
+				raw.StoreDestroy(store)
+			}
+		})
+	}
+}

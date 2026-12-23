@@ -24,7 +24,9 @@ func TestDirectoryBackupRestoreAndMaintenance(t *testing.T) {
 		t.Fatalf("dir.Open s1: %v", err)
 	}
 	s1.SetString("k", "v1")
-	s1.Sync()
+	if err := s1.Sync(); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
 
 	if !dir.Contains("s1") || !dir.Valid("s1") {
 		t.Fatal("expected s1 present and valid")
@@ -142,6 +144,45 @@ func TestDirectoryBackupRestoreAndMaintenance(t *testing.T) {
 	}
 	if removed, err := dir.Remove("s1"); err != nil || !removed {
 		t.Fatalf("dir.Remove closed s1 = (%v, %v)", removed, err)
+	}
+}
+
+func TestOpenWithTheWrongEncryptionKey(t *testing.T) {
+	config := swiftmmkv.Config{
+		Directory:  t.TempDir(),
+		Mode:       swiftmmkv.ModeSingleProcess,
+		ID:         "encrypted",
+		Encryption: swiftmmkv.AES128String("secret"),
+	}
+	store, err := swiftmmkv.Open(config)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	store.SetString("k", "v")
+	_ = store.Close()
+
+	var kinds []swiftmmkv.IntegrityFailureKind
+	cancel := swiftmmkv.SubscribeToIntegrityFailures(func(f swiftmmkv.IntegrityFailure) {
+		kinds = append(kinds, f.Kind)
+	})
+	defer cancel()
+
+	wrong := config
+	wrong.Encryption = swiftmmkv.AES128String("other")
+	if _, err := swiftmmkv.Open(wrong); !errors.Is(err, swiftmmkv.StatusWrongEncryptionKey) {
+		t.Fatalf("open with the wrong key = %v, want StatusWrongEncryptionKey", err)
+	}
+	if len(kinds) != 1 || kinds[0] != swiftmmkv.IntegrityFailureWrongEncryptionKey {
+		t.Fatalf("integrity failures = %v, want [wrong_encryption_key]", kinds)
+	}
+
+	store, err = swiftmmkv.Open(config)
+	if err != nil {
+		t.Fatalf("open with the right key again: %v", err)
+	}
+	defer store.Close()
+	if v, ok := store.String("k"); !ok || v != "v" {
+		t.Fatalf("value = (%q, %v), want (\"v\", true)", v, ok)
 	}
 }
 

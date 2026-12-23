@@ -1,10 +1,10 @@
 # swiftmmkv (Go)
 
-Go bindings for [swift-mmkv](https://github.com/mhayes853/swift-mmkv), a wrapper around the C++
-core of [MMKV](https://github.com/Tencent/MMKV), Tencent's memory-mapped key-value store.
+Go bindings for [swift-mmkv](https://github.com/mhayes853/swift-mmkv), a Swift
+implementation of [MMKV](https://github.com/Tencent/MMKV), Tencent's memory-mapped key-value store.
 
 The package reaches MMKV exclusively through the C interface of `SwiftMMKVC`
-([`swiftmmkv.h`](../Sources/CSwiftMMKV/include/swiftmmkv.h)), so a store written from Go can be
+([`swiftmmkv.h`](../swift/Sources/CSwiftMMKV/include/swiftmmkv.h)), so a store written from Go can be
 read from Swift, Python, and [react-native-mmkv](https://github.com/mrousavy/react-native-mmkv)
 without converting any data. It depends on nothing beyond the Go standard library.
 
@@ -294,6 +294,11 @@ cancel := store.Subscribe(func(b swiftmmkv.ChangeBatch) {
 defer cancel()
 ```
 
+`b.Keys` names the keys that were set or removed, here or by another process. A batch with no keys
+says any key may have changed: the store was closed, resumed or restored, or another process
+changed keys the store could not identify. While it has listeners, a multi-process store watches
+for changes made by other processes by itself, and tells of them on a thread of its own.
+
 Narrow listeners with `store.SubscribeKey(key, fn)` and `store.SubscribeUnder(prefix, fn)`, or
 observe a typed key directly with `Key.Observe(store, fn)` / `swiftmmkv.Observe`. Every
 subscription returns an idempotent `CancelFunc`; calling it twice is harmless, and dropping it
@@ -311,7 +316,8 @@ for val, ok := range KeyUsername.Values(ctx, store) {
 }
 ```
 
-`Changes` coalesces pending keys when a consumer falls behind; `Values` skips to the newest value.
+`Changes` coalesces pending keys when a consumer falls behind, into a batch with no keys if any
+waiting batch had none; `Values` skips to the newest value.
 Breaking out of the loop, cancelling `ctx`, or closing the store automatically cancels the
 subscription and ends iteration.
 
@@ -350,7 +356,7 @@ swiftmmkv.SetLogHandler(func(m swiftmmkv.LogMessage) {
 })
 ```
 
-Subscribe to file integrity failures (checksum or file-length errors on load):
+Subscribe to file integrity failures (checksum, file-length, or wrong-key errors on load):
 
 ```go
 cancel := swiftmmkv.SubscribeToIntegrityFailures(func(f swiftmmkv.IntegrityFailure) {

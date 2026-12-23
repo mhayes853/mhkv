@@ -252,18 +252,18 @@ func TestTwoHandlesAndSubscriptions(t *testing.T) {
 		t.Fatalf("expected recovered callback panic, got %v", panics)
 	}
 
-	// Closing store while listeners are attached delivers final external change and stops.
+	// Closing store while listeners are attached delivers a final batch with no keys and stops.
 	var closeBatches atomic.Int32
 	_ = s1.Subscribe(func(b swiftmmkv.ChangeBatch) {
-		if b.IsExternal {
+		if len(b.Keys) == 0 && !b.IsExternal {
 			closeBatches.Add(1)
 		}
 	})
 	if err := s1.Close(); err != nil {
 		t.Fatalf("Close with active listeners: %v", err)
 	}
-	if closeBatches.Load() == 0 {
-		t.Fatal("expected external notification on Close")
+	if closeBatches.Load() != 1 {
+		t.Fatalf("batches with no keys on Close = %d, want 1", closeBatches.Load())
 	}
 }
 
@@ -301,6 +301,28 @@ func TestObserveAndIterSequences(t *testing.T) {
 	slices.Sort(sorted)
 	if !slices.Equal(sorted, []string{"k1", "k2"}) {
 		t.Fatalf("coalesced Changes keys = %v, want [k1 k2]", sorted)
+	}
+
+	// A batch with no keys, such as a restore's, leaves the coalesced batch with none.
+	backup := t.TempDir()
+	if err := store.BackUp(backup); err != nil {
+		t.Fatalf("BackUp: %v", err)
+	}
+	seq = store.Changes(ctx)
+	store.SetString("k3", "c")
+	if restored, err := store.Restore(backup); !restored || err != nil {
+		t.Fatalf("Restore = (%v, %v)", restored, err)
+	}
+	batches := 0
+	for b := range seq {
+		batches++
+		if len(b.Keys) != 0 || b.IsExternal {
+			t.Fatalf("coalesced batch after a restore = %+v, want no keys", b)
+		}
+		break
+	}
+	if batches != 1 {
+		t.Fatal("Changes dropped the batch of a restore")
 	}
 
 	// Key.Values(ctx, store) yields initial value, subsequent updates, and ends on store.Close().

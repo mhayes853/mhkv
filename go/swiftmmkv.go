@@ -1,5 +1,5 @@
-// Package swiftmmkv provides Go bindings for swift-mmkv, a wrapper around the
-// C++ core of Tencent's MMKV memory-mapped key-value store.
+// Package swiftmmkv provides Go bindings for swift-mmkv, a Swift
+// implementation of Tencent's MMKV memory-mapped key-value store.
 //
 // Stores written from Go can be read from Swift, Python, and react-native-mmkv
 // without converting data.

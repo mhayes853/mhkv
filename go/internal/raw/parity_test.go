@@ -15,7 +15,7 @@ import (
 
 func readHeaderWithoutComments(t *testing.T) string {
 	t.Helper()
-	path := filepath.Join("..", "..", "..", "Sources", "CSwiftMMKV", "include", "swiftmmkv.h")
+	path := filepath.Join("..", "..", "..", "swift", "Sources", "CSwiftMMKV", "include", "swiftmmkv.h")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read swiftmmkv.h: %v", err)

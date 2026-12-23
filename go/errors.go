@@ -34,6 +34,11 @@ const (
 	StatusDisableExpiryFailed          Status = Status(raw.StatusDisableExpiryFailed)
 	StatusUnknownError                 Status = Status(raw.StatusUnknownError)
 	StatusStoreIsClosed                Status = Status(raw.StatusStoreIsClosed)
+	// StatusWrongEncryptionKey means the store's file is intact but was written with
+	// another encryption key. Nothing in the file is changed.
+	StatusWrongEncryptionKey Status = Status(raw.StatusWrongEncryptionKey)
+	// StatusSyncFailed means the store could not confirm that its data reached disk.
+	StatusSyncFailed Status = Status(raw.StatusSyncFailed)
 )
 
 var statusNames = [...]string{
@@ -57,6 +62,8 @@ var statusNames = [...]string{
 	StatusDisableExpiryFailed:          "DisableExpiryFailed",
 	StatusUnknownError:                 "UnknownError",
 	StatusStoreIsClosed:                "StoreIsClosed",
+	StatusWrongEncryptionKey:           "WrongEncryptionKey",
+	StatusSyncFailed:                   "SyncFailed",
 }
 
 // String returns the human-readable name of the status.

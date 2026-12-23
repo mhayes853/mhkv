@@ -98,7 +98,9 @@ func TestLoggingAndIntegrityFailures(t *testing.T) {
 			t.Fatalf("open %s: %v", id, err)
 		}
 		s.SetString("a", "hello-world")
-		s.Sync()
+		if err := s.Sync(); err != nil {
+			t.Fatalf("sync %s: %v", id, err)
+		}
 		_ = s.Close()
 
 		crcPath := filepath.Join(dir, id+".crc")

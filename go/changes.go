@@ -17,17 +17,21 @@ import (
 // subscription; listeners stay active until cancelled or the store is closed.
 type CancelFunc func()
 
-// ChangeBatch describes what one operation changed in a store.
+// ChangeBatch describes one change to a store: what one operation set or removed here, what
+// another process set or removed, or a change that may have touched any key.
 //
 // A ChangeBatch and its Keys are copied before the underlying C callback
 // returns, so it may be retained freely. Its typed read methods read the
 // current values from the store.
 type ChangeBatch struct {
-	// Keys lists each key written or removed through this package in this process,
-	// each once. Empty for purely external changes.
+	// Keys lists each key that was written or removed, here or by another process, each
+	// once. It is empty when any key may have changed: when the store was closed, resumed,
+	// or restored from a backup, or when another process changed keys the store could not
+	// identify.
 	Keys []string
-	// IsExternal reports whether another process or another copy of MMKV in this
-	// process modified the store. Which keys it touched is unknown.
+	// IsExternal reports whether the change came from another process or another copy
+	// of MMKV in this process. Resuming a store counts, since another process may have
+	// changed it in the meantime.
 	IsExternal bool
 
 	store *Store
@@ -119,7 +123,7 @@ func makeSubscription(
 	return cancel
 }
 
-// Subscribe calls fn once for each operation that changes the store's contents,
+// Subscribe calls fn once for each change to the store's contents,
 // until the returned CancelFunc is called or the store is closed.
 func (s *Store) Subscribe(fn func(ChangeBatch)) CancelFunc {
 	if fn == nil {
@@ -130,8 +134,9 @@ func (s *Store) Subscribe(fn func(ChangeBatch)) CancelFunc {
 	}, fn, nil)
 }
 
-// SubscribeKey calls fn once for each operation that may have changed key (a
-// write or removal of key, or an external change), until cancelled or closed.
+// SubscribeKey calls fn once for each change that may have changed key (a write or
+// removal of key, here or in another process, or a batch with no Keys), until
+// cancelled or closed.
 func (s *Store) SubscribeKey(key string, fn func(ChangeBatch)) CancelFunc {
 	if fn == nil {
 		return func() {}
@@ -180,7 +185,8 @@ func ObserveConverted[T any](s *Store, key string, c Converter[T], fn func(value
 //
 // The subscription begins when Changes is called, so changes made before the
 // first iteration step are not missed. A slow consumer receives coalesced
-// batches with each changed key listed once. Iteration ends when ctx is
+// batches with each changed key listed once, or with no Keys if any of them had
+// none. Iteration ends when ctx is
 // cancelled, the caller breaks out of the loop, or the store is closed.
 func (s *Store) Changes(ctx context.Context) iter.Seq[ChangeBatch] {
 	return s.changesSeq(ctx, func(cb raw.ChangeCallback, rel raw.ContextRelease) raw.Subscription {
@@ -217,9 +223,12 @@ func (s *Store) changesSeq(
 		pendingKeys     []string
 		pendingKeySet   = map[string]struct{}{}
 		pendingExternal bool
-		hasPending      bool
-		done            bool
-		wake            = make(chan struct{}, 1)
+		// Whether a waiting batch had no keys. Naming some keys would then say that the
+		// others have not changed.
+		pendingWholeStore bool
+		hasPending        bool
+		done              bool
+		wake              = make(chan struct{}, 1)
 	)
 	signal := func() {
 		select {
@@ -244,6 +253,7 @@ func (s *Store) changesSeq(
 					}
 				}
 				pendingExternal = pendingExternal || b.IsExternal
+				pendingWholeStore = pendingWholeStore || len(b.Keys) == 0
 				hasPending = true
 			}
 			mu.Unlock()
@@ -268,13 +278,14 @@ func (s *Store) changesSeq(
 			mu.Lock()
 			if hasPending {
 				keys := pendingKeys
-				if keys == nil {
+				if keys == nil || pendingWholeStore {
 					keys = []string{}
 				}
 				batch := ChangeBatch{Keys: keys, IsExternal: pendingExternal, store: s}
 				pendingKeys = nil
 				pendingKeySet = map[string]struct{}{}
 				pendingExternal = false
+				pendingWholeStore = false
 				hasPending = false
 				mu.Unlock()
 

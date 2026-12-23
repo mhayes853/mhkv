@@ -1,9 +1,9 @@
-// Package raw mirrors Sources/CSwiftMMKV/include/swiftmmkv.h one-to-one over CGo.
+// Package raw mirrors swift/Sources/CSwiftMMKV/include/swiftmmkv.h one-to-one over CGo.
 package raw
 
 /*
 #cgo CFLAGS: -I${SRCDIR}/lib
-#cgo darwin LDFLAGS: -L${SRCDIR}/lib -lswiftmmkv -lc++ -lz -L/usr/lib/swift
+#cgo darwin LDFLAGS: -L${SRCDIR}/lib -lswiftmmkv -lz -L/usr/lib/swift
 #cgo linux LDFLAGS: -L${SRCDIR}/lib -lswiftmmkv -lstdc++ -lz -lm -lpthread -ldl
 
 #include <stdlib.h>
@@ -62,6 +62,8 @@ const (
 	StatusDisableExpiryFailed          Status = C.SWIFTMMKV_DISABLE_EXPIRY_FAILED
 	StatusUnknownError                 Status = C.SWIFTMMKV_UNKNOWN_ERROR
 	StatusStoreIsClosed                Status = C.SWIFTMMKV_STORE_IS_CLOSED
+	StatusWrongEncryptionKey           Status = C.SWIFTMMKV_WRONG_ENCRYPTION_KEY
+	StatusSyncFailed                   Status = C.SWIFTMMKV_SYNC_FAILED
 )
 
 func StatusMessage(status Status) string {
@@ -78,6 +80,24 @@ func ExpiryNever() Expiry                { return Expiry(C.swiftmmkv_expiry_neve
 func ExpiryAfter(seconds float64) Expiry { return Expiry(C.swiftmmkv_expiry_after(C.double(seconds))) }
 func ExpiryAt(secondsSince1970 float64) Expiry {
 	return Expiry(C.swiftmmkv_expiry_at(C.double(secondsSince1970)))
+}
+
+// External Changes
+
+type ExternalChanges = uint64
+
+const ExternalChangesDefault ExternalChanges = C.SWIFTMMKV_EXTERNAL_CHANGES_DEFAULT
+
+func ExternalChangesNotificationsOnly() ExternalChanges {
+	return ExternalChanges(C.swiftmmkv_external_changes_notifications_only())
+}
+
+func ExternalChangesPolling(intervalSeconds float64, notifications bool) ExternalChanges {
+	return ExternalChanges(C.swiftmmkv_external_changes_polling(C.double(intervalSeconds), C.bool(notifications)))
+}
+
+func ExternalChangesManual() ExternalChanges {
+	return ExternalChanges(C.swiftmmkv_external_changes_manual())
 }
 
 // Configuration
@@ -199,6 +219,10 @@ func ConfigurationSetItemSizeLimit(configuration Configuration, numBytes uint) {
 
 func ConfigurationSetDefaultExpiry(configuration Configuration, expiry Expiry) {
 	C.swiftmmkv_configuration_set_default_expiry(configuration.ptr, C.swiftmmkv_expiry(expiry))
+}
+
+func ConfigurationSetExternalChanges(configuration Configuration, externalChanges ExternalChanges) {
+	C.swiftmmkv_configuration_set_external_changes(configuration.ptr, C.swiftmmkv_external_changes(externalChanges))
 }
 
 // Stores
@@ -572,9 +596,71 @@ func StoreUnlockExclusive(store Store) bool {
 
 // Changes
 
+type ChangeKind = uint32
+
+const (
+	ChangeLocalKeys    ChangeKind = C.SWIFTMMKV_CHANGE_LOCAL_KEYS
+	ChangeExternalKeys ChangeKind = C.SWIFTMMKV_CHANGE_EXTERNAL_KEYS
+	ChangeWholeStore   ChangeKind = C.SWIFTMMKV_CHANGE_WHOLE_STORE
+)
+
+type WholeStoreReason = int32
+
+const (
+	WholeStoreReasonNone               WholeStoreReason = C.SWIFTMMKV_WHOLE_STORE_REASON_NONE
+	WholeStoreReasonExternalChange     WholeStoreReason = C.SWIFTMMKV_WHOLE_STORE_REASON_EXTERNAL_CHANGE
+	WholeStoreReasonResumed            WholeStoreReason = C.SWIFTMMKV_WHOLE_STORE_REASON_RESUMED
+	WholeStoreReasonRestoredFromBackup WholeStoreReason = C.SWIFTMMKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP
+	WholeStoreReasonClosed             WholeStoreReason = C.SWIFTMMKV_WHOLE_STORE_REASON_CLOSED
+)
+
 type ChangeBatch struct {
-	Keys       []string
-	IsExternal bool
+	Kind             ChangeKind
+	WholeStoreReason WholeStoreReason
+	IsExternal       bool
+	Keys             []string
+}
+
+// withCBatch calls fn with a copy of batch in C memory, which holds none of Go's pointers.
+func withCBatch(batch ChangeBatch, fn func(*C.swiftmmkv_change_batch) bool) bool {
+	cBatch := (*C.swiftmmkv_change_batch)(C.calloc(1, C.sizeof_swiftmmkv_change_batch))
+	defer C.free(unsafe.Pointer(cBatch))
+	cBatch.kind = C.uint32_t(batch.Kind)
+	cBatch.whole_store_reason = C.int32_t(batch.WholeStoreReason)
+	cBatch.is_external = C.bool(batch.IsExternal)
+	if count := len(batch.Keys); count > 0 {
+		cKeys := (**C.char)(C.calloc(C.size_t(count), C.size_t(unsafe.Sizeof((*C.char)(nil)))))
+		defer C.free(unsafe.Pointer(cKeys))
+		for i, key := range batch.Keys {
+			cKey := C.CString(key)
+			defer C.free(unsafe.Pointer(cKey))
+			unsafe.Slice(cKeys, count)[i] = cKey
+		}
+		cBatch.keys = cKeys
+		cBatch.key_count = C.size_t(count)
+	}
+	return fn(cBatch)
+}
+
+func ChangeBatchHasChangeCandidate(batch ChangeBatch, key string) bool {
+	return withCString(key, func(cKey *C.char) bool {
+		return withCBatch(batch, func(cBatch *C.swiftmmkv_change_batch) bool {
+			return bool(C.swiftmmkv_change_batch_has_change_candidate(cBatch, cKey))
+		})
+	})
+}
+
+func ChangeBatchHasChangeCandidatesUnder(batch ChangeBatch, prefix string, separator *string) bool {
+	cSep, freeSep, ok := withOptionalCString(separator)
+	defer freeSep()
+	if !ok {
+		return false
+	}
+	return withCString(prefix, func(cPrefix *C.char) bool {
+		return withCBatch(batch, func(cBatch *C.swiftmmkv_change_batch) bool {
+			return bool(C.swiftmmkv_change_batch_has_change_candidates_under(cBatch, cPrefix, cSep))
+		})
+	})
 }
 
 type ChangeCallback func(batch ChangeBatch)
@@ -628,7 +714,7 @@ func StoreByteSize(store Store) uint     { return uint(C.swiftmmkv_store_byte_si
 func StoreUsedByteSize(store Store) uint { return uint(C.swiftmmkv_store_used_byte_size(store.ptr)) }
 func StoreTrim(store Store)              { C.swiftmmkv_store_trim(store.ptr) }
 func StoreReleaseMemory(store Store)     { C.swiftmmkv_store_release_memory(store.ptr) }
-func StoreSync(store Store)              { C.swiftmmkv_store_sync(store.ptr) }
+func StoreSync(store Store) Status       { return Status(C.swiftmmkv_store_sync(store.ptr)) }
 func StoreIsExpiryEnabled(store Store) bool {
 	return bool(C.swiftmmkv_store_is_expiry_enabled(store.ptr))
 }
@@ -783,8 +869,9 @@ func LogSetHandler(handler LogCallback, release ContextRelease) {
 type IntegrityFailureKind = int32
 
 const (
-	IntegrityFailureChecksum   IntegrityFailureKind = C.SWIFTMMKV_INTEGRITY_FAILURE_CHECKSUM
-	IntegrityFailureFileLength IntegrityFailureKind = C.SWIFTMMKV_INTEGRITY_FAILURE_FILE_LENGTH
+	IntegrityFailureChecksum           IntegrityFailureKind = C.SWIFTMMKV_INTEGRITY_FAILURE_CHECKSUM
+	IntegrityFailureFileLength         IntegrityFailureKind = C.SWIFTMMKV_INTEGRITY_FAILURE_FILE_LENGTH
+	IntegrityFailureWrongEncryptionKey IntegrityFailureKind = C.SWIFTMMKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY
 )
 
 type IntegrityFailureCallback func(id string, kind IntegrityFailureKind)

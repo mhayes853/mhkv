@@ -100,8 +100,10 @@ func swiftmmkvGoChangeCallback(handle C.uintptr_t, cbatch *C.swiftmmkv_change_ba
 		}
 	}
 	batch := ChangeBatch{
-		Keys:       keys,
-		IsExternal: bool(cbatch.is_external),
+		Kind:             ChangeKind(cbatch.kind),
+		WholeStoreReason: WholeStoreReason(cbatch.whole_store_reason),
+		IsExternal:       bool(cbatch.is_external),
+		Keys:             keys,
 	}
 	callSafe(func() { state.fn(batch) })
 }

@@ -10,7 +10,7 @@ import (
 	swiftmmkv "github.com/mhayes853/swift-mmkv/go"
 )
 
-// TestSwiftInterop reads the stores written by Tests/SwiftMMKVTests/BindingInteropTests.swift
+// TestSwiftInterop reads the stores written by swift/Tests/SwiftMMKVTests/BindingInteropTests.swift
 // and writes matching stores for Swift to read back.
 //
 // Skipped unless SWIFTMMKV_INTEROP_DIRECTORY is set.

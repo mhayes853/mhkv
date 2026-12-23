@@ -134,6 +134,9 @@ const (
 	IntegrityFailureChecksum IntegrityFailureKind = IntegrityFailureKind(raw.IntegrityFailureChecksum)
 	// IntegrityFailureFileLength indicates the file was shorter than its recorded length.
 	IntegrityFailureFileLength IntegrityFailureKind = IntegrityFailureKind(raw.IntegrityFailureFileLength)
+	// IntegrityFailureWrongEncryptionKey indicates the file is intact but cannot be read
+	// with the encryption key the store was opened with.
+	IntegrityFailureWrongEncryptionKey IntegrityFailureKind = IntegrityFailureKind(raw.IntegrityFailureWrongEncryptionKey)
 )
 
 // String returns the name of the integrity failure kind.
@@ -143,6 +146,8 @@ func (k IntegrityFailureKind) String() string {
 		return "checksum"
 	case IntegrityFailureFileLength:
 		return "file_length"
+	case IntegrityFailureWrongEncryptionKey:
+		return "wrong_encryption_key"
 	default:
 		return fmt.Sprintf("IntegrityFailureKind(%d)", int32(k))
 	}

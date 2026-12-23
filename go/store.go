@@ -485,10 +485,12 @@ func (s *Store) ReleaseMemory() {
 	runtime.KeepAlive(s)
 }
 
-// Sync blocks until the store's contents are flushed to disk.
-func (s *Store) Sync() {
-	raw.StoreSync(s.handle)
+// Sync blocks until the store's contents are flushed to disk. It returns an *Error
+// matching StatusSyncFailed if the flush could not be confirmed.
+func (s *Store) Sync() error {
+	status := raw.StoreSync(s.handle)
 	runtime.KeepAlive(s)
+	return statusError(status)
 }
 
 // ExpiryEnabled reports whether the store's file format currently records
