@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SwiftMMKV · How the store prevents data loss</title>
+<style id="standalone">
+:root {
+  color-scheme:dark;
+  --background:#0a0d13; --foreground:#e8edf5; --card:#121925; --secondary:#182133;
+  --border:#31415f; --muted-foreground:#adb8cc; --ring:#56c8ff; --radius:16px;
+  --font-sans:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",system-ui,sans-serif;
+  --font-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --chart-1:#56c8ff; --chart-2:#34d6c3; --warning:#ffb454; --destructive:#ff8996;
+}
+body {background:radial-gradient(1100px 520px at 75% -8%,#172342,transparent 62%),var(--background)}
+main {max-width:1040px;margin:auto;padding:42px 16px 60px}
+</style>
+<style>
+* {box-sizing:border-box}
+body {margin:0;font:15px/1.55 var(--font-sans);color:var(--foreground)}
+h1,h2,h3,p {margin:0}
+h1,h2,h3 {line-height:1.2;letter-spacing:-.025em}
+h1 {font-size:clamp(26px,4vw,40px);margin:8px 0}
+h2 {font-size:clamp(21px,3vw,26px)}
+h3 {font-size:18px}
+a {color:var(--chart-1);text-underline-offset:3px}
+code {font: .92em var(--font-mono);overflow-wrap:anywhere}
+p {color:var(--muted-foreground);max-width:84ch}
+.eyebrow,.counter,dt {font:600 12px/1.4 var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--warning)}
+.walkthrough {margin-top:22px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);overflow:hidden}
+button {cursor:pointer;color:inherit;background:none;border:0;font:600 14px/1.3 var(--font-sans);padding:8px}
+button:focus-visible,a:focus-visible {outline:2px solid var(--ring);outline-offset:-3px}
+button:disabled {opacity:.42;cursor:default}
+button:hover:enabled {background:var(--secondary)}
+.choices {display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--border)}
+.choices button {min-height:52px;color:var(--muted-foreground)}
+.choices [aria-pressed=true] {color:var(--chart-1);box-shadow:inset 0 -3px var(--chart-1);background:color-mix(in srgb,var(--chart-1) 8%,transparent)}
+.steps {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:16px 8px 0}
+.steps button {display:flex;align-items:center;flex-direction:column;gap:6px;padding:4px 0;position:relative;color:var(--muted-foreground);font-size:13px;border-radius:8px}
+.steps button::before {content:"";height:2px;width:100%;position:absolute;top:17px;background:var(--border)}
+.steps button:first-child::before {width:50%;right:0}
+.steps button:last-child::before {width:50%;left:0}
+.steps span {z-index:1;border:1px solid var(--border);border-radius:50%;width:28px;height:28px;display:grid;place-items:center;font:600 13px var(--font-mono);background:var(--card)}
+.steps [aria-current=step] {color:var(--warning)}
+.steps [aria-current=step] span {border-color:currentColor;background:color-mix(in srgb,var(--warning) 14%,var(--card))}
+.snapshot {padding:20px}
+.snapshot h2 {font-size:clamp(19px,3vw,23px)}
+.snapshot p {margin-top:6px}
+.diagram {display:grid;grid-template-columns:max-content repeat(3,minmax(0,1fr));align-items:stretch;gap:9px;margin-bottom:20px}
+.label {align-self:center;font:500 13px/1.4 var(--font-mono);padding-right:6px}
+.block {display:grid;place-items:center;min-height:44px;padding:5px;border:1px solid color-mix(in srgb,currentColor 66%,transparent);border-radius:7px;background:color-mix(in srgb,currentColor 8%,transparent);text-align:center;font:600 13px/1.35 var(--font-mono);overflow-wrap:anywhere}
+.data {color:var(--chart-1)}
+.safe {color:var(--chart-2)}
+.wait {color:var(--warning);border-style:dashed}
+.fail {color:var(--destructive);background-image:repeating-linear-gradient(-45deg,transparent 0 6px,color-mix(in srgb,currentColor 9%,transparent) 6px 8px)}
+.empty {color:var(--muted-foreground);background:none;border-style:dashed}
+.controls {display:flex;gap:10px;align-items:center;padding:12px 18px;border-top:1px solid var(--border)}
+.controls button {border:1px solid var(--border);border-radius:8px;padding:8px 14px}
+.controls button:last-child {background:var(--secondary)}
+.counter {margin-right:auto;letter-spacing:.04em}
+section+section {margin-top:36px}
+section>p {margin-top:8px}
+dl {display:grid;grid-template-columns:1fr 1fr;gap:20px 30px;margin:18px 0}
+dl div {padding-top:14px;border-top:1px solid var(--border)}
+dt {color:var(--chart-2)}
+dd {margin:7px 0 0;color:var(--muted-foreground)}
+strong {color:var(--foreground);font-weight:600}
+.limits {border-left:3px solid var(--warning);padding-left:16px}
+.limits p {max-width:none}
+footer {margin-top:32px;border-top:1px solid var(--border);padding-top:16px;font-size:13px;color:var(--muted-foreground)}
+footer a {display:inline-block;margin:5px 12px 0 0}
+@media(max-width:590px) {
+  .choices {grid-template-columns:repeat(2,1fr)}
+  dl {grid-template-columns:1fr}
+  .snapshot {padding:14px}
+  .diagram {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .label {grid-column:1/-1;margin-top:5px;font-size:12px}
+  .block {font-size:12px;padding:4px 2px;min-height:40px}
+  .steps button,.choices button {font-size:12px}
+  .steps button {padding-inline:2px}
+  .controls {padding:12px;gap:6px}
+  .controls button {padding:8px 10px}
+  .counter {font-size:11px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="eyebrow">SwiftMMKV · Data loss prevention</div>
+  <h1>Which writes survive?</h1>
+  <p>Choose a scenario, then use the buttons or arrow keys to step through it. The blocks show which records each file covers. A checksum (CRC) lets the reader check the data against the metadata.</p>
+</header>
+<section class="walkthrough" aria-label="Recovery walkthrough">
+  <div class="choices" role="group" aria-label="Scenario">
+    <button data-case="checkpoint">Power loss</button>
+    <button data-case="journal">Interrupted rewrite</button>
+    <button data-case="locks">Lock upgrade</button>
+    <button data-case="restore">Interrupted restore</button>
+  </div>
+  <div class="steps" role="group" aria-label="Jump to a step"></div>
+  <div class="snapshot" aria-live="polite" aria-atomic="true">
+    <div class="diagram"></div>
+    <h2></h2>
+    <p></p>
+  </div>
+  <div class="controls">
+    <span class="counter"></span>
+    <button id="back">← Back</button>
+    <button id="next">Next →</button>
+  </div>
+  <noscript>Enable JavaScript to step through the examples. The protections are also listed below.</noscript>
+</section>
+
+<section id="checks">
+  <h2>How the Swift core protects stored data</h2>
+  <p>The store checks what it can read before it resizes a file, migrates records or restores a backup.</p>
+  <dl>
+    <div>
+      <dt>01 · Open and grow</dt>
+      <dd><strong>Unknown size.</strong> If the file size lookup fails, the opener stops. Treating the size as zero could erase the whole file during zero filling.</dd>
+      <dd><strong>Concurrent growth.</strong> The opener measures again under the exclusive lock. It fills only the new space beyond the length it just read.</dd>
+    </div>
+    <div>
+      <dt>02 · Load the files</dt>
+      <dd><strong>Metadata unavailable.</strong> A write needs both the data file and its <code>.crc</code> mapping. Without the metadata, an existing store could look empty.</dd>
+      <dd><strong>Read error.</strong> If the initial read probe fails, the store keeps both files, refuses the write and retries loading on the next operation. This also protects read-only opens.</dd>
+    </div>
+    <div>
+      <dt>03 · Sync and recover</dt>
+      <dd><strong>Released memory.</strong> After <code>releaseMemory()</code>, <code>try store.sync()</code> reloads a previously loaded store so it can flush and confirm earlier writes.</dd>
+      <dd><strong>Another writer.</strong> Journal recovery takes the exclusive lock before it reads metadata and checks the mapping size. A larger write made while waiting stays visible.</dd>
+    </div>
+    <div>
+      <dt>04 · Replace records</dt>
+      <dd><strong>Missing encryption key.</strong> If intact data cannot be decoded, the first expiring write cannot migrate the store. That would rewrite it from an empty index.</dd>
+      <dd><strong>Damaged backup.</strong> Bulk restore checks every listed copy before overwriting any store. It uses the file path even for IDs such as <code>a/b</code> that MMKV stores under a hash.</dd>
+    </div>
+    <div>
+      <dt>05 · Lock and name files</dt>
+      <dd><strong>Process locks.</strong> The metadata mapping owns its lock. Reopening the file creates a fresh lock. Interrupted calls retry, and a failed acquisition stops the write.</dd>
+      <dd><strong>Reserved filenames.</strong> New IDs such as <code>notes.crc</code> use the hashed directory so they cannot replace another store’s metadata or journal.</dd>
+    </div>
+    <div>
+      <dt>06 · Confirm a rewrite</dt>
+      <dd><strong>Before moving records.</strong> The writer flushes the journal and its directory entry, then the active sequence. If any step fails, the old records stay in place.</dd>
+      <dd><strong>After moving records.</strong> The writer flushes the data, then metadata, then the final sequence. That last step retires the journal. Backup replacement and restore follow the same order.</dd>
+    </div>
+    <div>
+      <dt>07 · Publish a backup</dt>
+      <dd><strong>First copy.</strong> The writer flushes staged data and metadata before linking the data into place. A lone metadata file stays out of the store list.</dd>
+      <dd><strong>Replacement.</strong> The writer checks the snapshot before touching the backup. It saves the prior copy in the backup’s own journal and keeps both file identities intact.</dd>
+    </div>
+    <div>
+      <dt>08 · Read a backup</dt>
+      <dd><strong>Interrupted copy.</strong> If the files disagree, validation and restore look for a matching journal. They can recover the old copy under the exclusive lock and check it again.</dd>
+      <dd><strong>Older names.</strong> Bulk restore compares hashed names against existing plain IDs so it can update the original store without creating a duplicate.</dd>
+    </div>
+  </dl>
+</section>
+<section class="limits" id="limits">
+  <h2>What still needs care</h2>
+  <p><strong>Failed flushes.</strong> If <code>try store.sync()</code> throws <code>.syncFailed</code>, the checkpoint is unconfirmed. Retry before relying on it after power loss.</p>
+  <p><strong>Bulk operations.</strong> Each store has its own journal. An interruption can leave some stores updated and others at their previous versions.</p>
+  <p><strong>Other readers.</strong> Recovery needs write access through the Swift core. The C++ core ignores the journal and uses plain names for IDs ending in <code>.crc</code> or <code>.journal</code>.</p>
+</section>
+<footer>
+  Regression tests in the repository<br>
+  <a href="../../swift/Tests/SwiftMMKVCoreTests/MemoryFileTests.swift">File growth</a>
+  <a href="../../swift/Tests/SwiftMMKVCoreTests/StoreDurabilityTests.swift">Sync and locks</a>
+  <a href="../../swift/Tests/SwiftMMKVCoreTests/RewriteJournalTests.swift">Rewrite recovery</a>
+  <a href="../../swift/Tests/SwiftMMKVTests/MMKVStoreEncryptionTests.swift">Encryption</a>
+  <a href="../../swift/Tests/SwiftMMKVTests/MMKVBackupTests.swift">Restore</a>
+  <a href="../../swift/Tests/SwiftMMKVCoreTests/BackupPublicationTests.swift">Backup publication</a>
+  <a href="../../swift/Tests/SwiftMMKVTests/MMKVDirectoryTests.swift">Store names</a>
+</footer>
+</main>
+<script>
+"use strict";
+// The blocks show logical coverage. The .crc file stores lengths and checksums, not keys.
+const block = (text, kind = "data", width = 1) => ({text, kind, width});
+const full = (text, kind) => block(text, kind, 3);
+const gap = block("Unused", "empty");
+const pair = [block("a = 1"), block("b = 2")];
+const confirmed = ["Last confirmed", block("a + b · CRC matches", "safe", 2), block("Excluded", "empty")];
+const original = [block("a = 1"), block("b = 2"), block("a = 9")];
+const copy = ["Journal", ...original.map(record => block(record.text, "safe"))];
+const grown = ["Data file", block("a = 1"), block("large value", "safe", 2)];
+const cases = {
+  checkpoint: [
+    {
+      label:"Sync", title:"Two keys reach the drive",
+      text:"After releaseMemory(), try store.sync() remaps the data. It flushes the data first, then records the confirmed length and CRC in the metadata and flushes that file.",
+      rows:[
+        ["Data on disk", ...pair, gap],
+        ["Current metadata", block("a + b · CRC matches", "safe", 2), gap],
+        confirmed
+      ]
+    },
+    {
+      label:"Append", title:"A third key is visible in memory",
+      text:"The writer appends c and updates the current length and CRC. It leaves the first two records in place, so their confirmed checksum still works.",
+      rows:[
+        ["Mapped data", ...pair, block("c = 3", "wait")],
+        ["Current metadata", full("a + b + c · in memory")],
+        confirmed
+      ]
+    },
+    {
+      label:"Power fails", title:"The metadata reached disk before the third key",
+      text:"In this example the drive saved the new metadata but lost the last append. The CRC for three records fails. The earlier length and CRC still match the first two.",
+      rows:[
+        ["Data on disk", ...pair, block("c missing", "fail")],
+        ["Current metadata", full("a + b + c · CRC fails", "fail")],
+        confirmed
+      ]
+    },
+    {
+      label:"Reopen", title:"The reader recovers a and b",
+      text:"The Swift core restores the confirmed length and CRC, then rebuilds the index from those records. The unsynced c is gone. This fallback works while the confirmed records remain intact.",
+      rows:[
+        ["Data on disk", ...pair, gap],
+        ["Current metadata", block("a + b · CRC matches", "safe", 2), gap],
+        ["Visible keys", block("a = 1", "safe"), block("b = 2", "safe"), block("No c", "empty")]
+      ]
+    }
+  ],
+  journal: [
+    {
+      label:"Overwrite", title:"An update appends a newer value for a",
+      text:"The writer appends a = 9 after b. If it exits before updating the metadata, the old a = 1 is still readable. Here the update has finished, so the index points to a = 9.",
+      rows:[
+        ["Data file", ...original],
+        ["Metadata", full("Sequence 8 · CRC matches", "safe")],
+        ["Index", block("Obsolete", "empty"), block("b = 2"), block("a = 9")]
+      ]
+    },
+    {
+      label:"Copy", title:"The journal saves the original records",
+      text:"The writer flushes the original metadata and records to the journal, then flushes sequence 9 to activate it. Compaction can now start.",
+      rows:[["Data file", ...original], ["Metadata", full("Sequence 9 · CRC matches", "safe")], copy]
+    },
+    {
+      label:"Exit", title:"The process exits partway through compaction",
+      text:"The writer moved b over the obsolete a before it finished the rewrite. The file no longer matches its CRC. A complete journal with sequence 9 is still available.",
+      rows:[
+        ["Data file", block("b = 2", "fail"), block("b = 2"), block("a = 9")],
+        ["Metadata", full("Sequence 9 · CRC fails", "fail")],
+        copy
+      ]
+    },
+    {
+      label:"Recover", title:"The next writable open restores the earlier file",
+      text:"The reader checks the journal’s checksum and sequence, flushes the saved records and metadata in that order, then advances and flushes the sequence. If the rewritten data had matched its metadata, the reader would have kept it.",
+      rows:[
+        ["Data file", ...original],
+        ["Metadata", full("Sequence 10 · CRC matches", "safe")],
+        ["Journal", full("Sequence 9 · ignored", "empty")]
+      ]
+    }
+  ],
+  restore: [
+    {
+      label:"Validate", title:"The backup contains an earlier value",
+      text:"The reader checks the backup’s size and checksum against the exact bytes it will copy. If the check fails, the destination stays untouched.",
+      rows:[
+        ["Live store", full("a = 9 · sequence 12")],
+        ["Backup", full("a = 1 · CRC matches", "safe")],
+        ["Journal", full("Inactive", "empty")]
+      ]
+    },
+    {
+      label:"Protect", title:"The journal saves the current value",
+      text:"The writer holds the destination’s exclusive lock. It saves the live records and metadata to disk and activates sequence 13 before copying the backup into the mapping.",
+      rows:[
+        ["Live store", full("a = 9")],
+        ["Metadata", full("Sequence 13 · CRC matches", "safe")],
+        ["Journal", full("Sequence 13 · a = 9", "safe")]
+      ]
+    },
+    {
+      label:"Stop", title:"Power fails before the new metadata reaches disk",
+      text:"The data now contains the backup value. The old checksum still describes a = 9. The active journal preserves the pre-restore records.",
+      rows:[
+        ["Data file", full("a = 1 · copied from backup", "wait")],
+        ["Metadata", full("Sequence 13 · CRC fails", "fail")],
+        ["Journal", full("Sequence 13 · a = 9", "safe")]
+      ]
+    },
+    {
+      label:"Recover", title:"The next writer recovers the live value",
+      text:"A writable Swift open checks the journal, restores a = 9, then flushes the data and metadata before retiring sequence 13. The restore can be retried.",
+      rows:[
+        ["Data file", full("a = 9", "safe")],
+        ["Metadata", full("Sequence 14 · CRC matches", "safe")],
+        ["Journal", full("Sequence 13 · ignored", "empty")]
+      ]
+    }
+  ],
+  locks: [
+    {
+      label:"Inspect", title:"A reader finds a journal beside the store",
+      text:"Process A sees an old journal and needs an exclusive lock to check for an interrupted rewrite. Its current mapping covers only the small file it opened.",
+      rows:[
+        ["Process A", block("Mapped"), block("Outside mapping", "empty", 2)],
+        ["Data file", block("a = 1"), block("Beyond end of file", "empty", 2)],
+        ["File lock", full("A · shared")]
+      ]
+    },
+    {
+      label:"Wait", title:"Another process grows the file",
+      text:"To upgrade its lock, A may have to give up the shared lock. Process B gets the exclusive lock, grows the file, writes a large value and syncs it.",
+      rows:[
+        ["Process A", block("Mapped"), block("Outside mapping", "empty", 2)],
+        grown,
+        ["File lock", full("B · exclusive", "wait")]
+      ]
+    },
+    {
+      label:"Upgrade", title:"The old mapping is too short",
+      text:"A gets the exclusive lock. Validating B’s new length against the old mapping could make a healthy file look truncated and cause recovery to discard B’s write.",
+      rows:[
+        ["Process A", block("Mapped"), block("Outside mapping", "fail", 2)],
+        grown,
+        ["File lock", full("A · exclusive", "wait")]
+      ]
+    },
+    {
+      label:"Remap", title:"A reads both keys under the lock",
+      text:"A checks the size again, remaps the larger file and reads the current metadata before evaluating the journal. The stale journal is ignored and the full data passes its checksum.",
+      rows:[
+        ["Process A", full("Mapping covers both records", "safe")],
+        grown,
+        ["Metadata", full("Current length · CRC matches", "safe")]
+      ]
+    }
+  ]
+};
+
+const controls = document.querySelector(".walkthrough");
+const choices = [...controls.querySelectorAll("[data-case]")];
+const steps = controls.querySelector(".steps");
+const diagram = controls.querySelector(".diagram");
+const back = document.getElementById("back");
+const next = document.getElementById("next");
+let frames, position;
+function show(index) {
+  position = index;
+  const frame = frames[index];
+  for (const [i, button] of [...steps.children].entries()) {
+    button.setAttribute("aria-current", i === index ? "step" : "false");
+  }
+  diagram.replaceChildren();
+  for (const [label, ...blocks] of frame.rows) {
+    const name = document.createElement("div");
+    name.className = "label";
+    name.textContent = label;
+    diagram.append(name);
+    for (const {text, kind, width} of blocks) {
+      const cell = document.createElement("div");
+      cell.className = "block " + kind;
+      cell.style.gridColumn = "span " + width;
+      cell.textContent = text;
+      diagram.append(cell);
+    }
+  }
+  controls.querySelector("h2").textContent = frame.title;
+  controls.querySelector("p").textContent = frame.text;
+  controls.querySelector(".counter").textContent = "Step " + (index + 1) + " / " + frames.length;
+  back.disabled = index === 0;
+  next.textContent = index === frames.length - 1 ? "Restart ↺" : "Next →";
+}
+
+function selectCase(key) {
+  frames = cases[key];
+  for (const button of choices) button.setAttribute("aria-pressed", button.dataset.case === key);
+  steps.replaceChildren();
+  frames.forEach(({label}, i) => {
+    const button = document.createElement("button");
+    const number = document.createElement("span");
+    number.textContent = i + 1;
+    button.append(number, label);
+    button.onclick = () => show(i);
+    steps.append(button);
+  });
+  // Open at the failure so the reader can inspect either side of it.
+  show(2);
+}
+for (const button of choices) button.onclick = () => selectCase(button.dataset.case);
+back.onclick = () => show(position - 1);
+next.onclick = () => show((position + 1) % frames.length);
+controls.addEventListener("keydown", event => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  event.preventDefault();
+  const index = Math.min(frames.length - 1, Math.max(0, position + (event.key === "ArrowLeft" ? -1 : 1)));
+  show(index);
+  steps.children[index].focus();
+});
+function openExample() {
+  const example = choices.find(button => button.dataset.case === location.hash.slice(1));
+  if (example || !frames) selectCase(example ? example.dataset.case : "checkpoint");
+}
+window.addEventListener("hashchange", openExample);
+openExample();
+</script>
+</body>
+</html>

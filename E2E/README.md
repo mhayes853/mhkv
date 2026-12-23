@@ -1,4 +1,9 @@
-# End-to-end test app
+# End-to-end tests
+
+The [durability suite](Durability/README.md) runs on macOS and Linux with SwiftPM.
+Run `Durability/run.sh` from this directory. It needs no app or device.
+
+## Expo test app
 
 An Expo app that links [react-native-mmkv](https://github.com/mrousavy/react-native-mmkv) and a
 native module built on this package, then checks that the two agree about the same store files.
@@ -18,7 +23,7 @@ covers one of:
 
 The results are shown on screen and written to a file that the run script reads back.
 
-## Running
+### Running
 
 ```sh
 npm install
@@ -40,7 +45,7 @@ The Swift runtime loads `libc++_shared.so`, and can need a newer one than React 
 packages the one from the newest NDK installed, so install NDK 30 or later to run the app with
 Swift 6.4.
 
-## Layout
+### Layout
 
 - `checks.ts`: the checks, written against both APIs.
 - `modules/native-mmkv`: a local Expo module that exposes swift-mmkv to JavaScript. Both
