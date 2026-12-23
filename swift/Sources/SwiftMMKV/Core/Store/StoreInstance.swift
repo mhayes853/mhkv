@@ -172,6 +172,7 @@ struct StoreState: ~Copyable {
   let isMultiProcess: Bool
   let isReadOnly: Bool
   let expectedCapacity: Int
+  let adaptiveGrowthLimit: Int
   let fileSystem: FileSystem
 
   /// Where each key's latest record is in a plain-text store (`m_dic`).
@@ -241,6 +242,11 @@ struct StoreState: ~Copyable {
       roundUp(max(configuration.expectedCapacity, 0), toMultipleOf: pageSize)
     )
     self.expectedCapacity = expectedCapacity
+    // Never round an optional increase past the requested ceiling. Record offsets
+    // and lengths are 32-bit, so larger mappings buy no additional append space.
+    let limit = min(configuration.growth.adaptiveLimit ?? 0, Int(UInt32.max))
+    self.adaptiveGrowthLimit =
+      configuration.isReadOnly || configuration.isMultiProcess ? 0 : limit - limit % pageSize
     self.file = MemoryFile(
       path: paths.data,
       expectedCapacity: expectedCapacity,

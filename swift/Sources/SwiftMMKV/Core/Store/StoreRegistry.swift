@@ -81,6 +81,7 @@ extension StoreConfiguration {
       isMultiProcess: configuration.mode == .multiProcess,
       isReadOnly: configuration.isReadOnly,
       expectedCapacity: max(configuration.expectedCapacity, 0),
+      growth: configuration.growth,
       compaction: configuration.compaction,
       recoverOnError: configuration.recovery == .recover,
       compareBeforeSet: configuration.compareBeforeSet,
