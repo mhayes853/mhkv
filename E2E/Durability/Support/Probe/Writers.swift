@@ -1,6 +1,6 @@
 import Foundation
+import MHKV
 import MMKVReference
-import SwiftMMKV
 
 let keysPerWriter = 20_000
 

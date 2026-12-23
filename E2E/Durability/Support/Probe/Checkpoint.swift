@@ -1,5 +1,5 @@
 import Foundation
-import SwiftMMKV
+import MHKV
 
 private enum Mutation: String {
   case sync, clear, remove, overwrite

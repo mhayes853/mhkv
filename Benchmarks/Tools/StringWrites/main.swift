@@ -1,5 +1,5 @@
 import Foundation
-import SwiftMMKV
+import MHKV
 
 // Measure the time in the write loops separately from the time between bursts.
 let keys = (0..<10_000).map { "key-\($0)" }

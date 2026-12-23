@@ -8,13 +8,13 @@ export type CheckResult = {
   error?: string;
 };
 
-/** One store, opened by react-native-mmkv and by swift-mmkv over the same files. */
+/** One store, opened by react-native-mmkv and by mhkv over the same files. */
 type Pair = {
   js: MMKV;
   native: StoreOptions;
 };
 
-// The app links two copies of MMKV: react-native-mmkv's and swift-mmkv's. Each keeps its own
+// The app links two copies of MMKV: react-native-mmkv's and mhkv's. Each keeps its own
 // view of a file, so both sides open every store in multi-process mode.
 function openPair(id: string, encryptionKey?: string): Pair {
   const js = createMMKV({ id, mode: 'multi-process', encryptionKey });
