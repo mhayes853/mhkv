@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::ptr::{self, NonNull};
 use std::sync::{Arc, Mutex};
 
-use swiftmmkv_sys as raw;
+use mhkv_sys as raw;
 
 use crate::changes::{
     change_trampoline, release_context, ChangeBatch, ChangeCallbackContext, Changes, Subscription,
@@ -879,9 +879,9 @@ enum PreparedFilter {
 /// held across `.await` points on a multi-threaded executor.
 ///
 /// ```compile_fail
-/// use swiftmmkv::Store;
+/// use mhkv::Store;
 /// fn assert_send<T: Send>() {}
-/// assert_send::<swiftmmkv::ExclusiveGuard<'_>>();
+/// assert_send::<mhkv::ExclusiveGuard<'_>>();
 /// ```
 pub struct ExclusiveGuard<'a> {
     store: &'a Store,

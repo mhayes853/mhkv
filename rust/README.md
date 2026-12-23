@@ -1,6 +1,6 @@
-# swiftmmkv (Rust)
+# mhkv (Rust)
 
-Rust bindings for [swift-mmkv](https://github.com/mhayes853/swift-mmkv), a Swift
+Rust bindings for [mhkv](https://github.com/mhayes853/mhkv), a Swift
 implementation of [MMKV](https://github.com/Tencent/MMKV), Tencent's memory-mapped key-value store.
 
 The crate reaches MMKV exclusively through the C interface of `SwiftMMKVC`
@@ -9,9 +9,9 @@ read from Swift, Go, Python, and [react-native-mmkv](https://github.com/mrousavy
 without converting any data. The core crate depends on nothing beyond the Rust standard library.
 
 ```rust
-use swiftmmkv::{Config, Mode, Store};
+use mhkv::{Config, Mode, Store};
 
-fn main() -> swiftmmkv::Result<()> {
+fn main() -> mhkv::Result<()> {
     let config = Config::new("/var/lib/app/mmkv", Mode::SingleProcess);
     let store = Store::open(&config)?;
 
@@ -33,10 +33,10 @@ fn main() -> swiftmmkv::Result<()> {
 
 The workspace contains two crates:
 
-- `swiftmmkv-sys`: raw `extern "C"` bindings mirroring `swiftmmkv.h` one-to-one.
-- `swiftmmkv`: safe, idiomatic Rust API built on `swiftmmkv-sys`.
+- `mhkv-sys`: raw `extern "C"` bindings mirroring `swiftmmkv.h` one-to-one.
+- `mhkv`: safe, idiomatic Rust API built on `mhkv-sys`.
 
-`swiftmmkv-sys`'s `build.rs` builds and links `libswiftmmkv.a` statically using
+`mhkv-sys`'s `build.rs` builds and links `libswiftmmkv.a` statically using
 [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh) `--static` (or uses a prebuilt
 directory when `SWIFTMMKV_LIB_DIR` is set). On Linux, `libswiftmmkv.a` bundles the static Swift
 runtime so compiled Rust binaries need no Swift installation at run time; on macOS the system
@@ -64,12 +64,12 @@ cargo test --all-features
 | macOS, arm64 | 1.83+ | Built and tested |
 | Windows | | Not supported: the vendored MMKV core has no Windows sources |
 
-Optional Cargo features on `swiftmmkv`:
+Optional Cargo features on `mhkv`:
 
 - `log`: adds `logging::bridge_to_log()` to route MMKV log messages into the `log` crate.
 - `stream`: implements `futures_core::Stream` for `Changes` and `Values<T>`.
 
-On first use, `swiftmmkv` compares `swiftmmkv_abi_version()` with the `SWIFTMMKV_ABI_VERSION`
+On first use, `mhkv` compares `swiftmmkv_abi_version()` with the `SWIFTMMKV_ABI_VERSION`
 constant it was built against and fails with `Error::AbiMismatch` (or panics on infallible entry
 points) if they disagree.
 
@@ -80,7 +80,7 @@ Configuration is passed as a `&Config` value to `Store::open`; there is no globa
 
 ```rust
 use std::time::Duration;
-use swiftmmkv::{Config, Encryption, Expiry, FileProtection, Mode, Recovery, Store};
+use mhkv::{Config, Encryption, Expiry, FileProtection, Mode, Recovery, Store};
 
 let config = Config::new("/var/lib/app/mmkv", Mode::MultiProcess)
     .id("session")
@@ -140,7 +140,7 @@ it, and `store.get_bytes_into(key, &mut buf)` reads bytes into an existing buffe
 Custom types implement `ReadValue` and `WriteValue` using `ValueReader` and `ValueWriter`:
 
 ```rust
-use swiftmmkv::{ReadValue, ValueReader, ValueWriter, WriteValue};
+use mhkv::{ReadValue, ValueReader, ValueWriter, WriteValue};
 
 #[derive(Debug, PartialEq)]
 enum Theme { Light, Dark }
@@ -174,7 +174,7 @@ than using the store's configured `default_expiry`):
 
 ```rust
 use std::time::{Duration, SystemTime};
-use swiftmmkv::Expiry;
+use mhkv::Expiry;
 
 store.set_with_expiry("otp", "123456", Expiry::after(Duration::from_secs(30)));
 store.set_with_expiry("token", "abc", Expiry::at(SystemTime::now() + Duration::from_secs(600)));
@@ -191,7 +191,7 @@ Typed keys pair a name with a value type and can be declared as `const` items or
 dynamically with `::owned(...)`:
 
 ```rust
-use swiftmmkv::{DefaultKey, Key};
+use mhkv::{DefaultKey, Key};
 
 const USERNAME: Key<String> = Key::new("username");
 const VOLUME: DefaultKey<f64> = DefaultKey::new("volume", 0.5);
@@ -210,7 +210,7 @@ formats like `serde_json`, `BytesConverter` for binary formats like `postcard` o
 custom `Converter` implementation):
 
 ```rust
-use swiftmmkv::{ConvertedKey, DefaultConvertedKey, TextConverter};
+use mhkv::{ConvertedKey, DefaultConvertedKey, TextConverter};
 
 let json = TextConverter::new(serde_json::to_string, serde_json::from_str);
 let settings_key = ConvertedKey::new("settings", json);
@@ -225,7 +225,7 @@ Every non-`SWIFTMMKV_OK` status maps to a variant of the `#[non_exhaustive]` `Er
 carrying the underlying status via `err.status()` and `err.status_code()`:
 
 ```rust
-use swiftmmkv::{Directory, Error};
+use mhkv::{Directory, Error};
 
 match Directory::new("/var/lib/app/mmkv").remove_store("session") {
     Ok(removed) => println!("removed: {removed}"),
@@ -286,7 +286,7 @@ let sub = store.subscribe(|batch| {
 ## Directories, backups, maintenance, and suspension
 
 ```rust
-use swiftmmkv::{Directory, Encryption, Mode, Store};
+use mhkv::{Directory, Encryption, Mode, Store};
 
 let dir = Directory::new("/var/lib/app/mmkv");
 let store = Store::open(&dir.config(Mode::MultiProcess).id("session"))?;
@@ -311,7 +311,7 @@ dir.remove_store("session")?;
 ## Logging and integrity failures
 
 ```rust
-use swiftmmkv::logging::{self, LogLevel};
+use mhkv::logging::{self, LogLevel};
 
 logging::set_minimum_level(LogLevel::Info);
 logging::set_handler(|msg| {
@@ -320,7 +320,7 @@ logging::set_handler(|msg| {
 // Or with the `log` feature enabled:
 // logging::bridge_to_log();
 
-let sub = swiftmmkv::subscribe_to_integrity_failures(|failure| {
+let sub = mhkv::subscribe_to_integrity_failures(|failure| {
     eprintln!("corrupt store {}: {:?}", failure.id, failure.kind);
 });
 ```

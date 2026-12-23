@@ -1,6 +1,6 @@
 use std::env;
 
-use swiftmmkv::{Config, Encryption, Mode, Number, Store};
+use mhkv::{Config, Encryption, Mode, Number, Store};
 
 /// Bidirectional interop test matching `swift/Tests/SwiftMMKVTests/BindingInteropTests.swift`.
 ///

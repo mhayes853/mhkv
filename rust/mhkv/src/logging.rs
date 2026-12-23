@@ -6,7 +6,7 @@
 use std::ffi::{c_char, c_void};
 use std::ptr;
 
-use swiftmmkv_sys as raw;
+use mhkv_sys as raw;
 
 use crate::changes::release_context;
 use crate::ffi_util::{assert_abi_version, catch_callback_panic, cstr_to_cow};
@@ -126,7 +126,7 @@ pub fn reset_handler() {
     unsafe { raw::swiftmmkv_log_set_handler(ptr::null_mut(), None, None) };
 }
 
-/// Bridges all MMKV log messages into the `log` crate under the `"swiftmmkv"` target.
+/// Bridges all MMKV log messages into the `log` crate under the `"mhkv"` target.
 ///
 /// Requires the optional `log` Cargo feature.
 #[cfg(feature = "log")]
@@ -139,7 +139,7 @@ pub fn bridge_to_log() {
             LogLevel::None => return,
         };
         log::log!(
-            target: "swiftmmkv",
+            target: "mhkv",
             level,
             "{} ({}:{} in {})",
             msg.text,

@@ -1,4 +1,4 @@
-//! Idiomatic Rust bindings for `swift-mmkv`, a Swift implementation of Tencent's MMKV
+//! Idiomatic Rust bindings for `mhkv`, a Swift implementation of Tencent's MMKV
 //! memory-mapped key-value store.
 //!
 //! Stores written through this crate are wire-compatible with Swift's `SwiftMMKV`, Go, Python,
@@ -7,7 +7,7 @@
 //! # Quick start
 //!
 //! ```no_run
-//! use swiftmmkv::{Config, Mode, Store};
+//! use mhkv::{Config, Mode, Store};
 //!
 //! let config = Config::new("/var/lib/app/mmkv", Mode::SingleProcess);
 //! let store = Store::open(&config)?;
@@ -18,7 +18,7 @@
 //! let username: Option<String> = store.get("username");
 //! let volume = store.get::<f64>("volume").unwrap_or(1.0);
 //! store.close()?;
-//! # Ok::<(), swiftmmkv::Error>(())
+//! # Ok::<(), mhkv::Error>(())
 //! ```
 
 #![warn(missing_docs)]
@@ -37,7 +37,7 @@ mod value;
 
 use std::ffi::{c_char, c_void};
 
-use swiftmmkv_sys as raw;
+use mhkv_sys as raw;
 
 pub use crate::changes::{ChangeBatch, Changes, Subscription, Values};
 pub use crate::config::{Config, Encryption, FileProtection, Mode, Recovery};

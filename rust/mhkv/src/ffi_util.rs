@@ -4,14 +4,14 @@ use std::path::Path;
 use std::ptr;
 use std::sync::OnceLock;
 
-use swiftmmkv_sys as raw;
+use mhkv_sys as raw;
 
 use crate::error::{Error, Result};
 
 static ABI_CHECKED: OnceLock<std::result::Result<(), (u32, u32)>> = OnceLock::new();
 
 /// Verifies once per process that the linked `libswiftmmkv` ABI version matches the
-/// header `swiftmmkv-sys` was compiled against.
+/// header `mhkv-sys` was compiled against.
 pub(crate) fn check_abi_version() -> Result<()> {
     let result = ABI_CHECKED.get_or_init(|| {
         // SAFETY: `swiftmmkv_abi_version` takes no arguments and is always safe to call.
@@ -191,8 +191,8 @@ pub(crate) fn catch_callback_panic<F: FnOnce()>(f: F) {
             "non-string panic payload"
         };
         #[cfg(feature = "log")]
-        log::error!(target: "swiftmmkv", "panic caught inside callback: {msg}");
+        log::error!(target: "mhkv", "panic caught inside callback: {msg}");
         #[cfg(not(feature = "log"))]
-        eprintln!("swiftmmkv: panic caught inside callback: {msg}");
+        eprintln!("mhkv: panic caught inside callback: {msg}");
     }
 }

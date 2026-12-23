@@ -9,7 +9,7 @@ fn main() {
     let repo_root = manifest_dir
         .parent()
         .and_then(Path::parent)
-        .expect("swiftmmkv-sys must live at <repo>/rust/swiftmmkv-sys")
+        .expect("mhkv-sys must live at <repo>/rust/mhkv-sys")
         .to_path_buf();
 
     let header = repo_root.join("swift/Sources/CSwiftMMKV/include/swiftmmkv.h");
@@ -66,7 +66,7 @@ fn main() {
             println!("cargo:rustc-link-lib=dl");
         }
         other => {
-            panic!("unsupported target OS for swiftmmkv-sys: {other}");
+            panic!("unsupported target OS for mhkv-sys: {other}");
         }
     }
 }

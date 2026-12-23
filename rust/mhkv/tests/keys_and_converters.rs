@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use swiftmmkv::{
+use mhkv::{
     BytesConverter, ConvertedKey, DefaultConvertedKey, DefaultKey, Expiry, Key, Store,
     TextConverter,
 };

@@ -1,7 +1,7 @@
 use std::ffi::CStr;
 use std::fmt;
 
-use swiftmmkv_sys as raw;
+use mhkv_sys as raw;
 
 /// Convenience result alias using [`Error`].
 pub type Result<T, E = Error> = std::result::Result<T, E>;
@@ -50,7 +50,7 @@ macro_rules! define_status_and_error {
             }
         }
 
-        /// An error returned by a SwiftMMKV operation.
+        /// An error returned by an mhkv operation.
         #[derive(Debug, Clone, PartialEq, Eq)]
         #[non_exhaustive]
         pub enum Error {
@@ -169,18 +169,18 @@ pub(crate) fn status_message(code: raw::swiftmmkv_status) -> &'static str {
     // SAFETY: `swiftmmkv_status_message` returns a static, non-null NUL-terminated UTF-8 string.
     let ptr = unsafe { raw::swiftmmkv_status_message(code) };
     if ptr.is_null() {
-        return "unknown swiftmmkv status";
+        return "unknown mhkv status";
     }
     unsafe { CStr::from_ptr(ptr) }
         .to_str()
-        .unwrap_or("unknown swiftmmkv status")
+        .unwrap_or("unknown mhkv status")
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::OtherStatus { code, message } => {
-                write!(f, "swiftmmkv error ({code}): {message}")
+                write!(f, "mhkv error ({code}): {message}")
             }
             Self::Locked => f.write_str(
                 "cannot close or suspend a store while this thread holds its exclusive lock",
@@ -193,12 +193,12 @@ impl fmt::Display for Error {
             }
             Self::AbiMismatch { expected, actual } => write!(
                 f,
-                "swiftmmkv ABI version mismatch: expected {expected}, linked library reported {actual}"
+                "mhkv ABI version mismatch: expected {expected}, linked library reported {actual}"
             ),
             other => f.write_str(
                 other
                     .status()
-                    .map_or("unknown swiftmmkv error", Status::message),
+                    .map_or("unknown mhkv error", Status::message),
             ),
         }
     }

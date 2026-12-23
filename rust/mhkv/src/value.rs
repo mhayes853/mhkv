@@ -1,6 +1,6 @@
 use std::ffi::CString;
 
-use swiftmmkv_sys as raw;
+use mhkv_sys as raw;
 
 use crate::expiry::Expiry;
 use crate::ffi_util::{

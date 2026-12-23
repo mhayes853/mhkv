@@ -1,9 +1,9 @@
 #[cfg(feature = "log")]
 #[test]
 fn log_crate_bridge_receives_mmkv_messages() {
+    use mhkv::logging::{self, LogLevel};
+    use mhkv::Store;
     use std::sync::{Arc, Mutex};
-    use swiftmmkv::logging::{self, LogLevel};
-    use swiftmmkv::Store;
 
     struct CaptureLogger {
         records: Arc<Mutex<Vec<(log::Level, String)>>>,
@@ -15,7 +15,7 @@ fn log_crate_bridge_receives_mmkv_messages() {
         }
 
         fn log(&self, record: &log::Record<'_>) {
-            if record.target() == "swiftmmkv" {
+            if record.target() == "mhkv" {
                 self.records
                     .lock()
                     .unwrap()
@@ -42,7 +42,7 @@ fn log_crate_bridge_receives_mmkv_messages() {
 
     assert!(
         !records.lock().unwrap().is_empty(),
-        "expected bridged log records under target 'swiftmmkv'"
+        "expected bridged log records under target 'mhkv'"
     );
 
     logging::reset_handler();
@@ -60,7 +60,7 @@ fn stream_feature_polls_changes_and_values() {
     use std::time::Duration;
 
     use futures_core::Stream;
-    use swiftmmkv::{DefaultKey, Store};
+    use mhkv::{DefaultKey, Store};
 
     struct FlagWaker(AtomicBool);
     impl Wake for FlagWaker {

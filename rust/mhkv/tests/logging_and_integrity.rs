@@ -1,8 +1,8 @@
 use std::fs;
 use std::sync::{Arc, Mutex};
 
-use swiftmmkv::logging::{self, LogLevel};
-use swiftmmkv::{
+use mhkv::logging::{self, LogLevel};
+use mhkv::{
     subscribe_to_integrity_failures, Config, IntegrityFailure, IntegrityFailureKind, Mode,
     Recovery, Store,
 };

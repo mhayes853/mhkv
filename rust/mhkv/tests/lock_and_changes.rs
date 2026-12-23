@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use swiftmmkv::{Config, DefaultKey, Error, Key, Mode, Store};
+use mhkv::{Config, DefaultKey, Error, Key, Mode, Store};
 
 const COUNTER: DefaultKey<i64> = DefaultKey::new("counter", 0);
 const TOKEN: Key<String> = Key::new("token");
@@ -127,7 +127,7 @@ fn subscription_cancel_on_drop_detach_and_cancel_inside_callback() {
     assert_eq!(count.load(Ordering::SeqCst), 1);
 
     // Cancel from inside the callback itself!
-    let self_sub: Arc<Mutex<Option<swiftmmkv::Subscription>>> = Arc::new(Mutex::new(None));
+    let self_sub: Arc<Mutex<Option<mhkv::Subscription>>> = Arc::new(Mutex::new(None));
     let self_sub_cb = Arc::clone(&self_sub);
     let fired = Arc::new(AtomicUsize::new(0));
     let fired_cb = Arc::clone(&fired);

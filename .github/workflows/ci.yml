@@ -237,11 +237,11 @@ jobs:
         working-directory: rust
         run: |
           mkdir -p ../dist
-          bin="$(cargo test -p swiftmmkv --test values_and_config --no-run --message-format=json \
+          bin="$(cargo test -p mhkv --test values_and_config --no-run --message-format=json \
             | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | head -n 1)"
           test -x "$bin"
-          cp "$bin" ../dist/swiftmmkv-rust-test
-          if ldd ../dist/swiftmmkv-rust-test | grep -i swift; then
+          cp "$bin" ../dist/mhkv-rust-test
+          if ldd ../dist/mhkv-rust-test | grep -i swift; then
             echo "The Rust binary depends on a shared Swift runtime it does not carry." >&2
             exit 1
           fi
@@ -249,7 +249,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: rust-test-binary-linux
-          path: dist/swiftmmkv-rust-test
+          path: dist/mhkv-rust-test
           if-no-files-found: error
 
   # Run the statically linked Rust binary on a machine that has never had Swift installed.
@@ -266,8 +266,8 @@ jobs:
 
       - name: Run compiled Rust tests without Swift installed
         run: |
-          chmod +x dist/swiftmmkv-rust-test
-          ./dist/swiftmmkv-rust-test --nocapture
+          chmod +x dist/mhkv-rust-test
+          ./dist/mhkv-rust-test --nocapture
 
   rust-macos:
     name: Rust (macOS)

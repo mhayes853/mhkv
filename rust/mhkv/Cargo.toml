@@ -1,6 +1,6 @@
 [package]
-name = "swiftmmkv"
-description = "Idiomatic Rust bindings for swift-mmkv, a Swift implementation of Tencent's MMKV key-value store"
+name = "mhkv"
+description = "Idiomatic Rust bindings for mhkv, a Swift implementation of Tencent's MMKV key-value store"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,6 +14,6 @@ log = ["dep:log"]
 stream = ["dep:futures-core"]
 
 [dependencies]
-swiftmmkv-sys = { path = "../swiftmmkv-sys", version = "0.1.0" }
+mhkv-sys = { path = "../mhkv-sys", version = "0.1.0" }
 log = { version = "0.4", optional = true }
 futures-core = { version = "0.3", optional = true }

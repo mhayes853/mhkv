@@ -1,6 +1,6 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use swiftmmkv_sys as raw;
+use mhkv_sys as raw;
 
 use crate::ffi_util::assert_abi_version;
 

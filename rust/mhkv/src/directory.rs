@@ -1,7 +1,7 @@
 use std::ffi::c_char;
 use std::path::{Path, PathBuf};
 
-use swiftmmkv_sys as raw;
+use mhkv_sys as raw;
 
 use crate::config::{Config, Mode};
 use crate::error::{Error, Result};

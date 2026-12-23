@@ -4,10 +4,10 @@ use std::fs;
 use std::path::Path;
 use std::ptr;
 
-use swiftmmkv_sys::*;
+use mhkv_sys::*;
 
 /// Parses `swiftmmkv.h` and checks that every declared function and `#define SWIFTMMKV_*`
-/// constant is declared in `swiftmmkv-sys/src/lib.rs`.
+/// constant is declared in `mhkv-sys/src/lib.rs`.
 #[test]
 fn header_parity() {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -31,7 +31,7 @@ fn header_parity() {
     let extra_functions: Vec<_> = rust_functions.difference(&header_functions).collect();
     assert!(
         missing_functions.is_empty() && extra_functions.is_empty(),
-        "function mismatch between swiftmmkv.h and swiftmmkv-sys:\n  missing: {missing_functions:?}\n  extra: {extra_functions:?}"
+        "function mismatch between swiftmmkv.h and mhkv-sys:\n  missing: {missing_functions:?}\n  extra: {extra_functions:?}"
     );
 
     let header_constants = parse_header_constants(&header);
@@ -41,7 +41,7 @@ fn header_parity() {
     let extra_constants: Vec<_> = rust_constants.difference(&header_constants).collect();
     assert!(
         missing_constants.is_empty() && extra_constants.is_empty(),
-        "constant mismatch between swiftmmkv.h and swiftmmkv-sys:\n  missing: {missing_constants:?}\n  extra: {extra_constants:?}"
+        "constant mismatch between swiftmmkv.h and mhkv-sys:\n  missing: {missing_constants:?}\n  extra: {extra_constants:?}"
     );
 }
 
@@ -196,7 +196,7 @@ fn raw_smoke_test() {
 #[test]
 fn external_changes_and_change_candidates() {
     unsafe {
-        let directory = std::env::temp_dir().join(format!("swiftmmkv-sys-{}", std::process::id()));
+        let directory = std::env::temp_dir().join(format!("mhkv-sys-{}", std::process::id()));
         let directory = CString::new(directory.to_str().unwrap()).unwrap();
         for (value, expected) in [
             (SWIFTMMKV_EXTERNAL_CHANGES_DEFAULT, SWIFTMMKV_OK),

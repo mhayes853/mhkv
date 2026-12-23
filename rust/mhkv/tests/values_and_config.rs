@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::time::{Duration, SystemTime};
 
-use swiftmmkv::{
+use mhkv::{
     Config, Directory, Encryption, Expiry, FileProtection, Mode, Number, ReadValue, Recovery,
     Store, ValueReader, ValueWriter, WriteValue,
 };
@@ -285,7 +285,7 @@ fn closed_store_remains_usable_and_drop_does_not_close() {
     }
     assert!(matches!(
         dir.remove_store("life"),
-        Err(swiftmmkv::Error::StoreIsOpen)
+        Err(mhkv::Error::StoreIsOpen)
     ));
 
     let s1 = Store::open(&cfg).unwrap();

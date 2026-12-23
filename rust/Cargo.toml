@@ -1,5 +1,5 @@
 [workspace]
-members = ["swiftmmkv-sys", "swiftmmkv"]
+members = ["mhkv-sys", "mhkv"]
 resolver = "2"
 
 [workspace.package]
@@ -7,4 +7,4 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.83"
 license = "BSD-3-Clause"
-repository = "https://github.com/mhayes853/swift-mmkv"
+repository = "https://github.com/mhayes853/mhkv"

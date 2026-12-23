@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use swiftmmkv::{Config, Directory, Encryption, Error, Expiry, Mode, Status, Store};
+use mhkv::{Config, Directory, Encryption, Error, Expiry, Mode, Status, Store};
 
 fn temp_dir(label: &str) -> PathBuf {
     let base = Config::temporary().directory().to_path_buf();
@@ -32,10 +32,7 @@ fn triggerable_status_errors() {
     let err = Store::open(&Config::new("", Mode::SingleProcess)).unwrap_err();
     assert_eq!(err, Error::OpenFailed);
     assert_eq!(err.status(), Some(Status::OpenFailed));
-    assert_eq!(
-        err.status_code(),
-        Some(swiftmmkv_sys::SWIFTMMKV_OPEN_FAILED)
-    );
+    assert_eq!(err.status_code(), Some(mhkv_sys::SWIFTMMKV_OPEN_FAILED));
 
     let err = Store::open(&dir.config(Mode::SingleProcess).id("")).unwrap_err();
     assert_eq!(err, Error::OpenFailed);

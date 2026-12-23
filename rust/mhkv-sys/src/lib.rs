@@ -1,7 +1,7 @@
 //! Raw FFI bindings to `swift/Sources/CSwiftMMKV/include/swiftmmkv.h`.
 //!
 //! Every constant, type, and function declared in `swiftmmkv.h` is exposed here
-//! under its exact C name. Most users should depend on the safe `swiftmmkv` crate
+//! under its exact C name. Most users should depend on the safe `mhkv` crate
 //! instead of calling these functions directly.
 
 #![allow(non_camel_case_types)]

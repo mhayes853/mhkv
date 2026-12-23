@@ -2,7 +2,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::ptr;
 
-use swiftmmkv_sys as raw;
+use mhkv_sys as raw;
 
 use crate::error::Result;
 use crate::expiry::Expiry;

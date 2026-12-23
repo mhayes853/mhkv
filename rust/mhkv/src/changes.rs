@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use swiftmmkv_sys as raw;
+use mhkv_sys as raw;
 
 use crate::converter::Converter;
 use crate::ffi_util::{catch_callback_panic, cstr_to_cow};
