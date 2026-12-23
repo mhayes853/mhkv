@@ -25,6 +25,8 @@ final class StoreInstance: Sendable {
   let isMultiProcess: Bool
   let isReadOnly: Bool
   let state: StoreLock<StoreState>
+  /// Only writable single-process stores schedule checks. Convert once, outside the write path.
+  let compactionIdleNanos: UInt64?
   /// Turns operations away while the store is suspended, and once it is closed.
   let gate = StoreGate()
   let listeners: StoreListeners
@@ -45,6 +47,9 @@ final class StoreInstance: Sendable {
     self.paths = paths
     self.isMultiProcess = state.isMultiProcess
     self.isReadOnly = state.isReadOnly
+    self.compactionIdleNanos =
+      state.isReadOnly || state.isMultiProcess
+      ? nil : configuration.compaction.idleInterval?.clampedNanoseconds(minimum: .milliseconds(1))
     let externalChanges =
       state.isMultiProcess
       ? StoreExternalChangeCoordinator(
@@ -63,7 +68,13 @@ final class StoreInstance: Sendable {
   @inline(__always)
   func withState<R>(_ body: (inout StoreState) -> R) -> R {
     if !self.isMultiProcess {
-      return self.state.withLock(body)
+      return self.state.withLock { state in
+        let result = body(&state)
+        if let interval = self.compactionIdleNanos {
+          self.recordActivity(in: &state, intervalNanos: interval)
+        }
+        return result
+      }
     }
     let (result, change) = self.state.withLock { state in
       let result = body(&state)
@@ -182,6 +193,9 @@ struct StoreState: ~Copyable {
   var crcDigest: UInt32 = 0
   var needLoadFromFile = true
   var hasFullWriteback = false
+  /// Lets the outer operation schedule work only after the index is up to date.
+  var didAppend = false
+  var pendingCompaction: PendingCompaction?
   var hasStartedLoading = false
   /// Whether the data last loaded had its checksum but could not be decoded, which means the
   /// store was opened with the wrong encryption key, or with none. Nothing is written over such

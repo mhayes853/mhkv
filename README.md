@@ -472,6 +472,31 @@ if store.byteSize > 4 * 1024 * 1024 {
 }
 ```
 
+For a writable single-process store that gets bursts of writes, you can let MMKV reclaim
+space between bursts. The first open selects the policy for all handles to the store.
+
+```swift
+let cache = try MMKVStore(
+  MMKVConfiguration(
+    id: "cache",
+    directory: directory,
+    mode: .singleProcess,
+    compaction: .opportunistic
+  )
+)
+```
+
+The default, `.onDemand`, schedules no background work. With `.opportunistic`, a nearly
+full store can rewrite its live records after at least 500 ms without reads or writes.
+Use `.opportunistic(after: .seconds(2))` to change the idle interval. Currently an append
+that fills at least 80% of the file schedules a check. The worker skips a rewrite unless
+it can reclaim at least a quarter of the file.
+
+The rewrite keeps the file's capacity and uses the same journal as a foreground rewrite.
+It can increase disk activity, and reads or writes arriving during it wait for it to finish.
+A write that runs out of room still makes space synchronously. Read-only and multi-process
+stores ignore this option. Closing the store or calling `releaseMemory()` cancels pending checks.
+
 Call `try store.sync()` when a write needs to survive a power loss. It flushes the data before
 confirming the size and checksum in the metadata, even after `releaseMemory()`. A
 `.syncFailed` error means the flush could not be confirmed. You can retry it. Suspended and

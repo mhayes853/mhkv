@@ -86,7 +86,10 @@ final class StoreExternalChangeCoordinator: Sendable {
     self.state.withLock { mutate(&$0) }
     if let interval = self.pollInterval {
       self.reconcile(\.pollSubscription, shouldRun: \.shouldPoll) {
-        ExternalChangePoller.shared.add(interval: interval) { [weak self] in
+        let nanos = interval.clampedNanoseconds(
+          minimum: MMKVConfiguration.ExternalChanges.minimumPollInterval
+        )
+        return StoreScheduler.externalChanges.add(intervalNanos: nanos) { [weak self] in
           self?.checkIfChanged(blocking: false)
         }
       }

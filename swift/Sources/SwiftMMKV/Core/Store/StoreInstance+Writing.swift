@@ -247,6 +247,7 @@ extension StoreState {
     }
     self.crypter?.encrypt(pointer, pointer, count: entry.totalSize)
     self.actualSize = offset + entry.totalSize
+    self.didAppend = true
     self.updateCRCDigest(UnsafeRawBufferPointer(start: pointer, count: entry.totalSize))
     return RecordLocation(
       computedKVSize: UInt16(truncatingIfNeeded: entry.keyValueSize),
