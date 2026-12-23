@@ -1,4 +1,4 @@
-package swiftmmkv_test
+package mhkv_test
 
 import (
 	"bytes"
@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	swiftmmkv "github.com/mhayes853/swift-mmkv/go"
+	mhkv "github.com/mhayes853/mhkv/go"
 )
 
 func TestAllValueTypesAndZeroVsMissing(t *testing.T) {
@@ -180,10 +180,10 @@ func TestAllValueTypesAndZeroVsMissing(t *testing.T) {
 
 func TestExpiry(t *testing.T) {
 	dir := t.TempDir()
-	store, err := swiftmmkv.Open(swiftmmkv.Config{
+	store, err := mhkv.Open(mhkv.Config{
 		Directory:     dir,
-		Mode:          swiftmmkv.ModeSingleProcess,
-		DefaultExpiry: swiftmmkv.ExpireAfter(1 * time.Second),
+		Mode:          mhkv.ModeSingleProcess,
+		DefaultExpiry: mhkv.ExpireAfter(1 * time.Second),
 	})
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -197,10 +197,10 @@ func TestExpiry(t *testing.T) {
 	if !store.SetString("short", "bye") {
 		t.Fatal("SetString with default expiry failed")
 	}
-	if !store.SetString("pinned", "stay", swiftmmkv.ExpireNever()) {
+	if !store.SetString("pinned", "stay", mhkv.ExpireNever()) {
 		t.Fatal("SetString with ExpireNever failed")
 	}
-	if !store.SetString("at", "soon", swiftmmkv.ExpireAt(time.Now().Add(1*time.Second))) {
+	if !store.SetString("at", "soon", mhkv.ExpireAt(time.Now().Add(1*time.Second))) {
 		t.Fatal("SetString with ExpireAt failed")
 	}
 

@@ -33,13 +33,13 @@ func handleCallbackPanic(r any) {
 	if box := callbackPanicHandler.Load(); box != nil && box.fn != nil {
 		defer func() {
 			if r2 := recover(); r2 != nil {
-				slog.Error("swiftmmkv: panic in callback panic handler", "panic", r2, "original", r)
+				slog.Error("mhkv: panic in callback panic handler", "panic", r2, "original", r)
 			}
 		}()
 		box.fn(r)
 		return
 	}
-	slog.Error("swiftmmkv: panic recovered in callback", "panic", r)
+	slog.Error("mhkv: panic recovered in callback", "panic", r)
 }
 
 func callSafe(fn func()) {
@@ -72,8 +72,8 @@ func (b *callbackBox[F]) runRelease() {
 	}
 }
 
-//export swiftmmkvGoLockedCallback
-func swiftmmkvGoLockedCallback(handle C.uintptr_t, store *C.swiftmmkv_store) {
+//export mhkvGoLockedCallback
+func mhkvGoLockedCallback(handle C.uintptr_t, store *C.swiftmmkv_store) {
 	state := cgo.Handle(handle).Value().(*lockedCallbackState)
 	defer func() {
 		if r := recover(); r != nil {
@@ -84,8 +84,8 @@ func swiftmmkvGoLockedCallback(handle C.uintptr_t, store *C.swiftmmkv_store) {
 	state.fn(Store{ptr: store})
 }
 
-//export swiftmmkvGoChangeCallback
-func swiftmmkvGoChangeCallback(handle C.uintptr_t, cbatch *C.swiftmmkv_change_batch) {
+//export mhkvGoChangeCallback
+func mhkvGoChangeCallback(handle C.uintptr_t, cbatch *C.swiftmmkv_change_batch) {
 	state := cgo.Handle(handle).Value().(*callbackBox[ChangeCallback])
 	if state.fn == nil {
 		return
@@ -108,8 +108,8 @@ func swiftmmkvGoChangeCallback(handle C.uintptr_t, cbatch *C.swiftmmkv_change_ba
 	callSafe(func() { state.fn(batch) })
 }
 
-//export swiftmmkvGoLogCallback
-func swiftmmkvGoLogCallback(
+//export mhkvGoLogCallback
+func mhkvGoLogCallback(
 	handle C.uintptr_t,
 	level C.swiftmmkv_log_level,
 	text *C.char,
@@ -125,8 +125,8 @@ func swiftmmkvGoLogCallback(
 	callSafe(func() { state.fn(LogLevel(level), goText, goFile, goFunc, int32(line)) })
 }
 
-//export swiftmmkvGoIntegrityFailureCallback
-func swiftmmkvGoIntegrityFailureCallback(
+//export mhkvGoIntegrityFailureCallback
+func mhkvGoIntegrityFailureCallback(
 	handle C.uintptr_t,
 	id *C.char,
 	kind C.swiftmmkv_integrity_failure_kind,
@@ -139,8 +139,8 @@ func swiftmmkvGoIntegrityFailureCallback(
 	callSafe(func() { state.fn(goID, IntegrityFailureKind(kind)) })
 }
 
-//export swiftmmkvGoContextRelease
-func swiftmmkvGoContextRelease(handle C.uintptr_t) {
+//export mhkvGoContextRelease
+func mhkvGoContextRelease(handle C.uintptr_t) {
 	h := cgo.Handle(handle)
 	val := h.Value()
 	h.Delete()

@@ -1,4 +1,4 @@
-package swiftmmkv
+package mhkv
 
 import (
 	"bytes"
@@ -116,7 +116,7 @@ func mappedConverter[T, U any](
 		read: func(r *Reader) (T, bool, error) {
 			var zero T
 			if decode == nil {
-				return zero, false, errors.New("swiftmmkv: nil decode function")
+				return zero, false, errors.New("mhkv: nil decode function")
 			}
 			rawVal, ok := readRaw(r)
 			if !ok {
@@ -130,7 +130,7 @@ func mappedConverter[T, U any](
 		},
 		write: func(w *Writer, value T) (bool, error) {
 			if encode == nil {
-				return false, errors.New("swiftmmkv: nil encode function")
+				return false, errors.New("mhkv: nil encode function")
 			}
 			rawVal, err := encode(value)
 			if err != nil {

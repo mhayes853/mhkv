@@ -1,4 +1,4 @@
-package swiftmmkv_test
+package mhkv_test
 
 import (
 	"errors"
@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	swiftmmkv "github.com/mhayes853/swift-mmkv/go"
+	mhkv "github.com/mhayes853/mhkv/go"
 )
 
 type theme string
@@ -30,7 +30,7 @@ type point struct {
 
 type pointConverter struct{}
 
-func (pointConverter) Read(r *swiftmmkv.Reader) (point, bool, error) {
+func (pointConverter) Read(r *mhkv.Reader) (point, bool, error) {
 	s, ok := r.String()
 	if !ok {
 		return point{}, false, nil
@@ -50,7 +50,7 @@ func (pointConverter) Read(r *swiftmmkv.Reader) (point, bool, error) {
 	return point{X: x, Y: y}, true, nil
 }
 
-func (pointConverter) Write(w *swiftmmkv.Writer, p point) (bool, error) {
+func (pointConverter) Write(w *mhkv.Writer, p point) (bool, error) {
 	return w.SetString(strconv.FormatFloat(p.X, 'f', -1, 64) + "," + strconv.FormatFloat(p.Y, 'f', -1, 64)), nil
 }
 
@@ -78,14 +78,14 @@ func TestKeysPrefixRemovalAndImport(t *testing.T) {
 		t.Fatalf("KeysUnder(settings) = %v, want %v", underDot, wantDot)
 	}
 
-	underSlash := store.KeysUnder("path", swiftmmkv.WithSeparator("/"))
+	underSlash := store.KeysUnder("path", mhkv.WithSeparator("/"))
 	slices.Sort(underSlash)
 	if !slices.Equal(underSlash, []string{"path/a", "path/b"}) {
 		t.Fatalf("KeysUnder(path, /) = %v", underSlash)
 	}
 
 	// Empty separator matches raw string prefix.
-	underEmpty := store.KeysUnder("settings", swiftmmkv.WithSeparator(""))
+	underEmpty := store.KeysUnder("settings", mhkv.WithSeparator(""))
 	if !slices.Contains(underEmpty, "settingsTheme") {
 		t.Fatalf("KeysUnder with empty separator should include settingsTheme: %v", underEmpty)
 	}
@@ -133,26 +133,26 @@ func TestGenericsAndTypedKeys(t *testing.T) {
 	store := openTestStore(t)
 
 	// Generic Get/Set with defined underlying type.
-	if !swiftmmkv.Set(store, "theme", themeDark) {
+	if !mhkv.Set(store, "theme", themeDark) {
 		t.Fatal("Set defined type failed")
 	}
-	if v, ok := swiftmmkv.Get[theme](store, "theme"); !ok || v != themeDark {
+	if v, ok := mhkv.Get[theme](store, "theme"); !ok || v != themeDark {
 		t.Fatalf("Get[theme] = (%q, %v), want (%q, true)", v, ok, themeDark)
 	}
 
 	// GetMany / SetMany.
-	if !swiftmmkv.SetMany(store, map[string]float64{"s1": 1.5, "s2": 2.5}) {
+	if !mhkv.SetMany(store, map[string]float64{"s1": 1.5, "s2": 2.5}) {
 		t.Fatal("SetMany failed")
 	}
-	gotMany := swiftmmkv.GetMany[float64](store, []string{"s1", "s2", "missing"})
+	gotMany := mhkv.GetMany[float64](store, []string{"s1", "s2", "missing"})
 	if len(gotMany) != 2 || gotMany["s1"] != 1.5 || gotMany["s2"] != 2.5 {
 		t.Fatalf("GetMany = %v", gotMany)
 	}
 
 	// Typed Key[T] without and with default.
-	keyUser := swiftmmkv.NewKey[string]("username")
-	keyVol := swiftmmkv.NewKey[float64]("volume").WithDefault(0.5)
-	keyTheme := swiftmmkv.NewKey[theme]("themeKey").WithDefault(themeLight)
+	keyUser := mhkv.NewKey[string]("username")
+	keyVol := mhkv.NewKey[float64]("volume").WithDefault(0.5)
+	keyTheme := mhkv.NewKey[theme]("themeKey").WithDefault(themeLight)
 
 	if v, ok := keyUser.Get(store); ok || v != "" {
 		t.Fatalf("missing keyUser = (%q, %v)", v, ok)
@@ -185,15 +185,15 @@ func TestConvertersAndConvertedKeys(t *testing.T) {
 	store := openTestStore(t)
 
 	// Custom Reader/Writer converter.
-	if ok, err := swiftmmkv.SetConverted(store, "origin", point{X: 3.5, Y: -2}, pointConverter{}); err != nil || !ok {
+	if ok, err := mhkv.SetConverted(store, "origin", point{X: 3.5, Y: -2}, pointConverter{}); err != nil || !ok {
 		t.Fatalf("SetConverted point = (%v, %v)", ok, err)
 	}
-	if p, ok, err := swiftmmkv.GetConverted(store, "origin", pointConverter{}); err != nil || !ok || p != (point{X: 3.5, Y: -2}) {
+	if p, ok, err := mhkv.GetConverted(store, "origin", pointConverter{}); err != nil || !ok || p != (point{X: 3.5, Y: -2}) {
 		t.Fatalf("GetConverted point = (%+v, %v, %v)", p, ok, err)
 	}
 
 	// JSON converter + ConvertedKey with default.
-	keySettings := swiftmmkv.NewConvertedKey("settings", swiftmmkv.JSON[settings]()).WithDefault(settings{Theme: "light", FontSize: 14})
+	keySettings := mhkv.NewConvertedKey("settings", mhkv.JSON[settings]()).WithDefault(settings{Theme: "light", FontSize: 14})
 	if v, ok, err := keySettings.Get(store); err != nil || ok || v.Theme != "light" {
 		t.Fatalf("missing keySettings = (%+v, %v, %v)", v, ok, err)
 	}
@@ -211,7 +211,7 @@ func TestConvertersAndConvertedKeys(t *testing.T) {
 	}
 
 	// TextMarshalerConverter (netip.Addr) and BinaryMarshalerConverter (time.Time).
-	addrKey := swiftmmkv.NewConvertedKey("addr", swiftmmkv.TextMarshalerConverter[netip.Addr]())
+	addrKey := mhkv.NewConvertedKey("addr", mhkv.TextMarshalerConverter[netip.Addr]())
 	wantAddr := netip.MustParseAddr("192.0.2.42")
 	if ok, err := addrKey.Set(store, wantAddr); err != nil || !ok {
 		t.Fatalf("addrKey.Set = (%v, %v)", ok, err)
@@ -220,7 +220,7 @@ func TestConvertersAndConvertedKeys(t *testing.T) {
 		t.Fatalf("addrKey.Get = (%v, %v, %v)", gotAddr, ok, err)
 	}
 
-	timeKey := swiftmmkv.NewConvertedKey("ts", swiftmmkv.BinaryMarshalerConverter[time.Time]())
+	timeKey := mhkv.NewConvertedKey("ts", mhkv.BinaryMarshalerConverter[time.Time]())
 	wantTime := time.Date(2026, 11, 30, 12, 34, 56, 0, time.UTC)
 	if ok, err := timeKey.Set(store, wantTime); err != nil || !ok {
 		t.Fatalf("timeKey.Set = (%v, %v)", ok, err)
@@ -230,7 +230,7 @@ func TestConvertersAndConvertedKeys(t *testing.T) {
 	}
 
 	// NumberConverter.
-	numKey := swiftmmkv.NewConvertedKey("jsCount", swiftmmkv.NumberConverter())
+	numKey := mhkv.NewConvertedKey("jsCount", mhkv.NumberConverter())
 	if ok, err := numKey.Set(store, 123); err != nil || !ok {
 		t.Fatalf("numKey.Set = (%v, %v)", ok, err)
 	}
@@ -239,7 +239,7 @@ func TestConvertersAndConvertedKeys(t *testing.T) {
 	}
 
 	// SetManyConverted encodes all before writing any: an error writes nothing.
-	badConv := swiftmmkv.TextConverter(
+	badConv := mhkv.TextConverter(
 		func(v int) (string, error) {
 			if v < 0 {
 				return "", errors.New("negative")
@@ -248,16 +248,16 @@ func TestConvertersAndConvertedKeys(t *testing.T) {
 		},
 		strconv.Atoi,
 	)
-	if _, err := swiftmmkv.SetManyConverted(store, map[string]int{"good": 1, "bad": -1}, badConv); err == nil {
+	if _, err := mhkv.SetManyConverted(store, map[string]int{"good": 1, "bad": -1}, badConv); err == nil {
 		t.Fatal("expected encode error")
 	}
 	if store.Contains("good") {
 		t.Fatal("SetManyConverted should write nothing when any value fails to encode")
 	}
-	if ok, err := swiftmmkv.SetManyConverted(store, map[string]int{"m1": 10, "m2": 20}, badConv); err != nil || !ok {
+	if ok, err := mhkv.SetManyConverted(store, map[string]int{"m1": 10, "m2": 20}, badConv); err != nil || !ok {
 		t.Fatalf("SetManyConverted = (%v, %v)", ok, err)
 	}
-	got, err := swiftmmkv.GetManyConverted(store, []string{"m1", "m2", "m3"}, badConv)
+	got, err := mhkv.GetManyConverted(store, []string{"m1", "m2", "m3"}, badConv)
 	if err != nil || len(got) != 2 || got["m1"] != 10 || got["m2"] != 20 {
 		t.Fatalf("GetManyConverted = (%v, %v)", got, err)
 	}

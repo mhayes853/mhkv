@@ -1,9 +1,9 @@
-// Package swiftmmkv provides Go bindings for swift-mmkv, a Swift
+// Package mhkv provides Go bindings for mhkv, a Swift
 // implementation of Tencent's MMKV memory-mapped key-value store.
 //
 // Stores written from Go can be read from Swift, Python, and react-native-mmkv
 // without converting data.
-package swiftmmkv
+package mhkv
 
 import (
 	"bytes"
@@ -11,11 +11,11 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/mhayes853/swift-mmkv/go/internal/raw"
+	"github.com/mhayes853/mhkv/go/internal/raw"
 )
 
 // DefaultStoreID is the default store identifier used when Config.ID is empty,
-// matching swift-mmkv and react-native-mmkv.
+// matching mhkv and react-native-mmkv.
 const DefaultStoreID = "mmkv.default"
 
 // Mode determines whether anything else may have a store's files open at the same time.

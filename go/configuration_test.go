@@ -1,4 +1,4 @@
-package swiftmmkv_test
+package mhkv_test
 
 import (
 	"errors"
@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	swiftmmkv "github.com/mhayes853/swift-mmkv/go"
+	mhkv "github.com/mhayes853/mhkv/go"
 )
 
-func openTestStore(t *testing.T) *swiftmmkv.Store {
+func openTestStore(t *testing.T) *mhkv.Store {
 	t.Helper()
-	store, err := swiftmmkv.Open(swiftmmkv.Config{
+	store, err := mhkv.Open(mhkv.Config{
 		Directory: t.TempDir(),
-		Mode:      swiftmmkv.ModeSingleProcess,
+		Mode:      mhkv.ModeSingleProcess,
 	})
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -27,58 +27,58 @@ func TestOpenConfiguration(t *testing.T) {
 	dir := t.TempDir()
 
 	// Missing Mode must fail with StatusInvalidArgument.
-	if _, err := swiftmmkv.Open(swiftmmkv.Config{Directory: dir}); !errors.Is(err, swiftmmkv.StatusInvalidArgument) {
+	if _, err := mhkv.Open(mhkv.Config{Directory: dir}); !errors.Is(err, mhkv.StatusInvalidArgument) {
 		t.Fatalf("missing mode: got %v, want StatusInvalidArgument", err)
 	}
 
 	// Invalid Recovery / FileProtection / negative sizes / NUL bytes fail with StatusInvalidArgument.
-	if _, err := swiftmmkv.Open(swiftmmkv.Config{Directory: dir, Mode: swiftmmkv.ModeSingleProcess, Recovery: 99}); !errors.Is(err, swiftmmkv.StatusInvalidArgument) {
+	if _, err := mhkv.Open(mhkv.Config{Directory: dir, Mode: mhkv.ModeSingleProcess, Recovery: 99}); !errors.Is(err, mhkv.StatusInvalidArgument) {
 		t.Fatalf("invalid recovery: got %v, want StatusInvalidArgument", err)
 	}
-	if _, err := swiftmmkv.Open(swiftmmkv.Config{Directory: dir, Mode: swiftmmkv.ModeSingleProcess, FileProtection: 99}); !errors.Is(err, swiftmmkv.StatusInvalidArgument) {
+	if _, err := mhkv.Open(mhkv.Config{Directory: dir, Mode: mhkv.ModeSingleProcess, FileProtection: 99}); !errors.Is(err, mhkv.StatusInvalidArgument) {
 		t.Fatalf("invalid file protection: got %v, want StatusInvalidArgument", err)
 	}
-	if _, err := swiftmmkv.Open(swiftmmkv.Config{Directory: dir, Mode: swiftmmkv.ModeSingleProcess, ItemSizeLimit: -1}); !errors.Is(err, swiftmmkv.StatusInvalidArgument) {
+	if _, err := mhkv.Open(mhkv.Config{Directory: dir, Mode: mhkv.ModeSingleProcess, ItemSizeLimit: -1}); !errors.Is(err, mhkv.StatusInvalidArgument) {
 		t.Fatalf("negative item size limit: got %v, want StatusInvalidArgument", err)
 	}
-	if _, err := swiftmmkv.Open(swiftmmkv.Config{Directory: dir + "\x00bad", Mode: swiftmmkv.ModeSingleProcess}); !errors.Is(err, swiftmmkv.StatusInvalidArgument) {
+	if _, err := mhkv.Open(mhkv.Config{Directory: dir + "\x00bad", Mode: mhkv.ModeSingleProcess}); !errors.Is(err, mhkv.StatusInvalidArgument) {
 		t.Fatalf("nul in dir: got %v, want StatusInvalidArgument", err)
 	}
 
 	// Empty directory fails with StatusOpenFailed.
-	if _, err := swiftmmkv.Open(swiftmmkv.Config{Directory: "", Mode: swiftmmkv.ModeSingleProcess}); !errors.Is(err, swiftmmkv.StatusOpenFailed) {
+	if _, err := mhkv.Open(mhkv.Config{Directory: "", Mode: mhkv.ModeSingleProcess}); !errors.Is(err, mhkv.StatusOpenFailed) {
 		t.Fatalf("empty dir: got %v, want StatusOpenFailed", err)
 	}
 
 	// Encryption AES-128 & AES-256 and invalid key lengths.
-	if _, err := swiftmmkv.Open(swiftmmkv.Config{
+	if _, err := mhkv.Open(mhkv.Config{
 		Directory:  dir,
-		Mode:       swiftmmkv.ModeSingleProcess,
+		Mode:       mhkv.ModeSingleProcess,
 		ID:         "badkey",
-		Encryption: swiftmmkv.AES128(nil),
-	}); !errors.Is(err, swiftmmkv.StatusInvalidEncryptionKey) {
+		Encryption: mhkv.AES128(nil),
+	}); !errors.Is(err, mhkv.StatusInvalidEncryptionKey) {
 		t.Fatalf("empty AES128 key: got %v, want StatusInvalidEncryptionKey", err)
 	}
-	if _, err := swiftmmkv.Open(swiftmmkv.Config{
+	if _, err := mhkv.Open(mhkv.Config{
 		Directory:  dir,
-		Mode:       swiftmmkv.ModeSingleProcess,
+		Mode:       mhkv.ModeSingleProcess,
 		ID:         "badkey2",
-		Encryption: swiftmmkv.AES128String("0123456789abcdefX"),
-	}); !errors.Is(err, swiftmmkv.StatusInvalidEncryptionKey) {
+		Encryption: mhkv.AES128String("0123456789abcdefX"),
+	}); !errors.Is(err, mhkv.StatusInvalidEncryptionKey) {
 		t.Fatalf("too-long AES128 key: got %v, want StatusInvalidEncryptionKey", err)
 	}
 
-	encStore, err := swiftmmkv.Open(swiftmmkv.Config{
+	encStore, err := mhkv.Open(mhkv.Config{
 		Directory:        dir,
-		Mode:             swiftmmkv.ModeSingleProcess,
+		Mode:             mhkv.ModeSingleProcess,
 		ID:               "encrypted",
-		Encryption:       swiftmmkv.AES256String("secret-key-256"),
+		Encryption:       mhkv.AES256String("secret-key-256"),
 		ExpectedCapacity: 8192,
-		Recovery:         swiftmmkv.RecoveryRecover,
-		FileProtection:   swiftmmkv.FileProtectionUnchanged,
+		Recovery:         mhkv.RecoveryRecover,
+		FileProtection:   mhkv.FileProtectionUnchanged,
 		CompareBeforeSet: true,
 		ItemSizeLimit:    128,
-		DefaultExpiry:    swiftmmkv.ExpireNever(),
+		DefaultExpiry:    mhkv.ExpireNever(),
 	})
 	if err != nil {
 		t.Fatalf("open encrypted: %v", err)
@@ -95,11 +95,11 @@ func TestOpenConfiguration(t *testing.T) {
 	}
 
 	// Reopen read-only and verify reads work while writes are rejected.
-	roStore, err := swiftmmkv.Open(swiftmmkv.Config{
+	roStore, err := mhkv.Open(mhkv.Config{
 		Directory:  dir,
-		Mode:       swiftmmkv.ModeSingleProcess,
+		Mode:       mhkv.ModeSingleProcess,
 		ID:         "encrypted",
-		Encryption: swiftmmkv.AES256String("secret-key-256"),
+		Encryption: mhkv.AES256String("secret-key-256"),
 		ReadOnly:   true,
 	})
 	if err != nil {
@@ -115,7 +115,7 @@ func TestOpenConfiguration(t *testing.T) {
 }
 
 func TestTemporaryStoreAndConfig(t *testing.T) {
-	store, err := swiftmmkv.OpenTemporary()
+	store, err := mhkv.OpenTemporary()
 	if err != nil {
 		t.Fatalf("OpenTemporary: %v", err)
 	}
@@ -127,15 +127,15 @@ func TestTemporaryStoreAndConfig(t *testing.T) {
 		t.Fatalf("got (%q, %v), want (\"world\", true)", v, ok)
 	}
 
-	cfg, err := swiftmmkv.TemporaryConfig()
+	cfg, err := mhkv.TemporaryConfig()
 	if err != nil {
 		t.Fatalf("TemporaryConfig: %v", err)
 	}
-	if cfg.Directory == "" || cfg.Mode != swiftmmkv.ModeSingleProcess {
+	if cfg.Directory == "" || cfg.Mode != mhkv.ModeSingleProcess {
 		t.Fatalf("unexpected TemporaryConfig: %+v", cfg)
 	}
-	cfg.Mode = swiftmmkv.ModeMultiProcess
-	mp, err := swiftmmkv.Open(cfg)
+	cfg.Mode = mhkv.ModeMultiProcess
+	mp, err := mhkv.Open(cfg)
 	if err != nil {
 		t.Fatalf("Open(TemporaryConfig): %v", err)
 	}
@@ -147,11 +147,11 @@ func TestTemporaryStoreAndConfig(t *testing.T) {
 
 func TestStoreLifetimeAndCloseSemantics(t *testing.T) {
 	dir := t.TempDir()
-	s1, err := swiftmmkv.Open(swiftmmkv.Config{Directory: dir, Mode: swiftmmkv.ModeSingleProcess, ID: "shared"})
+	s1, err := mhkv.Open(mhkv.Config{Directory: dir, Mode: mhkv.ModeSingleProcess, ID: "shared"})
 	if err != nil {
 		t.Fatalf("open s1: %v", err)
 	}
-	s2, err := swiftmmkv.Open(swiftmmkv.Config{Directory: dir, Mode: swiftmmkv.ModeSingleProcess, ID: "shared"})
+	s2, err := mhkv.Open(mhkv.Config{Directory: dir, Mode: mhkv.ModeSingleProcess, ID: "shared"})
 	if err != nil {
 		t.Fatalf("open s2: %v", err)
 	}
@@ -185,21 +185,21 @@ func TestStoreLifetimeAndCloseSemantics(t *testing.T) {
 	if s1.Count() != 0 || len(s1.Keys()) != 0 {
 		t.Fatal("closed store should report empty keys/count")
 	}
-	if err := s1.BackUp(filepath.Join(dir, "bak")); !errors.Is(err, swiftmmkv.StatusStoreIsClosed) {
+	if err := s1.BackUp(filepath.Join(dir, "bak")); !errors.Is(err, mhkv.StatusStoreIsClosed) {
 		t.Fatalf("closed store BackUp = %v, want StatusStoreIsClosed", err)
 	}
-	if err := s1.Sync(); !errors.Is(err, swiftmmkv.StatusStoreIsClosed) {
+	if err := s1.Sync(); !errors.Is(err, mhkv.StatusStoreIsClosed) {
 		t.Fatalf("closed store Sync = %v, want StatusStoreIsClosed", err)
 	}
-	if err := s1.DisableExpiry(); !errors.Is(err, swiftmmkv.StatusStoreIsClosed) {
+	if err := s1.DisableExpiry(); !errors.Is(err, mhkv.StatusStoreIsClosed) {
 		t.Fatalf("closed store DisableExpiry = %v, want StatusStoreIsClosed", err)
 	}
-	if err := s1.Rekey(swiftmmkv.AES128String("k")); !errors.Is(err, swiftmmkv.StatusStoreIsClosed) {
+	if err := s1.Rekey(mhkv.AES128String("k")); !errors.Is(err, mhkv.StatusStoreIsClosed) {
 		t.Fatalf("closed store Rekey = %v, want StatusStoreIsClosed", err)
 	}
 
 	// Reopening reads the persisted value.
-	s3, err := swiftmmkv.Open(swiftmmkv.Config{Directory: dir, Mode: swiftmmkv.ModeSingleProcess, ID: "shared"})
+	s3, err := mhkv.Open(mhkv.Config{Directory: dir, Mode: mhkv.ModeSingleProcess, ID: "shared"})
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
@@ -210,7 +210,7 @@ func TestStoreLifetimeAndCloseSemantics(t *testing.T) {
 
 	// Dropping a handle triggers cleanup without closing the underlying store.
 	func() {
-		tmp, err := swiftmmkv.Open(swiftmmkv.Config{Directory: dir, Mode: swiftmmkv.ModeSingleProcess, ID: "shared"})
+		tmp, err := mhkv.Open(mhkv.Config{Directory: dir, Mode: mhkv.ModeSingleProcess, ID: "shared"})
 		if err != nil {
 			t.Fatalf("open tmp: %v", err)
 		}

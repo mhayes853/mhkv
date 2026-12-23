@@ -1,4 +1,4 @@
-package swiftmmkv_test
+package mhkv_test
 
 import (
 	"bytes"
@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	swiftmmkv "github.com/mhayes853/swift-mmkv/go"
+	mhkv "github.com/mhayes853/mhkv/go"
 )
 
 // TestSwiftInterop reads the stores written by swift/Tests/SwiftMMKVTests/BindingInteropTests.swift
@@ -22,18 +22,18 @@ func TestSwiftInterop(t *testing.T) {
 
 	const encryptionKey = "interop-secret"
 
-	openStore := func(id string, encrypted bool) *swiftmmkv.Store {
+	openStore := func(id string, encrypted bool) *mhkv.Store {
 		t.Helper()
-		cfg := swiftmmkv.Config{
+		cfg := mhkv.Config{
 			Directory: dir,
-			Mode:      swiftmmkv.ModeSingleProcess,
+			Mode:      mhkv.ModeSingleProcess,
 			ID:        id,
 		}
 		if encrypted {
 			cfg.ID += "-encrypted"
-			cfg.Encryption = swiftmmkv.AES256String(encryptionKey)
+			cfg.Encryption = mhkv.AES256String(encryptionKey)
 		}
-		s, err := swiftmmkv.Open(cfg)
+		s, err := mhkv.Open(cfg)
 		if err != nil {
 			t.Fatalf("open %q (encrypted=%v): %v", cfg.ID, encrypted, err)
 		}

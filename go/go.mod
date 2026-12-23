@@ -1,3 +1,3 @@
-module github.com/mhayes853/swift-mmkv/go
+module github.com/mhayes853/mhkv/go
 
 go 1.24

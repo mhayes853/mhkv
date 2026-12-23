@@ -1,9 +1,9 @@
-package swiftmmkv
+package mhkv
 
 import (
 	"time"
 
-	"github.com/mhayes853/swift-mmkv/go/internal/raw"
+	"github.com/mhayes853/mhkv/go/internal/raw"
 )
 
 type writeOptions struct {

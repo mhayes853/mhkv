@@ -240,8 +240,8 @@ jobs:
         working-directory: go
         run: |
           mkdir -p ../dist
-          go test -c -o ../dist/swiftmmkv-go.test .
-          if ldd ../dist/swiftmmkv-go.test | grep -i swift; then
+          go test -c -o ../dist/mhkv-go.test .
+          if ldd ../dist/mhkv-go.test | grep -i swift; then
             echo "The Go binary depends on a shared Swift runtime it does not carry." >&2
             exit 1
           fi
@@ -249,7 +249,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: go-test-binary-linux
-          path: dist/swiftmmkv-go.test
+          path: dist/mhkv-go.test
           if-no-files-found: error
 
   # Run the statically linked Go binary on a machine that has never had Swift installed.
@@ -266,8 +266,8 @@ jobs:
 
       - name: Run compiled Go tests without Swift installed
         run: |
-          chmod +x dist/swiftmmkv-go.test
-          ./dist/swiftmmkv-go.test -test.v
+          chmod +x dist/mhkv-go.test
+          ./dist/mhkv-go.test -test.v
 
   go-macos:
     name: Go (macOS)

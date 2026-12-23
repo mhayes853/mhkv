@@ -1,4 +1,4 @@
-package swiftmmkv
+package mhkv
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/mhayes853/swift-mmkv/go/internal/raw"
+	"github.com/mhayes853/mhkv/go/internal/raw"
 )
 
 // LogLevel is the severity of a message logged by MMKV.

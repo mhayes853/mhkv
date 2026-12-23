@@ -1,3 +1,3 @@
-package swiftmmkv
+package mhkv
 
 //go:generate ../Scripts/build-c-library.sh --static --output internal/raw/lib

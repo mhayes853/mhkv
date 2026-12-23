@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mhayes853/swift-mmkv/go/internal/raw"
+	"github.com/mhayes853/mhkv/go/internal/raw"
 )
 
 func readHeaderWithoutComments(t *testing.T) string {

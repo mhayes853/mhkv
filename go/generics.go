@@ -1,4 +1,4 @@
-package swiftmmkv
+package mhkv
 
 import (
 	"errors"
@@ -173,7 +173,7 @@ func SetMany[T Value](s *Store, values map[string]T, opts ...WriteOption) bool {
 func GetConverted[T any](s *Store, key string, c Converter[T]) (T, bool, error) {
 	var zero T
 	if c == nil {
-		return zero, false, errors.New("swiftmmkv: nil Converter")
+		return zero, false, errors.New("mhkv: nil Converter")
 	}
 	return c.Read(&Reader{store: s, key: key})
 }
@@ -181,7 +181,7 @@ func GetConverted[T any](s *Store, key string, c Converter[T]) (T, bool, error) 
 // SetConverted encodes and writes value using c.
 func SetConverted[T any](s *Store, key string, value T, c Converter[T], opts ...WriteOption) (bool, error) {
 	if c == nil {
-		return false, errors.New("swiftmmkv: nil Converter")
+		return false, errors.New("mhkv: nil Converter")
 	}
 	return c.Write(&Writer{store: s, key: key, opts: opts}, value)
 }
@@ -190,7 +190,7 @@ func SetConverted[T any](s *Store, key string, value T, c Converter[T], opts ...
 // Missing keys are omitted; the first decode error aborts and is returned.
 func GetManyConverted[T any](s *Store, keys []string, c Converter[T]) (map[string]T, error) {
 	if c == nil {
-		return nil, errors.New("swiftmmkv: nil Converter")
+		return nil, errors.New("mhkv: nil Converter")
 	}
 	result := make(map[string]T, len(keys))
 	_, err := s.Exclusive(func() error {
@@ -216,7 +216,7 @@ func GetManyConverted[T any](s *Store, keys []string, c Converter[T]) (map[strin
 // nothing is written.
 func SetManyConverted[T any](s *Store, values map[string]T, c Converter[T], opts ...WriteOption) (bool, error) {
 	if c == nil {
-		return false, errors.New("swiftmmkv: nil Converter")
+		return false, errors.New("mhkv: nil Converter")
 	}
 	if len(values) == 0 {
 		return !s.Closed() && !s.Suspended(), nil

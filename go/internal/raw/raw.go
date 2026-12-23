@@ -31,7 +31,7 @@ func ABIVersion() uint32 {
 func init() {
 	if got := ABIVersion(); got != ABI_VERSION {
 		panic(fmt.Sprintf(
-			"swiftmmkv: ABI version mismatch: linked library has version %d, header has %d",
+			"mhkv: ABI version mismatch: linked library has version %d, header has %d",
 			got, ABI_VERSION,
 		))
 	}

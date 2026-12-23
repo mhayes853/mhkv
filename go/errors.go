@@ -1,16 +1,16 @@
-package swiftmmkv
+package mhkv
 
 import (
 	"errors"
 	"fmt"
 
-	"github.com/mhayes853/swift-mmkv/go/internal/raw"
+	"github.com/mhayes853/mhkv/go/internal/raw"
 )
 
 // Status identifies why an operation failed.
 //
 // Status implements error so callers can match errors directly with errors.Is,
-// such as errors.Is(err, swiftmmkv.StatusStoreIsOpen).
+// such as errors.Is(err, mhkv.StatusStoreIsOpen).
 type Status int32
 
 const (
@@ -100,9 +100,9 @@ type Error struct {
 // Error implements the error interface.
 func (e *Error) Error() string {
 	if e.Message != "" {
-		return fmt.Sprintf("swiftmmkv: %s (%s)", e.Message, e.Status.String())
+		return fmt.Sprintf("mhkv: %s (%s)", e.Message, e.Status.String())
 	}
-	return fmt.Sprintf("swiftmmkv: %s (code %d)", e.Status.String(), e.Code)
+	return fmt.Sprintf("mhkv: %s (code %d)", e.Status.String(), e.Code)
 }
 
 // Unwrap returns e.Status so errors.Is(err, Status...) matches this error.
@@ -135,9 +135,9 @@ func statusError(code raw.Status) error {
 var (
 	// ErrLocked is returned when Close or Suspend is called on a store from inside
 	// an Exclusive block on the same store's files.
-	ErrLocked = errors.New("swiftmmkv: cannot close or suspend store while holding its exclusive lock")
+	ErrLocked = errors.New("mhkv: cannot close or suspend store while holding its exclusive lock")
 
 	// ErrLockThreadMismatch is returned when an exclusive lock could not be released
 	// because the goroutine left its pinned OS thread before unlocking.
-	ErrLockThreadMismatch = errors.New("swiftmmkv: exclusive lock released on a different OS thread than acquired")
+	ErrLockThreadMismatch = errors.New("mhkv: exclusive lock released on a different OS thread than acquired")
 )

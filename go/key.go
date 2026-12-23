@@ -1,4 +1,4 @@
-package swiftmmkv
+package mhkv
 
 import (
 	"context"

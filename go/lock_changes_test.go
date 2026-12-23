@@ -1,4 +1,4 @@
-package swiftmmkv_test
+package mhkv_test
 
 import (
 	"context"
@@ -9,18 +9,18 @@ import (
 	"testing"
 	"time"
 
-	swiftmmkv "github.com/mhayes853/swift-mmkv/go"
+	mhkv "github.com/mhayes853/mhkv/go"
 )
 
 func TestExclusiveLockSemantics(t *testing.T) {
 	dir := t.TempDir()
-	s1, err := swiftmmkv.Open(swiftmmkv.Config{Directory: dir, Mode: swiftmmkv.ModeMultiProcess, ID: "locktest"})
+	s1, err := mhkv.Open(mhkv.Config{Directory: dir, Mode: mhkv.ModeMultiProcess, ID: "locktest"})
 	if err != nil {
 		t.Fatalf("open s1: %v", err)
 	}
 	defer s1.Close()
 
-	s2, err := swiftmmkv.Open(swiftmmkv.Config{Directory: dir, Mode: swiftmmkv.ModeMultiProcess, ID: "locktest"})
+	s2, err := mhkv.Open(mhkv.Config{Directory: dir, Mode: mhkv.ModeMultiProcess, ID: "locktest"})
 	if err != nil {
 		t.Fatalf("open s2: %v", err)
 	}
@@ -28,8 +28,8 @@ func TestExclusiveLockSemantics(t *testing.T) {
 
 	// Coalesces multiple writes into one listener batch, supports recursion.
 	var batchesMu sync.Mutex
-	var batches []swiftmmkv.ChangeBatch
-	cancel := s1.Subscribe(func(b swiftmmkv.ChangeBatch) {
+	var batches []mhkv.ChangeBatch
+	cancel := s1.Subscribe(func(b mhkv.ChangeBatch) {
 		batchesMu.Lock()
 		batches = append(batches, b)
 		batchesMu.Unlock()
@@ -46,13 +46,13 @@ func TestExclusiveLockSemantics(t *testing.T) {
 			t.Errorf("inner Exclusive = (%v, %v)", innerLocked, innerErr)
 		}
 		// Close and Suspend inside Exclusive return ErrLocked (same handle AND second handle over same files).
-		if err := s1.Close(); !errors.Is(err, swiftmmkv.ErrLocked) {
+		if err := s1.Close(); !errors.Is(err, mhkv.ErrLocked) {
 			t.Errorf("s1.Close inside Exclusive = %v, want ErrLocked", err)
 		}
-		if err := s2.Close(); !errors.Is(err, swiftmmkv.ErrLocked) {
+		if err := s2.Close(); !errors.Is(err, mhkv.ErrLocked) {
 			t.Errorf("s2.Close inside Exclusive = %v, want ErrLocked", err)
 		}
-		if err := s1.Suspend(); !errors.Is(err, swiftmmkv.ErrLocked) {
+		if err := s1.Suspend(); !errors.Is(err, mhkv.ErrLocked) {
 			t.Errorf("s1.Suspend inside Exclusive = %v, want ErrLocked", err)
 		}
 		return nil
@@ -150,22 +150,22 @@ func TestExclusiveLockSemantics(t *testing.T) {
 
 func TestTwoHandlesAndSubscriptions(t *testing.T) {
 	dir := t.TempDir()
-	s1, err := swiftmmkv.Open(swiftmmkv.Config{Directory: dir, Mode: swiftmmkv.ModeSingleProcess, ID: "two"})
+	s1, err := mhkv.Open(mhkv.Config{Directory: dir, Mode: mhkv.ModeSingleProcess, ID: "two"})
 	if err != nil {
 		t.Fatalf("open s1: %v", err)
 	}
 	defer s1.Close()
 
-	s2, err := swiftmmkv.Open(swiftmmkv.Config{Directory: dir, Mode: swiftmmkv.ModeSingleProcess, ID: "two"})
+	s2, err := mhkv.Open(mhkv.Config{Directory: dir, Mode: mhkv.ModeSingleProcess, ID: "two"})
 	if err != nil {
 		t.Fatalf("open s2: %v", err)
 	}
 	defer s2.Close()
 
 	// Listener on s1 hears changes made through s2.
-	var received []swiftmmkv.ChangeBatch
+	var received []mhkv.ChangeBatch
 	var mu sync.Mutex
-	cancel := s1.Subscribe(func(b swiftmmkv.ChangeBatch) {
+	cancel := s1.Subscribe(func(b mhkv.ChangeBatch) {
 		mu.Lock()
 		received = append(received, b)
 		mu.Unlock()
@@ -198,7 +198,7 @@ func TestTwoHandlesAndSubscriptions(t *testing.T) {
 
 	// SubscribeKey and SubscribeUnder.
 	var keyHits int
-	cancelKey := s1.SubscribeKey("target", func(b swiftmmkv.ChangeBatch) {
+	cancelKey := s1.SubscribeKey("target", func(b mhkv.ChangeBatch) {
 		if b.Contains("target") {
 			keyHits++
 		}
@@ -206,7 +206,7 @@ func TestTwoHandlesAndSubscriptions(t *testing.T) {
 	defer cancelKey()
 
 	var underKeys [][]string
-	cancelUnder := s1.SubscribeUnder("cfg", func(b swiftmmkv.ChangeBatch) {
+	cancelUnder := s1.SubscribeUnder("cfg", func(b mhkv.ChangeBatch) {
 		underKeys = append(underKeys, b.Keys)
 	})
 	defer cancelUnder()
@@ -225,8 +225,8 @@ func TestTwoHandlesAndSubscriptions(t *testing.T) {
 
 	// Cancelling a subscription from inside its own callback is safe.
 	var selfHits atomic.Int32
-	var selfCancel swiftmmkv.CancelFunc
-	selfCancel = s1.Subscribe(func(b swiftmmkv.ChangeBatch) {
+	var selfCancel mhkv.CancelFunc
+	selfCancel = s1.Subscribe(func(b mhkv.ChangeBatch) {
 		selfHits.Add(1)
 		selfCancel()
 	})
@@ -238,12 +238,12 @@ func TestTwoHandlesAndSubscriptions(t *testing.T) {
 
 	// Callback panic is recovered without crashing across C boundary.
 	var panics []any
-	swiftmmkv.SetCallbackPanicHandler(func(r any) {
+	mhkv.SetCallbackPanicHandler(func(r any) {
 		panics = append(panics, r)
 	})
-	defer swiftmmkv.SetCallbackPanicHandler(nil)
+	defer mhkv.SetCallbackPanicHandler(nil)
 
-	cancelPanic := s1.Subscribe(func(swiftmmkv.ChangeBatch) {
+	cancelPanic := s1.Subscribe(func(mhkv.ChangeBatch) {
 		panic("listener-boom")
 	})
 	defer cancelPanic()
@@ -254,7 +254,7 @@ func TestTwoHandlesAndSubscriptions(t *testing.T) {
 
 	// Closing store while listeners are attached delivers a final batch with no keys and stops.
 	var closeBatches atomic.Int32
-	_ = s1.Subscribe(func(b swiftmmkv.ChangeBatch) {
+	_ = s1.Subscribe(func(b mhkv.ChangeBatch) {
 		if len(b.Keys) == 0 && !b.IsExternal {
 			closeBatches.Add(1)
 		}
@@ -271,7 +271,7 @@ func TestObserveAndIterSequences(t *testing.T) {
 	store := openTestStore(t)
 
 	// Key.Observe delivers initial value and updates.
-	volKey := swiftmmkv.NewKey[float64]("volume").WithDefault(0.5)
+	volKey := mhkv.NewKey[float64]("volume").WithDefault(0.5)
 	var observed []float64
 	cancelObs := volKey.Observe(store, func(v float64, ok bool) {
 		observed = append(observed, v)
@@ -292,7 +292,7 @@ func TestObserveAndIterSequences(t *testing.T) {
 	store.SetString("k1", "a")
 	store.SetString("k2", "b")
 
-	var gotBatch swiftmmkv.ChangeBatch
+	var gotBatch mhkv.ChangeBatch
 	for b := range seq {
 		gotBatch = b
 		break
@@ -326,7 +326,7 @@ func TestObserveAndIterSequences(t *testing.T) {
 	}
 
 	// Key.Values(ctx, store) yields initial value, subsequent updates, and ends on store.Close().
-	nameKey := swiftmmkv.NewKey[string]("name")
+	nameKey := mhkv.NewKey[string]("name")
 	nameKey.Set(store, "alice")
 
 	valCtx, valCancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -360,7 +360,7 @@ func TestObserveAndIterSequences(t *testing.T) {
 
 	// ConvertedKey.Values yields decoded pointers and errors.
 	store2 := openTestStore(t)
-	cfgKey := swiftmmkv.NewConvertedKey("cfg", swiftmmkv.JSON[settings]())
+	cfgKey := mhkv.NewConvertedKey("cfg", mhkv.JSON[settings]())
 	cfgSeq := cfgKey.Values(valCtx, store2)
 	var events []string
 	step := 0

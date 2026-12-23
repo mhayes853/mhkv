@@ -1,4 +1,4 @@
-package swiftmmkv_test
+package mhkv_test
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	swiftmmkv "github.com/mhayes853/swift-mmkv/go"
+	mhkv "github.com/mhayes853/mhkv/go"
 )
 
 type captureSlogHandler struct {
@@ -29,21 +29,21 @@ func (h *captureSlogHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
 func (h *captureSlogHandler) WithGroup(string) slog.Handler      { return h }
 
 func TestLoggingAndIntegrityFailures(t *testing.T) {
-	origLevel := swiftmmkv.LogMinimumLevel()
+	origLevel := mhkv.LogMinimumLevel()
 	defer func() {
-		swiftmmkv.SetLogMinimumLevel(origLevel)
-		swiftmmkv.SetLogHandler(nil)
-		swiftmmkv.SetLogger(nil)
+		mhkv.SetLogMinimumLevel(origLevel)
+		mhkv.SetLogHandler(nil)
+		mhkv.SetLogger(nil)
 	}()
 
-	swiftmmkv.SetLogMinimumLevel(swiftmmkv.LogInfo)
-	if got := swiftmmkv.LogMinimumLevel(); got != swiftmmkv.LogInfo {
+	mhkv.SetLogMinimumLevel(mhkv.LogInfo)
+	if got := mhkv.LogMinimumLevel(); got != mhkv.LogInfo {
 		t.Fatalf("LogMinimumLevel = %v, want LogInfo", got)
 	}
 
 	// Custom slog.Logger receives MMKV logs.
 	capture := &captureSlogHandler{}
-	swiftmmkv.SetLogger(slog.New(capture))
+	mhkv.SetLogger(slog.New(capture))
 
 	s1 := openTestStore(t)
 	s1.SetString("logTrigger", "value")
@@ -58,8 +58,8 @@ func TestLoggingAndIntegrityFailures(t *testing.T) {
 
 	// Custom LogHandler receives LogMessage values.
 	var customMu sync.Mutex
-	var customMsgs []swiftmmkv.LogMessage
-	swiftmmkv.SetLogHandler(func(msg swiftmmkv.LogMessage) {
+	var customMsgs []mhkv.LogMessage
+	mhkv.SetLogHandler(func(msg mhkv.LogMessage) {
 		customMu.Lock()
 		customMsgs = append(customMsgs, msg)
 		customMu.Unlock()
@@ -78,8 +78,8 @@ func TestLoggingAndIntegrityFailures(t *testing.T) {
 
 	// Integrity failure callback triggers on checksum and file-length corruption.
 	var failMu sync.Mutex
-	var failures []swiftmmkv.IntegrityFailure
-	cancelFail := swiftmmkv.SubscribeToIntegrityFailures(func(f swiftmmkv.IntegrityFailure) {
+	var failures []mhkv.IntegrityFailure
+	cancelFail := mhkv.SubscribeToIntegrityFailures(func(f mhkv.IntegrityFailure) {
 		failMu.Lock()
 		failures = append(failures, f)
 		failMu.Unlock()
@@ -89,9 +89,9 @@ func TestLoggingAndIntegrityFailures(t *testing.T) {
 	makeCorruptedStore := func(id string, corrupt func(crc []byte)) {
 		t.Helper()
 		dir := t.TempDir()
-		s, err := swiftmmkv.Open(swiftmmkv.Config{
+		s, err := mhkv.Open(mhkv.Config{
 			Directory: dir,
-			Mode:      swiftmmkv.ModeSingleProcess,
+			Mode:      mhkv.ModeSingleProcess,
 			ID:        id,
 		})
 		if err != nil {
@@ -113,11 +113,11 @@ func TestLoggingAndIntegrityFailures(t *testing.T) {
 			t.Fatalf("write crc file: %v", err)
 		}
 
-		reopened, err := swiftmmkv.Open(swiftmmkv.Config{
+		reopened, err := mhkv.Open(mhkv.Config{
 			Directory: dir,
-			Mode:      swiftmmkv.ModeSingleProcess,
+			Mode:      mhkv.ModeSingleProcess,
 			ID:        id,
-			Recovery:  swiftmmkv.RecoveryDiscard,
+			Recovery:  mhkv.RecoveryDiscard,
 		})
 		if err != nil {
 			t.Fatalf("reopen %s: %v", id, err)
@@ -142,15 +142,15 @@ func TestLoggingAndIntegrityFailures(t *testing.T) {
 	})
 
 	failMu.Lock()
-	gotFailures := append([]swiftmmkv.IntegrityFailure(nil), failures...)
+	gotFailures := append([]mhkv.IntegrityFailure(nil), failures...)
 	failMu.Unlock()
 
 	var sawChecksum, sawFileLen bool
 	for _, f := range gotFailures {
-		if f.ID == "corrupt-crc" && f.Kind == swiftmmkv.IntegrityFailureChecksum {
+		if f.ID == "corrupt-crc" && f.Kind == mhkv.IntegrityFailureChecksum {
 			sawChecksum = true
 		}
-		if f.ID == "corrupt-len" && f.Kind == swiftmmkv.IntegrityFailureFileLength {
+		if f.ID == "corrupt-len" && f.Kind == mhkv.IntegrityFailureFileLength {
 			sawFileLen = true
 		}
 	}
@@ -163,7 +163,7 @@ func TestConcurrentGoroutines(t *testing.T) {
 	store := openTestStore(t)
 
 	var changeCount atomic.Int64
-	cancel := store.Subscribe(func(b swiftmmkv.ChangeBatch) {
+	cancel := store.Subscribe(func(b mhkv.ChangeBatch) {
 		changeCount.Add(int64(len(b.Keys)))
 	})
 	defer cancel()

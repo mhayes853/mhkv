@@ -1,4 +1,4 @@
-package swiftmmkv
+package mhkv
 
 import (
 	"errors"
@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"sync"
 
-	"github.com/mhayes853/swift-mmkv/go/internal/raw"
+	"github.com/mhayes853/mhkv/go/internal/raw"
 )
 
 const maxSafeInteger int64 = 1 << 53 // 9007199254740992

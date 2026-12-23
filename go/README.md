@@ -1,6 +1,6 @@
-# swiftmmkv (Go)
+# mhkv (Go)
 
-Go bindings for [swift-mmkv](https://github.com/mhayes853/swift-mmkv), a Swift
+Go bindings for [mhkv](https://github.com/mhayes853/mhkv), a Swift
 implementation of [MMKV](https://github.com/Tencent/MMKV), Tencent's memory-mapped key-value store.
 
 The package reaches MMKV exclusively through the C interface of `SwiftMMKVC`
@@ -15,13 +15,13 @@ import (
 	"fmt"
 	"log"
 
-	swiftmmkv "github.com/mhayes853/swift-mmkv/go"
+	mhkv "github.com/mhayes853/mhkv/go"
 )
 
 func main() {
-	store, err := swiftmmkv.Open(swiftmmkv.Config{
+	store, err := mhkv.Open(mhkv.Config{
 		Directory: "/var/lib/app/mmkv",
-		Mode:      swiftmmkv.ModeSingleProcess,
+		Mode:      mhkv.ModeSingleProcess,
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -79,16 +79,16 @@ Configuration is passed as a `Config` value to `Open`; there is no global config
 must explicitly specify `ModeSingleProcess` or `ModeMultiProcess`:
 
 ```go
-store, err := swiftmmkv.Open(swiftmmkv.Config{
+store, err := mhkv.Open(mhkv.Config{
 	Directory:        "/var/lib/app/mmkv",
-	Mode:             swiftmmkv.ModeMultiProcess,
+	Mode:             mhkv.ModeMultiProcess,
 	ID:               "session",
-	Encryption:       swiftmmkv.AES256String("secret-key"),
+	Encryption:       mhkv.AES256String("secret-key"),
 	ExpectedCapacity: 8192,
-	Recovery:         swiftmmkv.RecoveryRecover,
+	Recovery:         mhkv.RecoveryRecover,
 	CompareBeforeSet: true,
 	ItemSizeLimit:    64 * 1024,
-	DefaultExpiry:    swiftmmkv.ExpireAfter(time.Hour),
+	DefaultExpiry:    mhkv.ExpireAfter(time.Hour),
 })
 ```
 
@@ -98,15 +98,15 @@ store: they share their contents and listeners, and the first configuration wins
 For tests and short-lived stores:
 
 ```go
-store, err := swiftmmkv.OpenTemporary()
+store, err := mhkv.OpenTemporary()
 ```
 
 Or obtain a `Config` pointing at a new temporary directory and customize it before calling `Open`:
 
 ```go
-cfg, err := swiftmmkv.TemporaryConfig()
-cfg.Mode = swiftmmkv.ModeMultiProcess
-store, err := swiftmmkv.Open(cfg)
+cfg, err := mhkv.TemporaryConfig()
+cfg.Mode = mhkv.ModeMultiProcess
+store, err := mhkv.Open(cfg)
 ```
 
 ## Closing a store
@@ -160,11 +160,11 @@ by them (such as `type Theme string`):
 ```go
 type Theme string
 
-swiftmmkv.Set(store, "theme", Theme("dark"))
-theme, ok := swiftmmkv.Get[Theme](store, "theme")
+mhkv.Set(store, "theme", Theme("dark"))
+theme, ok := mhkv.Get[Theme](store, "theme")
 
-swiftmmkv.SetMany(store, map[string]float64{"score.1": 10.0, "score.2": 12.5})
-scores := swiftmmkv.GetMany[float64](store, []string{"score.1", "score.2"})
+mhkv.SetMany(store, map[string]float64{"score.1": 10.0, "score.2": 12.5})
+scores := mhkv.GetMany[float64](store, []string{"score.1", "score.2"})
 ```
 
 ## Expiring values
@@ -172,9 +172,9 @@ scores := swiftmmkv.GetMany[float64](store, []string{"score.1", "score.2"})
 Expiry is passed explicitly to a write via `WriteOption` (`Expiry` implements `WriteOption`):
 
 ```go
-store.SetString("otp", "123456", swiftmmkv.ExpireAfter(30*time.Second))
-store.SetString("token", tok, swiftmmkv.ExpireAt(expiresAt))
-store.SetString("pinned", page, swiftmmkv.ExpireNever())
+store.SetString("otp", "123456", mhkv.ExpireAfter(30*time.Second))
+store.SetString("token", tok, mhkv.ExpireAt(expiresAt))
+store.SetString("pinned", page, mhkv.ExpireNever())
 ```
 
 Omitting an expiry option uses the store's `Config.DefaultExpiry` (never, by default).
@@ -191,7 +191,7 @@ store.Contains("username")
 store.Count()
 store.Keys()
 store.KeysUnder("settings")                                 // "." separator by default
-store.KeysUnder("path", swiftmmkv.WithSeparator("/"))
+store.KeysUnder("path", mhkv.WithSeparator("/"))
 store.Remove("username")
 store.RemoveMany([]string{"a", "b"})
 store.RemoveUnder("settings")
@@ -205,8 +205,8 @@ underlying keys as the string APIs:
 
 ```go
 var (
-	KeyUsername = swiftmmkv.NewKey[string]("username")
-	KeyVolume   = swiftmmkv.NewKey[float64]("volume").WithDefault(0.5)
+	KeyUsername = mhkv.NewKey[string]("username")
+	KeyVolume   = mhkv.NewKey[float64]("volume").WithDefault(0.5)
 )
 
 KeyUsername.Set(store, "blob")
@@ -225,7 +225,7 @@ type Settings struct {
 	FontSize float64 `json:"fontSize"`
 }
 
-var KeySettings = swiftmmkv.NewConvertedKey("settings", swiftmmkv.JSON[Settings]()).
+var KeySettings = mhkv.NewConvertedKey("settings", mhkv.JSON[Settings]()).
 	WithDefault(Settings{Theme: "light", FontSize: 14})
 
 _, err := KeySettings.Set(store, Settings{Theme: "dark", FontSize: 16})
@@ -243,12 +243,12 @@ error leaves the store untouched.
 
 ## Errors
 
-Any C status other than `StatusOK` is returned as `*swiftmmkv.Error`, which carries `Status`,
+Any C status other than `StatusOK` is returned as `*mhkv.Error`, which carries `Status`,
 raw `Code`, and `Message`, and unwraps to `Status` (like `os.PathError` and `syscall.Errno`):
 
 ```go
-var mmkvErr *swiftmmkv.Error
-if _, err := dir.Remove("session"); errors.Is(err, swiftmmkv.StatusStoreIsOpen) {
+var mmkvErr *mhkv.Error
+if _, err := dir.Remove("session"); errors.Is(err, mhkv.StatusStoreIsOpen) {
 	// store is still open in this process
 } else if errors.As(err, &mmkvErr) {
 	log.Printf("code=%d msg=%s", mmkvErr.Code, mmkvErr.Message)
@@ -282,7 +282,7 @@ Callbacks receive a copied `ChangeBatch` (safe to retain after returning) whose 
 read current values from the store:
 
 ```go
-cancel := store.Subscribe(func(b swiftmmkv.ChangeBatch) {
+cancel := store.Subscribe(func(b mhkv.ChangeBatch) {
 	for _, k := range b.Keys {
 		v, _ := b.String(k)
 		fmt.Println("changed:", k, v)
@@ -300,7 +300,7 @@ changed keys the store could not identify. While it has listeners, a multi-proce
 for changes made by other processes by itself, and tells of them on a thread of its own.
 
 Narrow listeners with `store.SubscribeKey(key, fn)` and `store.SubscribeUnder(prefix, fn)`, or
-observe a typed key directly with `Key.Observe(store, fn)` / `swiftmmkv.Observe`. Every
+observe a typed key directly with `Key.Observe(store, fn)` / `mhkv.Observe`. Every
 subscription returns an idempotent `CancelFunc`; calling it twice is harmless, and dropping it
 does not cancel the subscription.
 
@@ -326,8 +326,8 @@ subscription and ends iteration.
 `Directory` operates on stores without opening them:
 
 ```go
-dir := swiftmmkv.Directory("/var/lib/app/mmkv")
-store, err := dir.Open(swiftmmkv.Config{Mode: swiftmmkv.ModeSingleProcess, ID: "session"})
+dir := mhkv.Directory("/var/lib/app/mmkv")
+store, err := dir.Open(mhkv.Config{Mode: mhkv.ModeSingleProcess, ID: "session"})
 dir.Contains("session")
 dir.Valid("session")
 dir.BackUp("session", "/var/backups/mmkv")
@@ -349,9 +349,9 @@ MMKV log messages are bridged to `log/slog.Default()` at initialization (with `f
 and `line` attributes):
 
 ```go
-swiftmmkv.SetLogMinimumLevel(swiftmmkv.LogInfo)
-swiftmmkv.SetLogger(mySlogLogger)      // nil restores slog.Default()
-swiftmmkv.SetLogHandler(func(m swiftmmkv.LogMessage) {
+mhkv.SetLogMinimumLevel(mhkv.LogInfo)
+mhkv.SetLogger(mySlogLogger)      // nil restores slog.Default()
+mhkv.SetLogHandler(func(m mhkv.LogMessage) {
 	fmt.Println(m.Level, m.Text)
 })
 ```
@@ -359,7 +359,7 @@ swiftmmkv.SetLogHandler(func(m swiftmmkv.LogMessage) {
 Subscribe to file integrity failures (checksum, file-length, or wrong-key errors on load):
 
 ```go
-cancel := swiftmmkv.SubscribeToIntegrityFailures(func(f swiftmmkv.IntegrityFailure) {
+cancel := mhkv.SubscribeToIntegrityFailures(func(f mhkv.IntegrityFailure) {
 	slog.Error("mmkv integrity failure", "id", f.ID, "kind", f.Kind)
 })
 defer cancel()

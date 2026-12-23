@@ -1,4 +1,4 @@
-package swiftmmkv
+package mhkv
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/mhayes853/swift-mmkv/go/internal/raw"
+	"github.com/mhayes853/mhkv/go/internal/raw"
 )
 
 // CancelFunc stops a subscription. Calling it more than once is harmless.

@@ -1,6 +1,6 @@
-package swiftmmkv
+package mhkv
 
-import "github.com/mhayes853/swift-mmkv/go/internal/raw"
+import "github.com/mhayes853/mhkv/go/internal/raw"
 
 // Directory names a directory of MMKV stores without touching the filesystem.
 // Its methods inspect, remove, back up, and restore stores without opening them.

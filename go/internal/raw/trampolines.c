@@ -1,36 +1,36 @@
 #include "trampolines.h"
 #include <pthread.h>
 
-extern void swiftmmkvGoLockedCallback(uintptr_t handle, swiftmmkv_store *store);
-extern void swiftmmkvGoChangeCallback(uintptr_t handle, const swiftmmkv_change_batch *batch);
-extern void swiftmmkvGoLogCallback(
+extern void mhkvGoLockedCallback(uintptr_t handle, swiftmmkv_store *store);
+extern void mhkvGoChangeCallback(uintptr_t handle, const swiftmmkv_change_batch *batch);
+extern void mhkvGoLogCallback(
   uintptr_t handle, swiftmmkv_log_level level, const char *text,
   const char *file, const char *function, int32_t line);
-extern void swiftmmkvGoIntegrityFailureCallback(
+extern void mhkvGoIntegrityFailureCallback(
   uintptr_t handle, const char *id, swiftmmkv_integrity_failure_kind kind);
-extern void swiftmmkvGoContextRelease(uintptr_t handle);
+extern void mhkvGoContextRelease(uintptr_t handle);
 
 static void locked_trampoline(void *context, swiftmmkv_store *store) {
-  swiftmmkvGoLockedCallback((uintptr_t)context, store);
+  mhkvGoLockedCallback((uintptr_t)context, store);
 }
 
 static void change_trampoline(void *context, const swiftmmkv_change_batch *batch) {
-  swiftmmkvGoChangeCallback((uintptr_t)context, batch);
+  mhkvGoChangeCallback((uintptr_t)context, batch);
 }
 
 static void log_trampoline(
   void *context, swiftmmkv_log_level level, const char *text,
   const char *file, const char *function, int32_t line) {
-  swiftmmkvGoLogCallback((uintptr_t)context, level, text, file, function, line);
+  mhkvGoLogCallback((uintptr_t)context, level, text, file, function, line);
 }
 
 static void integrity_trampoline(
   void *context, const char *id, swiftmmkv_integrity_failure_kind kind) {
-  swiftmmkvGoIntegrityFailureCallback((uintptr_t)context, id, kind);
+  mhkvGoIntegrityFailureCallback((uintptr_t)context, id, kind);
 }
 
 static void release_trampoline(void *context) {
-  swiftmmkvGoContextRelease((uintptr_t)context);
+  mhkvGoContextRelease((uintptr_t)context);
 }
 
 uint64_t swiftmmkv_go_current_thread_id(void) {
