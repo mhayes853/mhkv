@@ -472,8 +472,35 @@ if store.byteSize > 4 * 1024 * 1024 {
 }
 ```
 
-For a writable single-process store that gets bursts of writes, you can let MMKV reclaim
-space between bursts. The first open selects the policy for all handles to the store.
+For sustained overwrites, you can let a store reserve more space as it fills up. The first
+open selects both growth and compaction policies for all handles to the store.
+
+```swift
+let events = try MMKVStore(
+  MMKVConfiguration(
+    id: "events",
+    directory: directory,
+    mode: .singleProcess,
+    growth: .adaptive(upTo: 4 * 1024 * 1024)
+  )
+)
+```
+
+With `growth: .default`, the store grows to fit live records, the next write and a reserve
+for future appends. Adaptive growth starts at the same size. If writes fill the file twice
+within a second, the second compaction can double its size. Currently both compactions
+must reclaim at least a quarter of the file and leave room for the usual reserve.
+The `upTo` limit applies only to this extra growth and rounds down to whole pages.
+Both `expectedCapacity` and ordinary growth can exceed it.
+
+This can reduce how often writes stall. Each rewrite still runs synchronously and uses
+the same recovery journal. Larger files can use more disk space and resident memory,
+and more records to replay can slow down reopening. The extra capacity persists across
+opens until you reclaim it with `trim()` or clear the store. Only writable single-process
+stores without encryption or key expiration use adaptive growth.
+
+For bursts of writes, you can independently let a writable single-process store reclaim
+space between bursts.
 
 ```swift
 let cache = try MMKVStore(
