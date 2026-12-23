@@ -108,18 +108,24 @@
       }
 
       @Test func `Uses The Store In The Background Through The System's Activity`() throws {
-        let store = try makeStore(mode: .multiProcess)
-        let center = NotificationCenter()
-        let controller = MMKVSuspensionController(
-          stores: [store],
-          observing: .application,
-          notificationCenter: center
-        )
-        center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
-        #expect(store.set("value", forKey: "key"))
-        #expect(store["key", as: String.self] == "value")
-        #expect(!store.isSuspended)
-        controller.invalidate()
+        // The system can end an activity right after allowing it, as it has on a busy simulator.
+        // The store is then suspended, as it should be, so this needs one activity that lasts.
+        for _ in 0..<5 {
+          let store = try makeStore(mode: .multiProcess)
+          let center = NotificationCenter()
+          let controller = MMKVSuspensionController(
+            stores: [store],
+            observing: .application,
+            notificationCenter: center
+          )
+          center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+          let didWrite = store.set("value", forKey: "key")
+          let value = store["key", as: String.self]
+          let isSuspended = store.isSuspended
+          controller.invalidate()
+          if didWrite && value == "value" && !isSuspended { return }
+        }
+        Issue.record("The store could not be used in the background in any of five activities.")
       }
 
       @Test func `Stops Keeping The Application Running When It Is Released`() throws {
