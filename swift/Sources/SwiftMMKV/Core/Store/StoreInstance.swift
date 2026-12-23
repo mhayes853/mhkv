@@ -197,6 +197,8 @@ struct StoreState: ~Copyable {
   /// Lets the outer operation schedule work only after the index is up to date.
   var didAppend = false
   var pendingCompaction: PendingCompaction?
+  /// A second space shortage before this deadline can justify a larger mapping.
+  var adaptiveGrowthDeadline: MonotonicInstant?
   var hasStartedLoading = false
   /// Whether the data last loaded had its checksum but could not be decoded, which means the
   /// store was opened with the wrong encryption key, or with none. Nothing is written over such

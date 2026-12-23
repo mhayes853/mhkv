@@ -283,6 +283,7 @@ extension StoreState {
   /// (`clearMemoryCache`).
   mutating func clearMemoryCache(keepSpace: Bool = false) {
     self.pendingCompaction = nil
+    self.adaptiveGrowthDeadline = nil
     self.didAppend = false
     // What changes while nothing is loaded is not reported, so the fingerprints start again once
     // the file is loaded. A caller that compares with them takes them first.

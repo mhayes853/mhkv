@@ -340,7 +340,9 @@ extension StoreState {
         return false
       }
       // An empty index means this is the first write, so there is nothing to sync.
-      return self.expandAndWriteBack(newSize, prepared, needSync: self.indexCount != 0)
+      return self.expandAndWriteBack(
+        newSize, prepared, needSync: self.indexCount != 0, allowAdaptiveGrowth: true
+      )
     }
     return true
   }
@@ -377,9 +379,12 @@ extension StoreState {
 
   /// Grows the file if the rewritten data, `newSize` more bytes, and room for future writes would
   /// not fit, then rewrites it (`expandAndWriteBack`).
-  mutating func expandAndWriteBack(_ newSize: Int, _ prepared: PreparedData, needSync: Bool = true)
-    -> Bool
-  {
+  mutating func expandAndWriteBack(
+    _ newSize: Int,
+    _ prepared: PreparedData,
+    needSync: Bool = true,
+    allowAdaptiveGrowth: Bool = false
+  ) -> Bool {
     var fileSize = self.file.size
     let sizeOfDic = prepared.totalSize
     let maxSize = Int.max
@@ -396,6 +401,7 @@ extension StoreState {
       futureUsage = avgItemSize * futureItemCount
     }
     let expectedUsage = lenNeeded + futureUsage
+    var nextDeadline: MonotonicInstant?
     // Double the file when the rewrite would not fit, or would leave too little room.
     if lenNeeded >= fileSize || (needSync && expectedUsage >= fileSize) {
       repeat {
@@ -406,8 +412,31 @@ extension StoreState {
         fileSize *= 2
       } while expectedUsage >= fileSize
       guard self.file.truncate(to: fileSize), self.checkFileValid() else { return false }
+    } else if fileSize < self.adaptiveGrowthLimit && allowAdaptiveGrowth && needSync
+      && self.crypter == nil && !self.enableKeyExpire
+      && self.actualSize - sizeOfDic >= fileSize / 4
+    {
+      // The live data and usual reserve fit. If writes fill the file twice in a
+      // second despite reclaiming at least a quarter each time, reserve extra space.
+      let now = MonotonicInstant.now()
+      if let deadline = self.adaptiveGrowthDeadline, now < deadline {
+        let target = min(fileSize * 2, self.adaptiveGrowthLimit)
+        if !self.file.truncate(to: target) {
+          // A failed extension can leave the original mapping usable. Compact it
+          // as usual, but never touch the old mapping if remapping failed.
+          self.file.cleanMayflyFD()
+          guard self.checkFileValid() else {
+            self.invalidateLoad()
+            return false
+          }
+        }
+      } else {
+        nextDeadline = now.advanced(byNanoseconds: 1_000_000_000)
+      }
     }
-    return self.doFullWriteBack(prepared, needSync: needSync)
+    guard self.doFullWriteBack(prepared, needSync: needSync) else { return false }
+    self.adaptiveGrowthDeadline = nextDeadline
+    return true
   }
 
   // MARK: - Full write-back
@@ -454,6 +483,8 @@ extension StoreState {
     encryption: WriteBackEncryption = .current,
     needSync: Bool = true
   ) -> Bool {
+    // Any intervening rewrite, including an idle compaction, breaks the pair.
+    self.adaptiveGrowthDeadline = nil
     let totalSize = prepared.totalSize
     // There are no previous records to protect on the first write.
     let journal: RewriteJournal?
@@ -676,6 +707,7 @@ extension StoreState {
     defer { self.unlockProcess(.exclusive) }
     self.checkLoadData(checkingFileSize: true)
     guard self.checkFileValid() else { return }
+    self.adaptiveGrowthDeadline = nil
     if self.actualSize == 0 {
       self.clearAll()
       return
