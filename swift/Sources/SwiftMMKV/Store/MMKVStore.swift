@@ -76,6 +76,13 @@ public final class MMKVStore: Sendable {
   public var configuration: MMKVConfiguration {
     self.currentConfiguration.withLock { $0 }
   }
+
+  /// For the disposable writer in E2E/Durability. The interruption runs with the store
+  /// locked after its next successful data flush. It must not reenter the store.
+  @_spi(DurabilityTesting)
+  public func interruptAfterNextDataFlush(_ interrupt: @escaping @Sendable () -> Never) {
+    self.instance.withState { $0.file.interruptAfterNextFlush(interrupt) }
+  }
 }
 
 // MARK: - Values

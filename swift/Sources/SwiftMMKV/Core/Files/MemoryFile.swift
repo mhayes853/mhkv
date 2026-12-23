@@ -22,7 +22,7 @@ struct MemoryFile: ~Copyable {
   let path: String
   let isReadOnly: Bool
   let isMayflyFD: Bool
-  private let fileSystem: FileSystem
+  private var fileSystem: FileSystem
   private var descriptor: Int32 = -1
 
   // Only a file with a persistent descriptor can hold a lock between operations.
@@ -184,6 +184,16 @@ struct MemoryFile: ~Copyable {
     }
     guard let memory = self.memory else { return false }
     return self.fileSystem.msync(memory, self.size, synchronously ? MS_SYNC : MS_ASYNC) == 0
+  }
+
+  /// Interrupt only this mapping, and only after the underlying system call succeeds.
+  mutating func interruptAfterNextFlush(_ interrupt: @escaping @Sendable () -> Never) {
+    let flush = self.fileSystem.flushToDrive
+    self.fileSystem.flushToDrive = { descriptor in
+      let result = flush(descriptor)
+      if result == 0 { interrupt() }
+      return result
+    }
   }
 
   /// Writes the mapped memory to the file and has the drive write it out, so that it survives a
