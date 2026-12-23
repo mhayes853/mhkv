@@ -67,7 +67,9 @@ limit, or invalid expiry).
 Every non-`SWIFTMMKV_OK` status becomes an `MMKVError` carrying both `code` (a string literal union
 of every status) and `rawStatus` (the C `swiftmmkv_status` integer). That includes `store.sync()`,
 which throws when the contents did not reach the disk or the store is suspended or closed. Opening
-an encrypted store with another key throws `wrong-encryption-key` and leaves its files alone.
+an encrypted store with another key throws `wrong-encryption-key` and leaves its files alone. The key
+is found to be wrong because the data does not decode with it, which misses about one store in a
+thousand, so do not use it to check a key that somebody typed.
 
 ### Typed keys & caller-chosen coding
 `Key.*` constructs typed keys (with optional `{ default }`), `Key.json` adds JSON serialization

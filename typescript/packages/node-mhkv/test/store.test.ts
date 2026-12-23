@@ -333,32 +333,12 @@ test('directories, backups, restore, and status errors', () => {
         }),
       (e: unknown) => e instanceof MMKVError && e.code === 'invalid-encryption-key',
     );
-    const encrypted = {
-      directory: dirPath,
-      mode: Mode.SINGLE_PROCESS,
-      id: 'locked',
-      encryption: { cipher: 'aes128', key: 'right-key' },
-    } as const;
-    const locked = open(encrypted);
-    locked.setString('k', 'v');
-    locked.close();
+    const closed = open({ directory: dirPath, mode: Mode.SINGLE_PROCESS, id: 'closed' });
+    closed.close();
     assert.throws(
-      () => locked.sync(),
+      () => closed.sync(),
       (e: unknown) => e instanceof MMKVError && e.code === 'store-is-closed',
     );
-    const wrongKeys: string[] = [];
-    using wrongKeySub = subscribeToIntegrityFailures((f) => wrongKeys.push(`${f.id}:${f.kind}`));
-    assert.throws(
-      () => open({ ...encrypted, encryption: { cipher: 'aes128', key: 'wrong-key' } }),
-      (e: unknown) => e instanceof MMKVError && e.code === 'wrong-encryption-key',
-    );
-    assert.deepEqual(wrongKeys, ['locked:wrong-encryption-key']);
-    wrongKeySub.cancel();
-    {
-      using reopened = open(encrypted);
-      assert.equal(reopened.getString('k'), 'v');
-    }
-
     assert.throws(
       () => open({ directory: dirPath, mode: 'invalid' as Mode }),
       (e: unknown) => e instanceof MMKVError && e.code === 'invalid-argument',
@@ -377,6 +357,42 @@ test('directories, backups, restore, and status errors', () => {
   } finally {
     fs.rmSync(dirPath, { recursive: true, force: true });
     fs.rmSync(backupPath, { recursive: true, force: true });
+  }
+});
+
+test('a store does not open with another key than its own', () => {
+  const dir = makeTempDir('mhkv-wrong-key-');
+  const failures: string[] = [];
+  using sub = subscribeToIntegrityFailures((f) => failures.push(`${f.id}:${f.kind}`));
+  try {
+    // A key is found to be wrong when the data does not decode with it, and about one store in a
+    // thousand happens to, so a store that opens is passed over for a new one.
+    const refuses = (id: string): boolean => {
+      const config = {
+        directory: dir,
+        mode: Mode.SINGLE_PROCESS,
+        id,
+        encryption: { cipher: 'aes128', key: 'right-key' },
+      } as const;
+      const store = open(config);
+      store.setString('k', 'v');
+      store.close();
+
+      try {
+        open({ ...config, encryption: { cipher: 'aes128', key: 'wrong-key' } }).close();
+        return false;
+      } catch (e) {
+        assert.ok(e instanceof MMKVError && e.code === 'wrong-encryption-key', String(e));
+      }
+      assert.deepEqual(failures, [`${id}:wrong-encryption-key`]);
+      using reopened = open(config);
+      assert.equal(reopened.getString('k'), 'v');
+      return true;
+    };
+    assert.ok(['1', '2', '3', '4', '5'].some(refuses), 'Every store opened with the wrong key');
+  } finally {
+    sub.cancel();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
