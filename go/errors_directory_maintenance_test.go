@@ -148,6 +148,20 @@ func TestDirectoryBackupRestoreAndMaintenance(t *testing.T) {
 }
 
 func TestOpenWithTheWrongEncryptionKey(t *testing.T) {
+	// A key is found to be wrong when the data does not decode with it, and about one store in
+	// a thousand happens to, so a store that opens is passed over for a new one.
+	for range 5 {
+		if refusesTheWrongEncryptionKey(t) {
+			return
+		}
+	}
+	t.Fatal("every store opened with the wrong key")
+}
+
+// refusesTheWrongEncryptionKey reports false when a new store opened with the wrong key, and
+// fails the test when it is refused in any way but the documented one.
+func refusesTheWrongEncryptionKey(t *testing.T) bool {
+	t.Helper()
 	config := mhkv.Config{
 		Directory:  t.TempDir(),
 		Mode:       mhkv.ModeSingleProcess,
@@ -169,7 +183,12 @@ func TestOpenWithTheWrongEncryptionKey(t *testing.T) {
 
 	wrong := config
 	wrong.Encryption = mhkv.AES128String("other")
-	if _, err := mhkv.Open(wrong); !errors.Is(err, mhkv.StatusWrongEncryptionKey) {
+	opened, err := mhkv.Open(wrong)
+	if err == nil {
+		_ = opened.Close()
+		return false
+	}
+	if !errors.Is(err, mhkv.StatusWrongEncryptionKey) {
 		t.Fatalf("open with the wrong key = %v, want StatusWrongEncryptionKey", err)
 	}
 	if len(kinds) != 1 || kinds[0] != mhkv.IntegrityFailureWrongEncryptionKey {
@@ -184,6 +203,7 @@ func TestOpenWithTheWrongEncryptionKey(t *testing.T) {
 	if v, ok := store.String("k"); !ok || v != "v" {
 		t.Fatalf("value = (%q, %v), want (\"v\", true)", v, ok)
 	}
+	return true
 }
 
 func TestReadOnlyAndSuspendedErrors(t *testing.T) {
