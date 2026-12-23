@@ -87,6 +87,10 @@ jobs:
       - name: Test
         run: swift test --package-path Reference
 
+      - name: Test process crashes, concurrent writes and C++ reads
+        timeout-minutes: 10
+        run: E2E/Durability/run.sh
+
   test-macos:
     name: macOS
     runs-on: macos-26
@@ -126,6 +130,10 @@ jobs:
 
       - name: Test against the C++ core
         run: swift test --package-path Reference
+
+      - name: Test process crashes, concurrent writes and C++ reads
+        timeout-minutes: 10
+        run: E2E/Durability/run.sh
 
       - name: Build the C library, and link a C program with it
         run: Scripts/test-c-library.sh
