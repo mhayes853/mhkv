@@ -1,15 +1,15 @@
 {
   "expo": {
-    "name": "React Native SwiftMMKV E2E",
-    "slug": "react-native-swiftmmkv-e2e",
+    "name": "React Native MHKV E2E",
+    "slug": "react-native-mhkv-e2e",
     "version": "0.1.0",
     "orientation": "portrait",
     "ios": {
-      "bundleIdentifier": "dev.swiftmmkv.rn.e2e",
+      "bundleIdentifier": "dev.mhkv.rn.e2e",
       "supportsTablet": true
     },
     "android": {
-      "package": "dev.swiftmmkv.rn.e2e"
+      "package": "dev.mhkv.rn.e2e"
     },
     "plugins": [
       [

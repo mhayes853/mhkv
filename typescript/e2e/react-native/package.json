@@ -1,5 +1,5 @@
 {
-  "name": "react-native-swiftmmkv-e2e",
+  "name": "react-native-mhkv-e2e",
   "version": "0.1.0",
   "private": true,
   "main": "index.ts",
@@ -10,8 +10,8 @@
     "expo-status-bar": "~58.0.5",
     "react": "19.3.0",
     "react-native": "0.88.1",
-    "react-native-swiftmmkv": "file:../../packages/react-native-swiftmmkv",
-    "swiftmmkv-core": "file:../../packages/swiftmmkv-core"
+    "react-native-mhkv": "file:../../packages/react-native-mhkv",
+    "mhkv-core": "file:../../packages/mhkv-core"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",

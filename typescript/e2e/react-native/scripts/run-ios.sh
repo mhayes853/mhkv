@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds the react-native-swiftmmkv E2E app for the iOS simulator, runs it, and reports results.
+# Builds the react-native-mhkv E2E app for the iOS simulator, runs it, and reports results.
 #
 # Usage: scripts/run-ios.sh [simulator-name]
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-bundle_id="dev.swiftmmkv.rn.e2e"
+bundle_id="dev.mhkv.rn.e2e"
 
 [ -d node_modules ] || npm install
 npx expo prebuild --platform ios

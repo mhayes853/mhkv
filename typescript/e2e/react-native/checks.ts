@@ -11,7 +11,7 @@ import {
   open,
   openTemporary,
   type StandardSchemaV1,
-} from 'react-native-swiftmmkv';
+} from 'react-native-mhkv';
 
 export type CheckResult = {
   name: string;

@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Builds the react-native-swiftmmkv E2E app for Android, runs it, and reports results.
+# Builds the react-native-mhkv E2E app for Android, runs it, and reports results.
 #
 # Usage: scripts/run-android.sh
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-package="dev.swiftmmkv.rn.e2e"
+package="dev.mhkv.rn.e2e"
 results="/data/data/$package/files/e2e-results.json"
 
 abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
 [ -n "$abi" ] || { echo "No Android device or emulator is connected." >&2; exit 2; }
 
 [ -d node_modules ] || npm install
-../../packages/react-native-swiftmmkv/android/scripts/build-android-swift.sh "$abi"
+../../packages/react-native-mhkv/android/scripts/build-android-swift.sh "$abi"
 npx expo prebuild --platform android
 (cd android && ./gradlew assembleRelease "-PreactNativeArchitectures=$abi" --console=plain | tail -n 3)
 

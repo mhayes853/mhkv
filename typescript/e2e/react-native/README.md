@@ -1,6 +1,6 @@
-# react-native-swiftmmkv E2E
+# react-native-mhkv E2E
 
-End-to-end Expo / React Native test app exercising [`react-native-swiftmmkv`](../../packages/react-native-swiftmmkv)
+End-to-end Expo / React Native test app exercising [`react-native-mhkv`](../../packages/react-native-mhkv)
 on iOS and Android (alongside the Swift↔`react-native-mmkv` interop app in [`E2E/`](../../../E2E)).
 
 ## Checks covered

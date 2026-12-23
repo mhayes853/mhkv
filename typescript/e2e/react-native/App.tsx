@@ -2,7 +2,7 @@ import { File, Paths } from 'expo-file-system';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { createMMKV, Key, useMMKVKey, useMMKVString } from 'react-native-swiftmmkv';
+import { createMMKV, Key, useMMKVKey, useMMKVString } from 'react-native-mhkv';
 
 import { runChecks, type CheckResult } from './checks';
 

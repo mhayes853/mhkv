@@ -1,16 +1,16 @@
 {
-  "name": "swiftmmkv-workspace",
+  "name": "mhkv-workspace",
   "private": true,
   "type": "module",
   "workspaces": [
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspace=swiftmmkv-core && npm run build --workspace=node-swiftmmkv && npm run build --workspace=react-native-swiftmmkv",
+    "build": "npm run build --workspace=mhkv-core && npm run build --workspace=node-mhkv && npm run build --workspace=react-native-mhkv",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test:core": "npm run test --workspace=swiftmmkv-core",
-    "test:node": "npm run test --workspace=node-swiftmmkv",
-    "test:rn": "npm run test --workspace=react-native-swiftmmkv",
+    "test:core": "npm run test --workspace=mhkv-core",
+    "test:node": "npm run test --workspace=node-mhkv",
+    "test:rn": "npm run test --workspace=react-native-mhkv",
     "test": "npm run test:core && npm run test:node && npm run test:rn"
   },
   "devDependencies": {

@@ -232,14 +232,14 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: node-swiftmmkv-linux
+          name: node-mhkv-linux
           path: |
-            typescript/packages/node-swiftmmkv/lib/libswiftmmkv.so
-            typescript/packages/node-swiftmmkv/lib/swiftmmkv.h
-            typescript/packages/node-swiftmmkv/native/build/swiftmmkv.node
+            typescript/packages/node-mhkv/lib/libswiftmmkv.so
+            typescript/packages/node-mhkv/lib/swiftmmkv.h
+            typescript/packages/node-mhkv/native/build/mhkv.node
           if-no-files-found: error
 
-  # Verify the built node-swiftmmkv library and addon on a machine without Swift installed.
+  # Verify the built node-mhkv library and addon on a machine without Swift installed.
   typescript-linux-no-swift:
     name: TypeScript (Linux without Swift)
     needs: typescript-linux
@@ -261,15 +261,15 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: node-swiftmmkv-linux
-          path: typescript/packages/node-swiftmmkv
+          name: node-mhkv-linux
+          path: typescript/packages/node-mhkv
 
       - name: Install workspace dependencies and run prebuilt tests
         working-directory: typescript
         run: |
           npm ci
-          npm run build --workspace=swiftmmkv-core
-          npm run test:prebuilt --workspace=node-swiftmmkv
+          npm run build --workspace=mhkv-core
+          npm run test:prebuilt --workspace=node-mhkv
 
   typescript-macos:
     name: TypeScript (macOS)
@@ -307,7 +307,7 @@ jobs:
       # macOS provides the Swift runtime; the library must depend only on system libraries.
       - name: Check libswiftmmkv.dylib needs nothing outside system libraries
         run: |
-          library=typescript/packages/node-swiftmmkv/lib/libswiftmmkv.dylib
+          library=typescript/packages/node-mhkv/lib/libswiftmmkv.dylib
           otool -L "$library"
           if otool -L "$library" | tail -n +3 | grep -v -E '^[[:space:]]*/(usr/lib|System)/'; then
             echo "The library needs a library that macOS does not provide." >&2

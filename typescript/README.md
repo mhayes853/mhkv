@@ -1,11 +1,11 @@
-# TypeScript bindings for swift-mmkv
+# TypeScript bindings for mhkv
 
-TypeScript bindings for [swift-mmkv](https://github.com/mhayes853/swift-mmkv), split into a
+TypeScript bindings for [mhkv](https://github.com/mhayes853/mhkv), split into a
 shared zero-dependency core and pluggable runtime backends:
 
-- [`packages/swiftmmkv-core`](packages/swiftmmkv-core) — shared idiomatic API, raw backend contract (`SwiftMMKVRaw`), typed keys & JSON/Standard Schema codecs, and optional React hooks (`swiftmmkv-core/react`).
-- [`packages/node-swiftmmkv`](packages/node-swiftmmkv) — Node.js, Bun, and Deno backend using a Node-API (N-API v8) C bridge over `libswiftmmkv.{so,dylib}` built by [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh).
-- [`packages/react-native-swiftmmkv`](packages/react-native-swiftmmkv) — React Native (iOS & Android) backend using a pure C++ JSI TurboModule linking `SwiftMMKVC`, drop-in compatible with `react-native-mmkv` v4.
+- [`packages/mhkv-core`](packages/mhkv-core) — shared idiomatic API, raw backend contract (`MHKVRaw`), typed keys & JSON/Standard Schema codecs, and optional React hooks (`mhkv-core/react`).
+- [`packages/node-mhkv`](packages/node-mhkv) — Node.js, Bun, and Deno backend using a Node-API (N-API v8) C bridge over `libswiftmmkv.{so,dylib}` built by [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh).
+- [`packages/react-native-mhkv`](packages/react-native-mhkv) — React Native (iOS & Android) backend using a pure C++ JSI TurboModule linking `SwiftMMKVC`, drop-in compatible with `react-native-mmkv` v4.
 - [`e2e/react-native`](e2e/react-native) — dedicated Expo/React Native E2E test app.
 
 All backends reach MMKV solely through [`swiftmmkv.h`](../swift/Sources/CSwiftMMKV/include/swiftmmkv.h)
@@ -20,14 +20,14 @@ npm run build
 npm test
 ```
 
-Building `node-swiftmmkv` invokes [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh)
+Building `node-mhkv` invokes [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh)
 (requiring Swift 6.3+, a C11 compiler, and `zlib1g-dev` on Linux). Set `SWIFTMMKV_LIB_DIR` to a
 directory holding a prebuilt `libswiftmmkv.{so,dylib}` and `swiftmmkv.h` to build without Swift.
 
 ## Quick start
 
 ```ts
-import { Expiry, Key, Mode, open } from 'node-swiftmmkv';
+import { Expiry, Key, Mode, open } from 'node-mhkv';
 
 using store = open({
   directory: '/var/lib/app/mmkv',
@@ -107,7 +107,7 @@ the C release function runs.
 ### Documented `should` departures from `BINDINGS.md`
 - **`createMMKV()` drop-in compatibility:** While `open()` strictly requires `directory` and
   `mode`, `createMMKV(config?)` defaults `mode` to `'single-process'` (and `path` to
-  `defaultDirectory()` in `react-native-swiftmmkv`), and `MMKVStore` includes `react-native-mmkv`
+  `defaultDirectory()` in `react-native-mhkv`), and `MMKVStore` includes `react-native-mmkv`
   v4 aliases (`getNumber`, `getBuffer`, `getAllKeys`, `clearAll`, `size`, `recrypt`,
   `importAllFrom`, `addOnValueChangedListener`) so existing `react-native-mmkv` codebases can drop
-  in `react-native-swiftmmkv` by changing only their import path.
+  in `react-native-mhkv` by changing only their import path.
