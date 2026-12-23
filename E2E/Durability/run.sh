@@ -2,18 +2,25 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-crashes=(rewrite kill-after-sync kill-after-overwrite kill-after-remove kill-after-clear kill-during-lock)
-chaos=(persistence counters transfers)
-ci=(overwrite lost-append release-sync "${crashes[@]}" "${chaos[@]}")
+ci=(
+  overwrite lost-append release-sync
+  CrashRecovery/{rewrite,kill-after-sync,kill-after-overwrite,kill-after-remove,kill-after-clear,kill-during-lock}
+  Chaos/{persistence,counters,transfers}
+)
 all=("${ci[@]}" writers)
 usage() {
   echo 'Usage: run.sh [--list | --all | CASE ...] [--repeat N] [--generations N] [--workers N] [--seed N] [--operations N] [--extended]' >&2
   exit 2
 }
+# number VARIABLE VALUE MIN MAX
+number() {
+  [[ $2 =~ ^(0|[1-9][0-9]{0,8})$ ]] && (($2 >= $3 && $2 <= $4)) || usage
+  printf -v "$1" %s "$2"
+}
 
 if [[ ${1:-} == --list ]]; then
   [[ $# == 1 ]] || usage
-  printf '%s\n' "${all[@]}"
+  printf '%s\n' "${all[@]##*/}"
   exit 0
 fi
 
@@ -26,33 +33,18 @@ while (($#)); do
   case "$1" in
     --all) include_all=1 ;;
     --extended) extended=1 ;;
-    --operations)
-      shift
-      [[ ${1:-} =~ ^[1-9][0-9]{0,5}$ ]] && (( $1 >= 2 && $1 <= 100000 )) || usage
-      operations=$1 ;;
-    --workers)
-      shift
-      [[ ${1:-} =~ ^([2-9]|1[0-6])$ ]] || usage
-      workers=$1 ;;
-    --seed)
-      shift
-      [[ ${1:-} =~ ^(0|[1-9][0-9]{0,8})$ ]] || usage
-      seed=$1 ;;
-    --generations)
-      shift
-      [[ ${1:-} =~ ^[1-9][0-9]{0,2}$ ]] || usage
-      generations=$1 ;;
-    --repeat)
-      shift
-      [[ ${1:-} =~ ^[1-9][0-9]{0,5}$ ]] || usage
-      repeat=$1 ;;
+    --workers) number workers "${2:-}" 2 16; shift ;;
+    --operations) number operations "${2:-}" 2 100000; shift ;;
+    --generations) number generations "${2:-}" 1 999; shift ;;
+    --seed) number seed "${2:-}" 0 999999999; shift ;;
+    --repeat) number repeat "${2:-}" 1 999999; shift ;;
     *)
-      found=0
-      for name in "${all[@]}"; do
-        if [[ $name == "$1" ]]; then found=1; break; fi
+      script=
+      for candidate in "${all[@]}"; do
+        if [[ ${candidate##*/} == "$1" ]]; then script=$candidate; break; fi
       done
-      if (( !found )); then echo "Unknown test: $1" >&2; usage; fi
-      selected+=("$1") ;;
+      if [[ -z $script ]]; then echo "Unknown test: $1" >&2; usage; fi
+      selected+=("$script") ;;
   esac
   shift
 done
@@ -82,12 +74,10 @@ fixed_seed=$seed
 for ((trial=1; trial<=repeat; trial++)); do
   export seed=${fixed_seed:-$((RANDOM * 30000 + RANDOM))}
   echo "workers=$workers operations=$operations seed=$seed generations=$generations"
-  for name in "${selected[@]}"; do
+  for script in "${selected[@]}"; do
+    name=${script##*/}
     echo "RUN  $name ($trial/$repeat)"
-    script="./$name.sh"
-    if [[ -f "CrashRecovery/$name.sh" ]]; then script="CrashRecovery/$name.sh"; fi
-    if [[ -f "Chaos/$name.sh" ]]; then script="Chaos/$name.sh"; fi
-    "$script" || { echo "FAIL $name ($trial/$repeat)" >&2; exit 1; }
+    "./$script.sh" || { echo "FAIL $name ($trial/$repeat)" >&2; exit 1; }
     echo "PASS $name ($trial/$repeat)"
   done
 done

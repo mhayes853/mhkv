@@ -1,5 +1,4 @@
 import Foundation
-import MMKVReference
 import SwiftMMKV
 
 struct Failure: Error, CustomStringConvertible {
@@ -25,129 +24,81 @@ func openSwift(_ root: URL, shared: Bool = false, readOnly: Bool = false) throws
   )
 }
 
-enum Fixture {
-  case single, pair
-  case rows(generation: Int)
-  case shared
-
-  init(_ arguments: ArraySlice<String>) throws {
-    switch (arguments.first, arguments.count) {
-    case ("single", 1): self = .single
-    case ("pair", 1): self = .pair
-    case ("shared", 1): self = .shared
-    case ("rows", 2):
-      guard let generation = arguments.last.flatMap(Int.init), (1...999).contains(generation)
-      else { throw Failure("expected rewrite generation") }
-      self = .rows(generation: generation)
-    default: throw Failure("unknown fixture")
-    }
+private func generation(_ argument: String) throws -> Int {
+  guard let generation = Int(argument), (1...999).contains(generation) else {
+    throw Failure("expected rewrite generation")
   }
+  return generation
+}
 
-  var isMultiProcess: Bool {
-    switch self {
-    case .single, .pair: false
-    case .rows, .shared: true
+/// The exact contents a named fixture must hold, and whether its store is multi-process.
+private func fixture(_ arguments: [String]) throws -> (expected: [String: Int32], shared: Bool) {
+  switch (arguments.first, arguments.count) {
+  case ("single", 1): return (["first": 1], false)
+  case ("pair", 1): return (["first": 1, "second": 2], false)
+  case ("rows", 2):
+    var expected = [String: Int32]()
+    for index in 0..<rowCount { expected["row-\(index)"] = Int32(index + 1) }
+    expected["row-\(rowCount - 1)"] = Int32(rowCount + (try generation(arguments[1])) - 1)
+    return (expected, true)
+  case ("shared", 1):
+    var expected = [String: Int32]()
+    for index in 0..<keysPerWriter {
+      expected["a-\(index)"] = Int32(index)
+      expected["b-\(index)"] = Int32(index)
     }
-  }
-
-  func verify(count: Int, read: (String) -> Int32?) throws {
-    func expect(_ key: String, _ expected: Int32) throws {
-      let actual = read(key)
-      try check(
-        actual == expected,
-        "\(key) expected \(expected), got \(String(describing: actual))"
-      )
-    }
-    switch self {
-    case .single:
-      try check(count == 1, "expected one key, got \(count)")
-      try expect("first", 1)
-    case .pair:
-      try check(count == 2, "expected two keys, got \(count)")
-      try expect("first", 1)
-      try expect("second", 2)
-      try check(read("third") == nil, "lost append is still visible")
-    case .rows(let generation):
-      try check(count == rowCount, "expected \(rowCount) rows, got \(count)")
-      for index in 0..<(rowCount - 1) {
-        try expect("row-\(index)", Int32(index + 1))
-      }
-      try expect("row-\(rowCount - 1)", Int32(rowCount + generation - 1))
-    case .shared:
-      try check(count == 2 * keysPerWriter, "expected \(2 * keysPerWriter) keys, got \(count)")
-      for prefix in ["a", "b"] {
-        for index in 0..<keysPerWriter {
-          try expect("\(prefix)-\(index)", Int32(index))
-        }
-      }
-    }
+    return (expected, true)
+  default: throw Failure("unknown fixture")
   }
 }
 
 func run(_ arguments: [String]) throws {
   guard arguments.count >= 2 else { throw Failure("expected an operation and directory") }
+  let operation = arguments[0]
   let root = URL(fileURLWithPath: arguments[1], isDirectory: true)
-  let extra = arguments.dropFirst(2)
-  switch arguments[0] {
-  case "initialize-accounts": return try initializeAccounts(root)
-  case "persistence", "transfers", "counters":
+  let extra = Array(arguments.dropFirst(2))
+
+  func argument() throws -> String {
+    guard extra.count == 1 else { throw Failure("\(operation) expects one argument") }
+    return extra[0]
+  }
+  func directory() throws -> URL {
+    URL(fileURLWithPath: try argument(), isDirectory: true)
+  }
+  func chaosRound() throws -> Round {
     let round = try Round(root, extra)
     // Extended runs can spend minutes flushing and trimming on slower disks.
     if round.parameter > 1_000 || round.workers > 4 { alarm(600) }
-    switch arguments[0] {
-    case "persistence": return try round.persistence()
-    case "transfers": return try round.transfers()
-    default: return try round.counters()
-    }
-  case "lock": return try Round(root, extra).lockDeath()
-  case "checkpoint": return try checkpoint(root, Array(extra))
-  case "validate": return try validate(root)
-  case "rewrite":
-    guard arguments.count == 4, let generation = Int(arguments[3]), (1...999).contains(generation)
-    else { throw Failure("expected checkpoint directory and rewrite generation") }
-    return try rewrite(
-      root,
-      work: URL(fileURLWithPath: arguments[2], isDirectory: true),
-      generation: generation
-    )
-  case "recover", "read", "reference":
-    let fixture = try Fixture(extra)
-    if arguments[0] != "reference" {
-      let recover = arguments[0] == "recover"
-      let store = try openSwift(root, shared: fixture.isMultiProcess, readOnly: !recover)
-      defer { store.close() }
-      try fixture.verify(count: store.count) { store.value(forKey: $0, as: Int32.self) }
-      if recover { try store.sync() }
-      print("  Swift verified all values (count \(store.count))")
-    } else {
-      var configuration = ReferenceStore.Configuration(id: "store", directory: root.path)
-      configuration.isMultiProcess = fixture.isMultiProcess
-      configuration.isReadOnly = true
-      let store = try ReferenceStore(configuration)
-      defer { store.close() }
-      try fixture.verify(count: store.count, read: store.int32(forKey:))
-      print("  C++ verified all values (count \(store.count))")
-    }
-    return
-  default: break
+    return round
   }
-  guard arguments.count == 3 else { throw Failure("missing fixture or destination") }
-  let argument = arguments[2]
-  switch arguments[0] {
-  case "overwrite":
-    try overwrite(root, URL(fileURLWithPath: argument, isDirectory: true))
-  case "lost-append", "release-sync":
-    try lostAppend(
+
+  switch operation {
+  case "initialize-accounts": try initializeAccounts(root)
+  case "persistence": try chaosRound().persistence()
+  case "transfers": try chaosRound().transfers()
+  case "counters": try chaosRound().counters()
+  case "lock": try Round(root, extra).lockDeath()
+  case "checkpoint": try checkpoint(root, extra)
+  case "validate": try validate(root)
+  case "rewrite":
+    guard extra.count == 2 else { throw Failure("expected checkpoint directory and generation") }
+    let work = URL(fileURLWithPath: extra[0], isDirectory: true)
+    try rewrite(root, work: work, generation: generation(extra[1]))
+  case "check-rewrite": try checkRewrite(root, work: directory())
+  case "overwrite": try overwrite(root, directory())
+  case "lost-append": try lostAppend(root, directory(), releaseBeforeSync: false)
+  case "release-sync": try lostAppend(root, directory(), releaseBeforeSync: true)
+  case "write": try writeShared(root, engine: argument())
+  case "recover", "read", "reference":
+    let (expected, shared) = try fixture(extra)
+    try verifyIntegers(
       root,
-      URL(fileURLWithPath: argument, isDirectory: true),
-      releaseBeforeSync: arguments[0] == "release-sync"
+      reader: operation == "reference" ? "reference" : "swift",
+      shared: shared,
+      recovering: operation == "recover",
+      expected: expected
     )
-  case "check-rewrite":
-    try checkRewrite(root, work: URL(fileURLWithPath: argument, isDirectory: true))
-  case "write":
-    try writeShared(root, engine: argument)
-  default:
-    throw Failure("unknown operation \(arguments[0])")
+  default: throw Failure("unknown operation \(operation)")
   }
 }
 

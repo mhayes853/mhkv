@@ -17,8 +17,7 @@ let package = Package(
         .product(name: "SwiftMMKV", package: "swift-mmkv"),
         .product(name: "MMKVReference", package: "swift-mmkv-reference")
       ],
-      path: "Support/Probe",
-      swiftSettings: [.enableExperimentalFeature("Lifetimes")]
+      path: "Support/Probe"
     )
   ]
 )

@@ -1,6 +1,15 @@
 import Foundation
 import SwiftMMKV
 
+/// The deadline for every marker another process creates.
+func waitForFile(_ file: URL, _ message: @autoclosure () -> String) throws {
+  let deadline = ContinuousClock.now + .seconds(30)
+  while !FileManager.default.fileExists(atPath: file.path) {
+    try check(ContinuousClock.now < deadline, message())
+    usleep(1_000)
+  }
+}
+
 // All processes in one round receive the same configuration and a distinct role.
 struct Round {
   let root: URL
@@ -11,8 +20,7 @@ struct Round {
   let number: Int
   let parameter: Int
 
-  init(_ root: URL, _ arguments: ArraySlice<String>) throws {
-    let args = Array(arguments)
+  init(_ root: URL, _ args: [String]) throws {
     guard args.count == 6, let workers = Int(args[2]), workers >= 2,
       let seed = UInt64(args[3]), let number = Int(args[4]), let parameter = Int(args[5])
     else { throw Failure("expected role, signals, workers, seed, round and parameter") }
@@ -30,12 +38,10 @@ struct Round {
   }
 
   func wait(for name: String) throws {
-    let path = signals.appendingPathComponent(name).path
-    let deadline = ContinuousClock.now + .seconds(30)
-    while !FileManager.default.fileExists(atPath: path) {
-      try check(ContinuousClock.now < deadline, "\(role) timed out waiting for \(name)")
-      usleep(1_000)
-    }
+    try waitForFile(
+      signals.appendingPathComponent(name),
+      "\(role) timed out waiting for \(name)"
+    )
   }
 
   func openWorker() throws -> MMKVStore {

@@ -17,7 +17,6 @@ for trial in 1 2 3; do
   wait "$swift_pid" || { echo "Swift writer failed" >&2; exit 1; }
   wait "$reference_pid" || { echo "C++ writer failed" >&2; exit 1; }
 
-  probe validate "$root"
   probe read "$root" shared
   probe reference "$root" shared
 done
