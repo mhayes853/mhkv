@@ -18,10 +18,14 @@ import Testing
     var withoutCheck = meta
     withoutCheck.recordKeyCheck(of: nil)
     try writeFiles(from: root, meta: withoutCheck, to: unchecked)
+    let data = try readFile(atPath: "\(root)/store")[4..<(4 + Int(meta.actualSize))]
     var decoding = [[UInt8]]()
     for index in 0..<50_000 where decoding.count < 3 {
       let wrong = Array("wrong \(index)".utf8)
-      if !makeStore(root: unchecked, key: wrong).loadAndCheckForWrongEncryptionKey() {
+      // Opening a store for every key would take a minute on an iOS simulator.
+      if canDecode(Array(data), key: wrong, iv: meta.rawVector),
+        !makeStore(root: unchecked, key: wrong).hasWrongKey
+      {
         decoding.append(wrong)
       }
     }
@@ -190,6 +194,18 @@ private func makeStore(
     ),
     root: root
   )
+}
+
+/// Whether `data` decrypted with `key` reads as records from its start to its end.
+private func canDecode(_ data: [UInt8], key: [UInt8], iv: InlineBytes16) -> Bool {
+  var crypter = AESCryptor(key: key, isAES256: false)
+  crypter.resetIV(iv)
+  var plain = data
+  return plain.withUnsafeMutableBytes { bytes in
+    crypter.decrypt(bytes.baseAddress!, bytes.baseAddress!, count: bytes.count)
+    var index = RecordIndex()
+    return RecordDecoding.decode(UnsafeRawBufferPointer(bytes), into: &index, greedy: false)
+  }
 }
 
 private func fill(_ store: StoreInstance) {
