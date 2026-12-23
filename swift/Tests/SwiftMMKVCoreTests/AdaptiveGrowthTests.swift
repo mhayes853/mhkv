@@ -158,4 +158,62 @@ import Testing
     store.clearMemoryCache()
     #expect(store.string(forKey: "big")?.utf8.count == bytes.count)
   }
+
+  private func prepareResize(fileSystem: FileSystem) throws -> StoreInstance {
+    let root = temporaryDirectory()
+    let configuration = StoreConfiguration(
+      id: "store",
+      rootDirectory: root,
+      isMultiProcess: false,
+      growth: .adaptive(upTo: 2 * pageSize),
+      fileSystem: fileSystem
+    )
+    let store = StoreInstance(configuration, root: root)
+    fill(store, count: 29)
+    try extendWindow(store)
+    return store
+  }
+
+  @Test func `A Refused Extension Falls Back To Ordinary Compaction`() throws {
+    var fileSystem = FileSystem.live
+    let refused = LockedValue(false)
+    fileSystem.ftruncate = { descriptor, size in
+      if size == 2 * pageSize {
+        refused.set(true)
+        errno = ENOSPC
+        return -1
+      }
+      return FileSystem.live.ftruncate(descriptor, size)
+    }
+    let store = try prepareResize(fileSystem: fileSystem)
+    defer { _ = store.close() }
+    #expect(overwrite(store, byte: 66))
+    #expect(refused.get())
+    #expect(store.totalSize == pageSize)
+    #expect(store.sync() == true)
+    store.clearMemoryCache()
+    #expect(store.string(forKey: "key") == String(repeating: "B", count: pageSize / 16))
+  }
+
+  @Test func `A Failed Remap Preserves The Last Value And Allows Retry`() throws {
+    var fileSystem = FileSystem.live
+    let failed = LockedValue(false)
+    fileSystem.mmap = { hint, size, protection, descriptor in
+      if size == 2 * pageSize && !failed.get() {
+        failed.set(true)
+        errno = ENOMEM
+        return nil
+      }
+      return FileSystem.live.mmap(hint, size, protection, descriptor)
+    }
+    let store = try prepareResize(fileSystem: fileSystem)
+    defer { _ = store.close() }
+    #expect(!overwrite(store, byte: 66))
+    #expect(failed.get())
+    #expect(store.string(forKey: "key") == String(repeating: "A", count: pageSize / 16))
+    #expect(overwrite(store, byte: 66))
+    #expect(store.sync() == true)
+    store.clearMemoryCache()
+    #expect(store.string(forKey: "key") == String(repeating: "B", count: pageSize / 16))
+  }
 }
