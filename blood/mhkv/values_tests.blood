@@ -1,0 +1,138 @@
+namespace mhkv
+
+test "every type reads back, and a missing key is not a zero" {
+    provide { Native, std.sys.Host } {
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        assert store.set("bool", false) && store.get<bool>("bool") == .Some(false)
+        assert store.set("i32", -3i32) && store.get<i32>("i32") == .Some(-3)
+        assert store.set("u32", 4000000000u32) && store.get<u32>("u32") == .Some(4000000000)
+        assert store.set("i64", 0i64) && store.get<i64>("i64") == .Some(0)
+        assert store.set("u64", 18446744073709551615u64) && store.get<u64>("u64") == .Some(18446744073709551615)
+        assert store.set("f32", 1.5f32) && store.get<f32>("f32") == .Some(1.5)
+        assert store.set("f64", 0.1f64) && store.get<f64>("f64") == .Some(0.1)
+        assert store.set("text", "h\u{e9}llo") && store.get<str>("text") == .Some("h\u{e9}llo")
+        assert store.set("empty", "") && store.get<str>("empty") == .Some("")
+        let texts: Vec<str> = ["a", "", "c"]
+        assert store.set("texts", texts) && store.get<Vec<str>>("texts") == .Some(texts)
+        assert store.len() == 10 && store.contains("text") && !store.is_empty()
+        assert store.get<bool>("missing") is .None && store.get<i32>("missing") is .None && store.get<u32>("missing") is .None
+        assert store.get<i64>("missing") is .None && store.get<u64>("missing") is .None && store.get<f32>("missing") is .None
+        assert store.get<f64>("missing") is .None && store.get<str>("missing") is .None && store.get<Vec<u8>>("missing") is .None
+        assert store.get<Vec<str>>("missing") is .None && !store.contains("missing")
+    }
+}
+
+test "a value of any size is read whole" {
+    provide { Native, std.sys.Host } {
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        // Either side of the size that is tried first, with and without room for a terminator.
+        for size in [0u64, 1, 254, 255, 256, 257, 5000] {
+            let text = "x".repeat(size)
+            assert store.set("text", text) && store.get<str>("text") == .Some(text.clone())
+            assert store.value_size("text") == .Some(size)
+            let list: Vec<str> = [text.clone(), "", text.clone()]
+            assert store.set("list", list) && store.get<Vec<str>>("list") == .Some(list)
+            let bytes = std.bytes.of_str(text)
+            assert store.set("bytes", bytes) && store.get<Vec<u8>>("bytes") == .Some(bytes)
+        }
+        assert store.value_size("missing") is .None
+    }
+}
+
+test "bytes are read into a buffer that is used again, or through a function" {
+    provide { Native, std.sys.Host } {
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        assert store.set_bytes("bytes", b"\0\x01\xff")
+        let buffer = std.bytes.Bytes.new()
+        assert store.get_into("bytes", mut buffer) && buffer.len() == 3
+        assert store.set_bytes("bytes", b"\x07") && store.get_into("bytes", mut buffer) && buffer.len() == 1
+        assert !store.get_into("missing", mut buffer)
+        assert store.get_with<u64>("bytes") { bytes => bytes.len } == .Some(1)
+        assert store.get_with<u64>("missing") { bytes => bytes.len } is .None
+    }
+}
+
+test "a write that is refused says so" {
+    provide { Native, std.sys.Host } {
+        let store = Store.open(Config { item_size_limit: .Some(64), ..Config.temporary() })?
+        defer Store.release(move store)
+        assert !store.set("", 1i64) && !store.set("nul", "a\0b") && !store.set("a\0b", 1i64)
+        let nuls: Vec<str> = ["a", "b\0"]
+        assert !store.set("nuls", nuls) && !store.set_bytes("a\0b", b"")
+        assert !store.set("large", "x".repeat(65))
+        assert !store.contains("a\0b") && store.get<i64>("a\0b") is .None && !store.remove("a\0b")
+        assert store.is_empty()
+    }
+}
+
+test "a number is a double, for JavaScript" {
+    provide { Native, std.sys.Host } {
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        assert Number.from_i64(9007199254740993) is .None && Number.from_i64(-9007199254740993) is .None
+        assert Number.from_i64(-42) is .Some(number) && store.set("number", number) && number.to_i64() == -42
+        assert store.get<f64>("number") == .Some(-42.0) && store.get<Number>("number") == Number.from_i64(-42)
+        assert store.set("number", 1.5f64) && store.get<Number>("number") is .None
+    }
+}
+
+test "timestamps and uuids are stored as the Swift package stores them" {
+    provide { Native, std.sys.Host } {
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        for (text, stored) in [("2026-11-21T08:30:00Z", "2026-11-21T08:30:00.000Z"), ("2026-11-21T08:30:00.0459Z", "2026-11-21T08:30:00.045Z"), ("1969-12-31T23:59:59.5Z", "1969-12-31T23:59:59.500Z")] {
+            assert store.set("at", std.time.parse_rfc3339(text)?) && store.get<str>("at") == .Some(stored.clone())
+            assert store.get<std.time.Timestamp>("at") == .Some(std.time.parse_rfc3339(stored)?)
+        }
+        assert store.set("at", "yesterday") && store.get<std.time.Timestamp>("at") is .None
+        let id = std.Uuid.parse("017f22e2-79b0-7cc3-98c4-dc0c0c07398f")?
+        assert store.set("id", id) && store.get<std.Uuid>("id") == .Some(id)
+        assert store.get<str>("id") == .Some("017F22E2-79B0-7CC3-98C4-DC0C0C07398F")
+    }
+}
+
+/// A type of one's own, stored as a built-in one.
+@derive(Copy, Eq, Show)
+priv enum Theme { Light, Dark }
+impl Value for Theme {
+    fn kind() -> Kind { .Text }
+    fn to_stored(theme: Theme) -> Stored { .Text(match theme { .Light => "light", .Dark => "dark" }) }
+    fn from_stored(move stored: Stored) -> Option<Theme> {
+        match stored { .Text(name) if name == "light" => .Some(.Light), .Text(name) if name == "dark" => .Some(.Dark), _ => .None }
+    }
+}
+
+test "a type of one's own says how it is stored" {
+    provide { Native, std.sys.Host } {
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        assert store.set("theme", Theme.Dark) && store.get<Theme>("theme") == .Some(.Dark) && store.get<str>("theme") == .Some("dark")
+        assert store.set("theme", "blue") && store.get<Theme>("theme") is .None
+    }
+}
+
+test "a value expires when a write says so, or the store does" {
+    provide { Native, std.sys.Host } {
+        let config = Config.temporary()
+        let store = Store.open(config)?
+        defer Store.release(move store)
+        assert store.set("kept", 1i64) && !store.is_expiry_enabled()
+        // A moment that has passed still keeps a value for a second, the shortest there is.
+        let past = std.time.parse_rfc3339("2001-01-01T00:00:00Z")?
+        assert store.set("past", 1i64, .At(past))
+        assert store.set("later", 1i64, .After(std.time.seconds(3600))) && store.get<i64>("later") == .Some(1) && store.is_expiry_enabled()
+        assert store.set("never", 1i64, .Never) && store.get<i64>("never") == .Some(1) && store.get<i64>("kept") == .Some(1)
+        let brief = Store.open(Config { default_expiry: .At(past), ..Config.temporary() })?
+        defer Store.release(move brief)
+        assert brief.set("n", 1i64) && brief.set("never", 1i64, .Never)
+        std.sys.Clock.sleep(std.time.millis(2100))
+        assert store.get<i64>("past") is .None && !store.contains("past") && store.len() == 3
+        assert brief.get<i64>("n") is .None && brief.get<i64>("never") == .Some(1)
+
+        store.disable_expiry()?
+        assert !store.is_expiry_enabled() && store.get<i64>("later") == .Some(1)
+    }
+}

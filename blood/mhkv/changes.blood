@@ -1,0 +1,181 @@
+/// Following a store, and what the library reports about the whole process. Each is a queue that is
+/// read with `next`, which waits, or `try_next`, which does not.
+namespace mhkv
+
+/// Why any key may read differently.
+@derive(Copy, Eq, Hash, Show)
+pub enum WholeStoreReason { ExternalChange, Resumed, RestoredFromBackup, Closed }
+
+/// A change to a store: one operation's, or several merged while they waited for [[Changes.next]].
+@derive(Eq, Show)
+pub enum Change {
+    /// This process set or removed these keys, each listed once, in the order they first changed.
+    LocalKeys(Vec<str>),
+    /// Another process, or another copy of MMKV, set or removed these keys.
+    ExternalKeys(Vec<str>),
+    /// Any key may read differently.
+    WholeStore(WholeStoreReason),
+}
+
+pub fn Change.is_external(change: Change) -> bool {
+    match change { .LocalKeys(_) => false, .ExternalKeys(_) => true, .WholeStore(reason) => reason == .ExternalChange || reason == .Resumed }
+}
+/// Whether the value of `key` may read differently.
+pub fn Change.has_change_candidate(change: Change, key: str) -> bool {
+    match change { .LocalKeys(keys) | .ExternalKeys(keys) => keys.contains(key), .WholeStore(_) => true }
+}
+/// Whether the value of `prefix`, or of a key under it, may read differently.
+pub fn Change.has_change_candidates_under(change: Change, prefix: str, separator: str = ".") -> bool {
+    match change {
+        .LocalKeys(keys) | .ExternalKeys(keys) => {
+            for key in keys { if key == prefix || prefix == "" || key.starts_with("$prefix$separator") { return true } }
+            false
+        }
+        .WholeStore(_) => true
+    }
+}
+
+/// The changes made to a store since this was made. [[Changes.cancel]] it.
+///
+/// One call, or one locked block, is one change. A reader that falls behind misses no key, but
+/// what waits for it is merged: one `.LocalKeys` with every local key, one `.ExternalKeys` with every
+/// external key, and one `.WholeStore` for each reason, which takes the place of `.ExternalKeys`.
+/// They arrive in the order the first of each did.
+pub linear struct Changes { priv queue: Queue }
+
+pub fn Store.changes(store: Store) -> Changes needs { Native } { Changes { queue: own(Native.queue_changes(raw_store(store), .None, .None)) } }
+/// Only the changes that may affect `key`.
+pub fn Store.changes_to(store: Store, key: str) -> Changes needs { Native } fails { Error } {
+    provide { std.mem.Arena } { Changes { queue: own(Native.queue_changes(raw_store(store), .Some(c_path(key)?), .None)) } }
+}
+/// Only the changes that may affect a key [[Store.keys_under]] returns.
+pub fn Store.changes_under(store: Store, prefix: str, separator: str = ".") -> Changes needs { Native } fails { Error } {
+    provide { std.mem.Arena } { Changes { queue: own(Native.queue_changes(raw_store(store), .Some(c_path(prefix)?), .Some(c_path(separator)?))) } }
+}
+/// Looks for changes made elsewhere, which reads and writes do by themselves.
+pub fn Store.check_for_external_changes(store: Store) needs { Native } { Native.store_check_for_external_changes(raw_store(store)) }
+
+/// Waits for the next change. `.None` follows `.WholeStore(.Closed)`, the last one.
+pub fn Changes.next(mut changes: Changes) -> Option<Change> needs { Native, std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled } {
+    .Some(change_from((wait(changes.queue)?)?))
+}
+/// [[Changes.next]], for no longer than `limit`.
+pub fn Changes.next_timeout(mut changes: Changes, limit: std.time.Duration) -> Option<Change> needs { Native, std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled, std.tasks.Timeout } {
+    let deadline = std.sync.wait_clock_ns() + (if limit.ns > 0 { limit.ns.to_u64() } else { 0 })
+    .Some(change_from((wait_until(changes.queue, deadline)?)?))
+}
+/// The next change, if there is one already.
+pub fn Changes.try_next(mut changes: Changes) -> Option<Change> needs { Native } { .Some(change_from(take(changes.queue)?)) }
+/// Readable while [[Changes.try_next]] has something, for an event loop.
+pub fn Changes.borrow_fd(changes: Changes) -> std.os.BorrowedFd from { changes } { changes.queue.fd.borrow() }
+pub fn Changes.cancel(move changes: Changes) needs { Native } { let Changes { queue } = move changes; disown(move queue) }
+
+priv fn change_from(move event: Event) -> Change {
+    let Event { kind, detail, texts } = move event
+    match kind {
+        CHANGE_LOCAL_KEYS => .LocalKeys(move texts)
+        CHANGE_EXTERNAL_KEYS => .ExternalKeys(move texts)
+        // A reason this version does not know counts as an external change.
+        _ => .WholeStore(match detail {
+            WHOLE_STORE_REASON_RESUMED => .Resumed
+            WHOLE_STORE_REASON_RESTORED_FROM_BACKUP => .RestoredFromBackup
+            WHOLE_STORE_REASON_CLOSED => .Closed
+            _ => .ExternalChange
+        })
+    }
+}
+
+/// A message of the library's log.
+@derive(Eq, Show)
+pub struct Message { pub level: std.log.Level, pub text: str, pub file: str, pub function: str, pub line: i32 }
+
+/// The library's log, for the whole process, which otherwise goes to standard error. Opening it
+/// again ends the first.
+pub linear struct Logs { priv queue: Queue }
+pub fn Logs.open() -> Logs needs { Native } { require_abi(); Logs { queue: own(Native.queue_logs()) } }
+pub fn Logs.next(mut logs: Logs) -> Option<Message> needs { Native, std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled } { .Some(message_from((wait(logs.queue)?)?)) }
+pub fn Logs.try_next(mut logs: Logs) -> Option<Message> needs { Native } { .Some(message_from(take(logs.queue)?)) }
+pub fn Logs.borrow_fd(logs: Logs) -> std.os.BorrowedFd from { logs } { logs.queue.fd.borrow() }
+pub fn Logs.close(move logs: Logs) needs { Native } { let Logs { queue } = move logs; disown(move queue) }
+/// Sends the log to `std.Log` until the task is cancelled.
+pub fn Logs.forward(mut logs: Logs) needs { Native, std.sys.Poll, std.Log } fails { std.sys.IoError, std.tasks.Cancelled } {
+    while logs.next()? is .Some(message) {
+        std.Log.emit(message.level, "mhkv", .None, message.text, [.Str("file", message.file), .Str("function", message.function), .Int("line", message.line.to_i64())])
+    }
+}
+/// The least severe level that is logged, or `.None` when nothing is.
+pub fn Logs.minimum_level() -> Option<std.log.Level> needs { Native } {
+    require_abi()
+    match Native.log_minimum_level() { LOG_INFO => .Some(.Info), LOG_WARNING => .Some(.Warn), LOG_ERROR => .Some(.Error), _ => .None }
+}
+pub fn Logs.set_minimum_level(level: Option<std.log.Level>) needs { Native } {
+    require_abi()
+    Native.log_set_minimum_level(match level { .None => LOG_NONE, .Some(.Error) => LOG_ERROR, .Some(.Warn) => LOG_WARNING, .Some(_) => LOG_INFO })
+}
+priv fn message_from(move event: Event) -> Message {
+    let Event { kind, detail, texts } = move event
+    Message {
+        level: match kind { LOG_INFO => .Info, LOG_WARNING => .Warn, _ => .Error }
+        text: texts[0].clone(), file: texts[1].clone(), function: texts[2].clone(), line: detail
+    }
+}
+
+/// The check a store's file failed.
+@derive(Copy, Eq, Hash, Show)
+pub enum IntegrityFailureKind { Checksum, FileLength, WrongEncryptionKey }
+/// A store whose file failed a check as it was loaded.
+@derive(Eq, Show)
+pub struct IntegrityFailure { pub id: str, pub kind: IntegrityFailureKind }
+
+/// The integrity failures of every store in the process.
+pub linear struct IntegrityFailures { priv queue: Queue }
+pub fn IntegrityFailures.open() -> IntegrityFailures needs { Native } { require_abi(); IntegrityFailures { queue: own(Native.queue_integrity_failures()) } }
+pub fn IntegrityFailures.next(mut failures: IntegrityFailures) -> Option<IntegrityFailure> needs { Native, std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled } { .Some(failure_from((wait(failures.queue)?)?)) }
+pub fn IntegrityFailures.try_next(mut failures: IntegrityFailures) -> Option<IntegrityFailure> needs { Native } { .Some(failure_from(take(failures.queue)?)) }
+pub fn IntegrityFailures.borrow_fd(failures: IntegrityFailures) -> std.os.BorrowedFd from { failures } { failures.queue.fd.borrow() }
+pub fn IntegrityFailures.close(move failures: IntegrityFailures) needs { Native } { let IntegrityFailures { queue } = move failures; disown(move queue) }
+priv fn failure_from(move event: Event) -> IntegrityFailure {
+    IntegrityFailure {
+        id: event.texts[0].clone()
+        kind: match event.kind { INTEGRITY_FAILURE_CHECKSUM => .Checksum, INTEGRITY_FAILURE_FILE_LENGTH => .FileLength, _ => .WrongEncryptionKey }
+    }
+}
+
+priv struct Event { kind: i32, detail: i32, texts: Vec<str> }
+
+/// A queue of `callbacks.c`, which owns the descriptor too.
+priv linear struct Queue { priv handle: QueueHandle, priv fd: std.os.Fd }
+priv fn own(handle: QueueHandle) -> Queue needs { Native } { Queue { handle, fd: std.os.from_raw(Native.queue_descriptor(handle)) } }
+priv fn disown(move queue: Queue) needs { Native } {
+    let Queue { handle, fd } = move queue
+    let _ = std.os.into_raw(move fd)
+    Native.queue_destroy(handle)
+}
+
+priv fn take(queue: Queue) -> Option<Event> needs { Native } {
+    let kind = 0i32
+    let detail = 0i32
+    let texts = read_list() { mut buffer, mut size => Native.queue_next(queue.handle, mut kind, mut detail, mut buffer, mut size) }?
+    .Some(Event { kind, detail, texts })
+}
+priv fn wait(queue: Queue) -> Option<Event> needs { Native, std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled } {
+    loop {
+        if take(queue) is .Some(event) { return .Some(move event) }
+        if Native.queue_ended(queue.handle) { return .None }
+        let _ = wait_readable(queue.fd.borrow(), .None)?
+    }
+}
+priv fn wait_until(queue: Queue, deadline: u64) -> Option<Event> needs { Native, std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled, std.tasks.Timeout } {
+    loop {
+        if take(queue) is .Some(event) { return .Some(move event) }
+        if Native.queue_ended(queue.handle) { return .None }
+        if !wait_readable(queue.fd.borrow(), .Some(deadline))? { fail std.tasks.Timeout {} }
+    }
+}
+priv fn wait_readable(fd: std.os.BorrowedFd, deadline: Option<u64>) -> bool needs { std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled } {
+    let slot = std.sync.IoSlot.new()
+    defer close_slot(move slot)
+    let source = slot.io(fd, std.sys.Interest.of(.Readable))?
+    std.sync.wait_any(mut slot, [source], deadline)? is .Some
+}
+priv fn close_slot(move slot: std.sync.IoSlot) needs { std.sys.Poll } { std.sync.IoSlot.close(move slot) catch { _ => {} } }

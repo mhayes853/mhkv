@@ -1,0 +1,283 @@
+namespace mhkv
+
+test "a closed store reads nothing and writes nothing" {
+    provide { Native, std.sys.Host } {
+        let config = Config.temporary()
+        let store = Store.open(config)?
+        defer Store.release(move store)
+        assert store.set("n", 1i64) && !store.is_closed()
+        store.close()?
+        store.close()?
+        assert store.is_closed() && store.get<i64>("n") is .None && !store.set("n", 2i64) && !store.remove("n")
+        assert store.is_empty() && store.keys().is_empty() && store.with_lock() { 1u64 } is .None
+        // Its files keep what it held, for whoever opens them next.
+        let again = Store.open(config)?
+        defer Store.release(move again)
+        assert again.get<i64>("n") == .Some(1)
+    }
+}
+
+test "a store opens as its configuration says" {
+    provide { Native, std.sys.Host } {
+        let base = Config.temporary()
+        let every = Config {
+            id: "every", encryption: .Aes256(b"secret"), expected_capacity: 65536, compaction: .Opportunistic(std.time.millis(500))
+            recovery: .Recover, file_protection: .Unchanged, compare_before_set: true, item_size_limit: .Some(1000)
+            default_expiry: .After(std.time.seconds(60)), ..base.clone()
+        }
+        let store = Store.open(every)?
+        defer Store.release(move store)
+        assert store.set("n", 1i64) && store.is_expiry_enabled() && store.byte_size() >= 65536
+        assert !store.set("large", "x".repeat(1001))
+        for watch in [ExternalChanges.Default, .NotificationsOnly, .Polling { every: std.time.seconds(1), notifications: false }, .Manual] {
+            let shared = Store.open(Config { mode: .MultiProcess, external_changes: watch, ..Config.temporary() })?
+            assert shared.set("n", 1i64)
+            Store.release(move shared)
+        }
+        store.close()?
+        let read_only = Store.open(Config { read_only: true, ..every.clone() })?
+        defer Store.release(move read_only)
+        assert read_only.get<i64>("n") == .Some(1) && !read_only.set("n", 2i64)
+    }
+}
+
+test "a configuration is printed without its key" {
+    let config = Config { directory: "d", mode: .SingleProcess, encryption: .Aes128(b"secret") }
+    assert "$config".contains("Encryption.Aes128") && !"$config".contains("115") && !"$config".contains("secret")
+}
+
+test "keys under a prefix, removal and import" {
+    provide { Native, std.sys.Host } {
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        for key in ["a", "a.b", "a.c", "ab", "a/d"] { assert store.set(key, true) }
+        assert store.keys().len() == 5 && store.keys_under("a").len() == 3 && store.keys_under("a", "/").len() == 2 && store.keys_under("").len() == 5
+        assert store.remove("ab") && !store.remove("ab") && store.set("ab", true)
+        store.remove_under("a")
+        assert store.len() == 2
+        let other = Store.open_temporary()?
+        defer Store.release(move other)
+        assert other.import_all(store) == 2
+        other.remove_many(["ab", "a\0b"])
+        assert other.keys() == ["a/d"]
+        store.remove_all(.Keep)
+        other.remove_all()
+        assert store.is_empty() && other.is_empty() && other.byte_size() > 0
+    }
+}
+
+test "maintenance keeps what a store holds" {
+    provide { Native, std.sys.Host } {
+        let config = Config.temporary()
+        let store = Store.open(config)?
+        defer Store.release(move store)
+        for i in 0..200 { assert store.set("blob.$i", "z".repeat(500)) }
+        let before = store.byte_size()
+        assert store.set("n", 1i64)
+        store.remove_under("blob")
+        store.trim()
+        store.sync()?
+        store.release_memory()
+        assert store.byte_size() < before && store.used_byte_size() < store.byte_size()
+        assert store.get<i64>("n") == .Some(1)
+        store.rekey(.Aes128(b"0123456789"))?
+        assert store.get<i64>("n") == .Some(1)
+        store.close()?
+        let encrypted = Store.open(Config { encryption: .Aes128(b"0123456789"), ..config.clone() })?
+        defer Store.release(move encrypted)
+        encrypted.rekey(.None)?
+        assert encrypted.get<i64>("n") == .Some(1)
+    }
+}
+
+test "backups, of a store and of a directory" {
+    provide { Native, std.sys.Host } {
+        let config = Config.temporary()
+        let backup = Config.temporary().directory
+        let directory = Directory { path: config.directory.clone() }
+        let store = Store.open(config)?
+        defer Store.release(move store)
+        assert store.set("n", 1i64)
+        store.back_up(backup)?
+        assert store.set("n", 2i64) && store.restore(backup)? && store.get<i64>("n") == .Some(1)
+        assert !store.restore(Config.temporary().directory)?
+        assert directory.contains_store(config.id) && directory.is_store_valid(config.id) && !directory.contains_store("nope") && !directory.is_store_valid("nope")
+        assert directory.back_up_store(config.id, backup)? && !directory.back_up_store("nope", backup)? && directory.back_up_all_stores(backup)? == 1
+        store.close()?
+        assert directory.remove_store(config.id)? && !directory.remove_store(config.id)? && !directory.contains_store(config.id)
+        assert directory.restore_store(config.id, backup)? && !directory.restore_store("nope", backup)?
+        assert directory.remove_all_stores()? == 1 && directory.restore_all_stores(backup)? == 1 && directory.contains_store(config.id)
+    }
+}
+
+// The exclusive lock
+
+test "a locked block returns what it makes, and nests" {
+    provide { Native, std.sys.Host } {
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        let nested = store.with_lock() { store.with_lock() { store.set("n", 1i64) } }
+        assert nested == .Some(.Some(true)) && store.get<i64>("n") == .Some(1)
+        assert (try { let _ = store.with_lock() { fail NotFound {}; 1u64 }?; false } catch { NotFound { .. } => true })
+        // A block that failed gave the lock back, or this would be refused.
+        store.close()?
+    }
+}
+
+test "closing or suspending inside a lock is refused, through any store over the files" {
+    provide { Native, std.sys.Host } {
+        let config = Config.temporary()
+        let store = Store.open(config)?
+        defer Store.release(move store)
+        let twin = Store.open(config)?
+        defer Store.release(move twin)
+        let other = Store.open_temporary()?
+        defer Store.release(move other)
+        let refused = store.with_lock() {
+            let closed = (try twin.close()).err() == .Some(.Locked)
+            let suspended = (try store.suspend()).err() == .Some(.Locked)
+            closed && suspended && (try other.close()).err() is .None
+        }
+        assert refused == .Some(true) && !store.is_closed() && other.is_closed()
+        twin.close()?
+        assert store.is_closed()
+    }
+}
+
+test "tasks that update one key at once lose nothing" {
+    provide { Native, std.sys.Host, std.tasks.PoolTasks } {
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        let count: Key<i64> = Key { name: "count" }
+        std.tasks.par_for([0i64, 1, 2, 3, 4, 5, 6, 7]) { task =>
+            for i in 0..200 {
+                let _ = count.update(store) { n => (n ?? 0) + 1 }
+                let _ = store.set("own.$task", i.to_i64())
+                let _ = store.keys_under("own")
+            }
+        }
+        assert count.get(store) == .Some(1600) && store.keys_under("own").len() == 8
+    }
+}
+
+// Errors: each status that can be caused from here
+
+priv fn open_failure(config: Config) -> Option<Error> needs { Native } {
+    let store = Store.open(config) catch { error => return .Some(error) }
+    Store.release(move store)
+    .None
+}
+priv fn directory_with_file() -> (str, str) needs { Native, std.sys.Fs } fails { std.sys.IoError } {
+    let directory = Config.temporary().directory
+    std.sys.Fs.make_dir_all(directory)?
+    let file = "$directory/file"
+    std.sys.write_text(file, "")?
+    (directory, file)
+}
+
+test "opening fails with the reason" {
+    provide { Native, std.sys.Host } {
+        let config = Config.temporary()
+        assert open_failure(Config { id: "", ..config.clone() }) == .Some(.OpenFailed)
+        assert open_failure(Config { directory: "", ..config.clone() }) == .Some(.OpenFailed)
+        assert open_failure(Config { id: "a\0b", ..config.clone() }) == .Some(.InvalidArgument)
+        assert open_failure(Config { default_expiry: .StoreDefault, ..config.clone() }) == .Some(.InvalidArgument)
+        assert open_failure(Config { encryption: .Aes128([]), ..config.clone() }) == .Some(.InvalidEncryptionKey)
+        assert open_failure(Config { encryption: .Aes128(b"12345678901234567"), ..config.clone() }) == .Some(.InvalidEncryptionKey)
+        let store = Store.open(Config { encryption: .Aes256(b"right"), ..config.clone() })?
+        assert store.set("n", 1i64)
+        store.close()?
+        Store.release(move store)
+        assert open_failure(Config { encryption: .Aes256(b"wrong"), ..config.clone() }) == .Some(.WrongEncryptionKey)
+    }
+}
+
+test "a read-only store is not changed" {
+    provide { Native, std.sys.Host } {
+        let config = Config.temporary()
+        let backup = Config.temporary().directory
+        let store = Store.open(config)?
+        assert store.set("n", 1i64, .After(std.time.seconds(60)))
+        store.back_up(backup)?
+        store.close()?
+        Store.release(move store)
+        let read_only = Store.open(Config { read_only: true, ..config.clone() })?
+        defer Store.release(move read_only)
+        assert (try read_only.rekey(.Aes128(b"k"))).err() == .Some(.RekeyFailed)
+        assert (try read_only.restore(backup)).err() == .Some(.RestoreFailed)
+        assert (try read_only.disable_expiry()).err() == .Some(.DisableExpiryFailed)
+    }
+}
+
+test "a store that is open is not replaced or removed" {
+    provide { Native, std.sys.Host } {
+        let config = Config.temporary()
+        let directory = Directory { path: config.directory.clone() }
+        let store = Store.open(config)?
+        defer Store.release(move store)
+        assert store.set("n", 1i64)
+        assert (try directory.remove_store(config.id)).err() == .Some(.StoreIsOpen)
+        assert (try directory.remove_all_stores()).err() == .Some(.StoresAreOpen)
+        assert (try store.back_up(config.directory)).err() == .Some(.BackupIsStoreDirectory)
+        assert store.get<i64>("n") == .Some(1)
+    }
+}
+
+test "files that are in the way, or damaged, are reported" {
+    provide { Native, std.sys.Host } {
+        let (_, file) = directory_with_file()?
+        let config = Config.temporary()
+        let directory = Directory { path: config.directory.clone() }
+        let backup = Config.temporary().directory
+        let store = Store.open(config)?
+        defer Store.release(move store)
+        assert store.set("n", 1i64)
+        assert (try Directory { path: file.clone() }.remove_all_stores()).err() == .Some(.DirectoryUnreadable)
+        assert (try store.back_up(file)).err() == .Some(.BackupFailed)
+        assert (try directory.back_up_all_stores(file)).err() == .Some(.StoresNotBackedUp)
+        store.back_up(backup)?
+        assert (try Directory { path: "$file/stores" }.restore_all_stores(backup)).err() == .Some(.StoresNotRestored)
+        let copy = "$backup/${config.id}"
+        let bytes = std.sys.Fs.read(copy)?
+        for i in 4..12u64 { bytes[i] = 255 }
+        std.sys.Fs.write(copy, bytes)?
+        assert (try store.restore(backup)).err() == .Some(.BackupInvalid)
+        assert store.get<i64>("n") == .Some(1)
+    }
+}
+
+test "a suspended store and a closed one refuse what reports a status" {
+    provide { Native, std.sys.Host } {
+        let backup = Config.temporary().directory
+        let store = Store.open(Config { mode: .MultiProcess, ..Config.temporary() })?
+        defer Store.release(move store)
+        assert store.set("n", 1i64)
+        store.suspend()?
+        assert store.is_suspended() && !store.set("n", 2i64) && store.with_lock() { 1u64 } is .None
+        assert (try store.back_up(backup)).err() == .Some(.StoreIsSuspended) && (try store.rekey(.None)).err() == .Some(.StoreIsSuspended)
+        store.resume()
+        assert !store.is_suspended() && store.get<i64>("n") == .Some(1)
+        store.close()?
+        assert (try store.back_up(backup)).err() == .Some(.StoreIsClosed) && (try store.rekey(.None)).err() == .Some(.StoreIsClosed)
+        assert (try store.sync()).err() == .Some(.StoreIsClosed) && (try store.disable_expiry()).err() == .Some(.StoreIsClosed)
+    }
+}
+
+test "an error carries its status and a message, and every status has its own error" {
+    provide { Native } {
+        assert Error.StoreIsOpen.status() == .Some(STORE_IS_OPEN) && (try check(OK)).err() is .None
+        let messages: Vec<str> = []
+        for status in 1..22i32 {
+            let error = (try check(status)).err()
+            assert error is .Some(found) && found.status() == .Some(status) && found != .Unknown { status }
+            let message = if error is .Some(found) { found.message() } else { "" }
+            assert message != "" && !messages.contains(message)
+            messages.push(message)
+        }
+        assert (try check(999)).err() == .Some(.Unknown { status: 999 }) && Error.Unknown { status: 999 }.message() != ""
+        assert Error.Locked.status() is .None && Error.Locked.message() != ""
+        assert (try check_version(ABI_VERSION)).err() is .None
+        let mismatch = (try check_version(ABI_VERSION + 1)).err()
+        assert mismatch == .Some(.AbiMismatch { expected: ABI_VERSION, found: ABI_VERSION + 1 })
+    }
+}

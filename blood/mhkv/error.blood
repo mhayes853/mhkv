@@ -1,0 +1,108 @@
+/// Why an operation failed.
+namespace mhkv
+
+/// One variant for each status of `mhkv.h`, and three of this package's own.
+@derive(Copy, Eq, Hash, Show)
+pub enum Error {
+    OpenFailed,
+    InvalidEncryptionKey,
+    RekeyFailed,
+    StoreIsOpen,
+    StoresAreOpen,
+    DirectoryUnreadable,
+    StoreIsSuspended,
+    InvalidArgument,
+    BackupFailed,
+    RestoreFailed,
+    StoresNotBackedUp,
+    StoresNotRestored,
+    BackupInvalid,
+    BackupIsStoreDirectory,
+    WriteFailed,
+    AppGroupContainerUnavailable,
+    DisableExpiryFailed,
+    UnknownError,
+    StoreIsClosed,
+    WrongEncryptionKey,
+    SyncFailed,
+    /// The calling thread holds the store's lock, which closing and suspending would wait for.
+    Locked,
+    /// The library that is linked is not the one this package was written against.
+    AbiMismatch { expected: u32, found: u32 },
+    /// A status this version of the package does not know.
+    Unknown { status: i32 },
+}
+
+/// The `MHKV_*` status, or `.None` for a failure the library had no part in.
+pub fn Error.status(error: Error) -> Option<i32> {
+    match error {
+        .OpenFailed => .Some(OPEN_FAILED)
+        .InvalidEncryptionKey => .Some(INVALID_ENCRYPTION_KEY)
+        .RekeyFailed => .Some(REKEY_FAILED)
+        .StoreIsOpen => .Some(STORE_IS_OPEN)
+        .StoresAreOpen => .Some(STORES_ARE_OPEN)
+        .DirectoryUnreadable => .Some(DIRECTORY_UNREADABLE)
+        .StoreIsSuspended => .Some(STORE_IS_SUSPENDED)
+        .InvalidArgument => .Some(INVALID_ARGUMENT)
+        .BackupFailed => .Some(BACKUP_FAILED)
+        .RestoreFailed => .Some(RESTORE_FAILED)
+        .StoresNotBackedUp => .Some(STORES_NOT_BACKED_UP)
+        .StoresNotRestored => .Some(STORES_NOT_RESTORED)
+        .BackupInvalid => .Some(BACKUP_INVALID)
+        .BackupIsStoreDirectory => .Some(BACKUP_IS_STORE_DIRECTORY)
+        .WriteFailed => .Some(WRITE_FAILED)
+        .AppGroupContainerUnavailable => .Some(APP_GROUP_CONTAINER_UNAVAILABLE)
+        .DisableExpiryFailed => .Some(DISABLE_EXPIRY_FAILED)
+        .UnknownError => .Some(UNKNOWN_ERROR)
+        .StoreIsClosed => .Some(STORE_IS_CLOSED)
+        .WrongEncryptionKey => .Some(WRONG_ENCRYPTION_KEY)
+        .SyncFailed => .Some(SYNC_FAILED)
+        .Unknown { status } => .Some(status)
+        .Locked | .AbiMismatch { .. } => .None
+    }
+}
+
+/// A description in English.
+pub fn Error.message(error: Error) -> str needs { Native } {
+    match error {
+        .Locked => "The store is locked by the calling thread."
+        .AbiMismatch { expected, found } => "The linked mhkv library has ABI version $found, and this package needs $expected."
+        _ => Native.status_message(error.status() ?? UNKNOWN_ERROR).to_str() catch { _ => "" }
+    }
+}
+
+priv fn check(status: i32) fails { Error } {
+    match status {
+        OK => {}
+        OPEN_FAILED => fail Error.OpenFailed
+        INVALID_ENCRYPTION_KEY => fail Error.InvalidEncryptionKey
+        REKEY_FAILED => fail Error.RekeyFailed
+        STORE_IS_OPEN => fail Error.StoreIsOpen
+        STORES_ARE_OPEN => fail Error.StoresAreOpen
+        DIRECTORY_UNREADABLE => fail Error.DirectoryUnreadable
+        STORE_IS_SUSPENDED => fail Error.StoreIsSuspended
+        INVALID_ARGUMENT => fail Error.InvalidArgument
+        BACKUP_FAILED => fail Error.BackupFailed
+        RESTORE_FAILED => fail Error.RestoreFailed
+        STORES_NOT_BACKED_UP => fail Error.StoresNotBackedUp
+        STORES_NOT_RESTORED => fail Error.StoresNotRestored
+        BACKUP_INVALID => fail Error.BackupInvalid
+        BACKUP_IS_STORE_DIRECTORY => fail Error.BackupIsStoreDirectory
+        WRITE_FAILED => fail Error.WriteFailed
+        APP_GROUP_CONTAINER_UNAVAILABLE => fail Error.AppGroupContainerUnavailable
+        DISABLE_EXPIRY_FAILED => fail Error.DisableExpiryFailed
+        UNKNOWN_ERROR => fail Error.UnknownError
+        STORE_IS_CLOSED => fail Error.StoreIsClosed
+        WRONG_ENCRYPTION_KEY => fail Error.WrongEncryptionKey
+        SYNC_FAILED => fail Error.SyncFailed
+        _ => fail Error.Unknown { status }
+    }
+}
+
+/// Every way into the package compares the library's ABI version first, with this or with
+/// [[require_abi]] where there is no failure to report it with.
+priv fn check_abi() needs { Native } fails { Error } { check_version(Native.abi_version())? }
+priv fn require_abi() needs { Native } { assert Native.abi_version() == ABI_VERSION }
+priv fn check_version(found: u32) fails { Error } {
+    if found != ABI_VERSION { fail Error.AbiMismatch { expected: ABI_VERSION, found } }
+}

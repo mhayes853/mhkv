@@ -1,0 +1,215 @@
+namespace mhkv
+
+test "changes arrive as one batch an operation, until the store closes" {
+    provide { Native, std.sys.Host } {
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        let all_changes = store.changes()
+        defer Changes.cancel(move all_changes)
+        let one = store.changes_to("x")?
+        defer Changes.cancel(move one)
+        let under = store.changes_under("a")?
+        defer Changes.cancel(move under)
+        assert all_changes.try_next() is .None
+        let _ = store.set("a.b", 1i64)
+        assert all_changes.next()? == .Some(.LocalKeys(["a.b"]))
+        let _ = store.with_lock() { let _ = store.set("x", 1i64); store.set("y", 1i64) }
+        assert all_changes.next()? == .Some(.LocalKeys(["x", "y"]))
+        assert one.try_next() == .Some(.LocalKeys(["x"])) && one.try_next() is .None
+        assert under.try_next() == .Some(.LocalKeys(["a.b"])) && under.try_next() is .None
+        store.close()?
+        assert all_changes.next()? == .Some(.WholeStore(.Closed))
+        assert all_changes.next()? is .None && all_changes.next()? is .None
+        // A closed store has nothing more to say, so nothing waits for it.
+        let late = store.changes()
+        defer Changes.cancel(move late)
+        assert late.next_timeout(std.time.seconds(10))? is .None
+    }
+}
+
+test "changes that wait are merged by kind, with each key once" {
+    provide { Native, std.sys.Host } {
+        let store = Store.open(Config { mode: .MultiProcess, ..Config.temporary() })?
+        defer Store.release(move store)
+        let changes = store.changes()
+        defer Changes.cancel(move changes)
+        for i in 0..1000 { let _ = store.set("b", i.to_i64()) }
+        let _ = store.set("a", 1i64)
+        for _ in 0..2 { store.suspend()?; store.resume() }
+        let _ = store.set("b", 0i64)
+        let _ = store.set("c", 0i64)
+        assert changes.try_next() == .Some(.LocalKeys(["b", "a", "c"]))
+        // Nothing is left behind for what comes next.
+        let _ = store.set("a", 2i64)
+        store.close()?
+        assert changes.try_next() == .Some(.WholeStore(.Resumed))
+        assert changes.try_next() == .Some(.LocalKeys(["a"]))
+        assert changes.next()? == .Some(.WholeStore(.Closed))
+        assert changes.next()? is .None
+    }
+}
+
+test "a restored store may have changed anywhere" {
+    provide { Native, std.sys.Host } {
+        let backup = Config.temporary().directory
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        assert store.set("n", 1i64)
+        store.back_up(backup)?
+        let changes = store.changes_to("n")?
+        defer Changes.cancel(move changes)
+        assert store.restore(backup)? && changes.try_next() == .Some(.WholeStore(.RestoredFromBackup))
+    }
+}
+
+test "a change says which keys it may have changed" {
+    let local = Change.LocalKeys(["a", "b.c"])
+    assert local.has_change_candidate("a") && !local.has_change_candidate("b") && !local.is_external()
+    assert local.has_change_candidates_under("b") && local.has_change_candidates_under("a") && local.has_change_candidates_under("")
+    assert !local.has_change_candidates_under("c") && !local.has_change_candidates_under("b", "/")
+    assert Change.ExternalKeys(["a"]).is_external() && !Change.ExternalKeys(["a"]).has_change_candidate("b")
+    let closed = Change.WholeStore(.Closed)
+    assert closed.has_change_candidate("a") && closed.has_change_candidates_under("b") && !closed.is_external()
+    assert Change.WholeStore(.ExternalChange).is_external() && Change.WholeStore(.Resumed).is_external() && !Change.WholeStore(.RestoredFromBackup).is_external()
+}
+
+test "two stores over the same files hear each other" {
+    provide { Native, std.sys.Host } {
+        let config = Config.temporary()
+        let store = Store.open(config)?
+        defer Store.release(move store)
+        let twin = Store.open(config)?
+        defer Store.release(move twin)
+        let changes = store.changes()
+        defer Changes.cancel(move changes)
+        assert twin.set("n", 1i64) && changes.try_next() == .Some(.LocalKeys(["n"])) && store.get<i64>("n") == .Some(1)
+    }
+}
+
+test "a change made by another process is heard, and names its key" {
+    provide { Native, std.sys.Host } {
+        // `blood/test.sh` builds it from `callbacks_tests.c`.
+        let writer = std.sys.Env.var("MHKV_TEST_WRITER") ?? ""
+        assert writer != ""
+        let config = Config { mode: .MultiProcess, ..Config.temporary() }
+        let store = Store.open(config)?
+        defer Store.release(move store)
+        assert store.set("here", 1i64)
+        let changes = store.changes()
+        defer Changes.cancel(move changes)
+        let command = std.sys.command(writer)
+        for argument in ["write", config.directory.clone(), config.id.clone(), "there"] { std.sys.arg(mut command, argument) }
+        let _ = std.sys.Process.run(command)?
+        // Nothing here reads the store, so it is the store's own watch that finds the change.
+        assert changes.next_timeout(std.time.seconds(20))? == .Some(.ExternalKeys(["there"]))
+        assert store.get<str>("there") == .Some("elsewhere") && store.get<i64>("here") == .Some(1)
+    }
+}
+
+// Tasks
+
+priv fn first_change(mut changes: Changes) -> Option<Change> needs { Native, std.sys.Poll } { changes.next() catch { _ => .None } }
+
+test "next waits for another task, and next_timeout gives up" {
+    provide { Native, std.sys.Host, std.tasks.PoolTasks } {
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        let changes = store.changes()
+        defer Changes.cancel(move changes)
+        scope {
+            let writer = fork { std.sys.Clock.sleep(std.time.millis(50)); store.set("late", 1i64) }
+            assert first_change(mut changes) == .Some(.LocalKeys(["late"]))
+            let _ = std.tasks.Task.join_ok(move writer)
+        }
+        assert (try { let _ = changes.next_timeout(std.time.millis(20))?; false } catch { std.tasks.Timeout { .. } => true, _ => false })
+    }
+}
+
+/// Counts the keys, since changes that wait are merged, and one for the store closing.
+priv fn follow(store: Store, seen: Atomic<u64>) needs { Native, std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled } {
+    let changes = store.changes()
+    defer Changes.cancel(move changes)
+    let _ = seen.fetch_add(1, .Relaxed)
+    while changes.next()? is .Some(change) {
+        let count = match change { .LocalKeys(keys) | .ExternalKeys(keys) => keys.len(), .WholeStore(_) => 1 }
+        let _ = seen.fetch_add(count, .Relaxed)
+    }
+}
+
+priv fn close_twin(config: Config) -> bool needs { Native } {
+    let twin = Store.open(config) catch { _ => return false }
+    defer Store.release(move twin)
+    twin.close() catch { _ => return false }
+    true
+}
+
+test "a task that follows a store ends when it is cancelled, and when the store closes" {
+    provide { Native, std.sys.Host, std.tasks.PoolTasks } {
+        let config = Config.temporary()
+        let store = Store.open(config)?
+        defer Store.release(move store)
+        let seen = Atomic.new(0u64)
+        let timed_out = try {
+            with_timeout(std.time.millis(50)) { follow(store, seen)? }
+            false
+        } catch { std.tasks.Timeout { .. } => true, _ => false }
+        assert timed_out && seen.load(.Relaxed) == 1
+        scope {
+            let follower = fork { follow(store, seen) catch { _ => {} } }
+            while seen.load(.Relaxed) < 2 { std.sys.Clock.sleep(std.time.millis(1)) }
+            std.tasks.par_for([1i64, 2, 3, 4]) { n => let _ = store.set("n$n", n); () }
+            let closed = close_twin(config)
+            let _ = std.tasks.Task.join_ok(move follower)
+            assert closed
+        }
+        assert seen.load(.Relaxed) == 7
+    }
+}
+
+test "listeners come and go while other tasks write" {
+    provide { Native, std.sys.Host, std.tasks.PoolTasks } {
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        std.tasks.par_for([0i64, 1, 2, 3, 4, 5, 6, 7]) { task =>
+            for i in 0..100 {
+                if task < 4 {
+                    let _ = store.set("n$task", i.to_i64())
+                } else {
+                    let changes = store.changes()
+                    let _ = changes.try_next()
+                    Changes.cancel(move changes)
+                }
+            }
+        }
+        assert store.len() == 4
+    }
+}
+
+// The process
+
+test "logs and integrity failures are read" {
+    provide { Native, std.sys.Host } {
+        let logs = Logs.open()
+        defer Logs.close(move logs)
+        let failures = IntegrityFailures.open()
+        defer IntegrityFailures.close(move failures)
+        let config = Config { encryption: .Aes256(b"right"), id: "damaged", ..Config.temporary() }
+        let store = Store.open(config)?
+        assert store.set("n", 1i64)
+        store.close()?
+        Store.release(move store)
+        assert open_failure(Config { encryption: .Aes256(b"wrong"), ..config.clone() }) == .Some(.WrongEncryptionKey)
+        let found = false
+        while !found {
+            // Tests share a process, and so what it reports.
+            let failure = failures.next()?
+            if failure is .Some(one) { found = one == IntegrityFailure { id: "damaged", kind: .WrongEncryptionKey } }
+        }
+        assert logs.next()? is .Some(message) && message.text != "" && message.file != ""
+        Logs.set_minimum_level(.Some(.Error))
+        assert Logs.minimum_level() == .Some(.Error)
+        Logs.set_minimum_level(.None)
+        assert Logs.minimum_level() is .None
+        Logs.set_minimum_level(.Some(.Warn))
+    }
+}

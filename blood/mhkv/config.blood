@@ -1,0 +1,137 @@
+/// How a store is opened.
+namespace mhkv
+
+/// Whether another process, or another copy of MMKV, may have the store's files open. Every opener
+/// must agree on it, because the wrong choice loses writes.
+@derive(Copy, Eq, Hash, Show)
+pub enum Mode { SingleProcess, MultiProcess }
+
+/// The cipher a store's contents are encrypted with, and its key: 1 to 16 bytes for `Aes128`, and
+/// 1 to 32 for `Aes256`. It shows as the name of the cipher, without the key.
+@derive(Eq)
+pub enum Encryption { None, Aes128(Vec<u8>), Aes256(Vec<u8>) }
+
+impl std.Show for Encryption {
+    fn show(encryption: Encryption, mut out: str) {
+        out.push(match encryption { .None => "Encryption.None", .Aes128(_) => "Encryption.Aes128", .Aes256(_) => "Encryption.Aes256" })
+    }
+}
+
+/// What to do with a file that fails its integrity check.
+@derive(Copy, Eq, Hash, Show)
+pub enum Recovery { Discard, Recover }
+
+/// When iOS lets a store's files be read.
+@derive(Copy, Eq, Hash, Show)
+pub enum FileProtection { CompleteUntilFirstUserAuthentication, None, Unchanged }
+
+/// When a store reclaims the space of overwritten records: only when a write runs out of room, or
+/// also once it has been idle for a while.
+@derive(Copy, Eq, Hash, Show)
+pub enum Compaction { OnDemand, Opportunistic(std.time.Duration) }
+
+/// How a multi-process store watches for changes made elsewhere while something listens to it.
+@derive(Copy, Eq, Hash, Show)
+pub enum ExternalChanges {
+    /// Notifications between `mhkv` processes, and a check every 250 ms for other writers.
+    Default,
+    NotificationsOnly,
+    Polling { every: std.time.Duration, notifications: bool },
+    /// Only on reads, writes, and [[Store.check_for_external_changes]].
+    Manual,
+}
+
+/// How long a store keeps a value.
+@derive(Copy, Eq, Hash, Show)
+pub enum Expiry {
+    /// [[Config]]'s `default_expiry`.
+    StoreDefault,
+    /// Until it is removed.
+    Never,
+    /// From when it is written, rounded up to a whole second.
+    After(std.time.Duration),
+    /// Until a moment. One that has passed keeps the value for a second.
+    At(std.time.Timestamp),
+}
+
+/// Which store to open, and how. Only `directory` and `mode` have no default.
+@derive(Eq, Show)
+pub struct Config {
+    pub directory: str
+    pub mode: Mode
+    pub id: str = "mmkv.default"
+    pub read_only: bool = false
+    pub encryption: Encryption = .None
+    pub expected_capacity: u64 = 0
+    pub compaction: Compaction = .OnDemand
+    pub recovery: Recovery = .Discard
+    pub file_protection: FileProtection = .CompleteUntilFirstUserAuthentication
+    pub compare_before_set: bool = false
+    /// The largest key and value the store accepts, in bytes.
+    pub item_size_limit: Option<u64> = .None
+    pub default_expiry: Expiry = .Never
+    pub external_changes: ExternalChanges = .Default
+}
+
+/// A single-process store in a new temporary directory, for tests.
+pub fn Config.temporary() -> Config needs { Native } {
+    require_abi()
+    let raw = Native.configuration_create_temporary()
+    defer destroy(move raw)
+    let directory = read_text() { mut buffer, mut size => Native.configuration_directory(raw, mut buffer, mut size); true }
+    Config { directory: directory ?? "", mode: .SingleProcess }
+}
+
+priv fn destroy(move raw: Configuration) needs { Native } {
+    Native.configuration_destroy(raw)
+    let Configuration { raw: _ } = move raw
+}
+
+priv fn seconds(d: std.time.Duration) -> f64 { d.ns.to_f64() / 1000000000.0 }
+
+priv fn cipher(encryption: Encryption) -> i32 { match encryption { .None => ENCRYPTION_NONE, .Aes128(_) => ENCRYPTION_AES128, .Aes256(_) => ENCRYPTION_AES256 } }
+priv fn cipher_key(encryption: Encryption) -> Vec<u8> {
+    match encryption { .None => [], .Aes128(key) | .Aes256(key) => key.clone() }
+}
+
+priv fn raw_expiry(expiry: Expiry) -> u64 needs { Native } {
+    match expiry {
+        .StoreDefault => EXPIRY_DEFAULT
+        .Never => Native.expiry_never()
+        .After(duration) => Native.expiry_after(seconds(duration))
+        .At(moment) => Native.expiry_at(moment.ns.to_f64() / 1000000000.0)
+    }
+}
+
+priv fn raw_watch(watch: ExternalChanges) -> u64 needs { Native } {
+    match watch {
+        .Default => EXTERNAL_CHANGES_DEFAULT
+        .NotificationsOnly => Native.external_changes_notifications_only()
+        .Polling { every, notifications } => Native.external_changes_polling(seconds(every), notifications)
+        .Manual => Native.external_changes_manual()
+    }
+}
+
+/// The library's own form of `config`, for the caller to [[destroy]].
+priv fn raw_config(config: Config) -> Configuration needs { Native, std.mem.Arena } fails { Error } {
+    let directory = c_path(config.directory)?
+    let id = c_path(config.id)?
+    let raw = Native.configuration_create(directory, match config.mode { .SingleProcess => MODE_SINGLE_PROCESS, .MultiProcess => MODE_MULTI_PROCESS })
+    Native.configuration_set_id(raw, id)
+    Native.configuration_set_read_only(raw, config.read_only)
+    let key = cipher_key(config.encryption)
+    Native.configuration_set_encryption(raw, cipher(config.encryption), key)
+    Native.configuration_set_expected_capacity(raw, std.ffi.CSize.from_u64(config.expected_capacity))
+    if config.compaction is .Opportunistic(idle) { Native.configuration_set_opportunistic_compaction(raw, seconds(idle)) }
+    Native.configuration_set_recovery(raw, match config.recovery { .Discard => RECOVERY_DISCARD, .Recover => RECOVERY_RECOVER })
+    Native.configuration_set_file_protection(raw, match config.file_protection {
+        .CompleteUntilFirstUserAuthentication => FILE_PROTECTION_COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION
+        .None => FILE_PROTECTION_NONE
+        .Unchanged => FILE_PROTECTION_UNCHANGED
+    })
+    Native.configuration_set_compare_before_set(raw, config.compare_before_set)
+    Native.configuration_set_item_size_limit(raw, std.ffi.CSize.from_u64(config.item_size_limit ?? 0))
+    Native.configuration_set_default_expiry(raw, raw_expiry(config.default_expiry))
+    Native.configuration_set_external_changes(raw, raw_watch(config.external_changes))
+    raw
+}
