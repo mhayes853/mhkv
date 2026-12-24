@@ -10,14 +10,14 @@ import (
 	mhkv "github.com/mhayes853/mhkv/go"
 )
 
-// TestSwiftInterop reads the stores written by swift/Tests/SwiftMMKVTests/BindingInteropTests.swift
+// TestSwiftInterop reads the stores written by swift/Tests/MHKVTests/BindingInteropTests.swift
 // and writes matching stores for Swift to read back.
 //
-// Skipped unless SWIFTMMKV_INTEROP_DIRECTORY is set.
+// Skipped unless MHKV_INTEROP_DIRECTORY is set.
 func TestSwiftInterop(t *testing.T) {
-	dir := os.Getenv("SWIFTMMKV_INTEROP_DIRECTORY")
+	dir := os.Getenv("MHKV_INTEROP_DIRECTORY")
 	if dir == "" {
-		t.Skip("SWIFTMMKV_INTEROP_DIRECTORY is not set")
+		t.Skip("MHKV_INTEROP_DIRECTORY is not set")
 	}
 
 	const encryptionKey = "interop-secret"

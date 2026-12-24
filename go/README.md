@@ -3,8 +3,8 @@
 Go bindings for [mhkv](https://github.com/mhayes853/mhkv), a Swift
 implementation of [MMKV](https://github.com/Tencent/MMKV), Tencent's memory-mapped key-value store.
 
-The package reaches MMKV exclusively through the C interface of `SwiftMMKVC`
-([`swiftmmkv.h`](../swift/Sources/CSwiftMMKV/include/swiftmmkv.h)), so a store written from Go can be
+The package reaches MMKV exclusively through the C interface of `MHKVC`
+([`mhkv.h`](../swift/Sources/CMHKV/include/mhkv.h)), so a store written from Go can be
 read from Swift, Python, and [react-native-mmkv](https://github.com/mrousavy/react-native-mmkv)
 without converting any data. It depends on nothing beyond the Go standard library.
 
@@ -42,12 +42,12 @@ func main() {
 
 ## Installation and building
 
-The Go module links statically against `libswiftmmkv.a`, built by
+The Go module links statically against `libmhkv.a`, built by
 [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh) `--static`.
 
 Requirements:
 - Go 1.24 or later with CGo enabled (`CGO_ENABLED=1`)
-- Swift 6.3 or later toolchain (to build `libswiftmmkv.a`)
+- Swift 6.3 or later toolchain (to build `libmhkv.a`)
 - zlib development headers (`zlib1g-dev` and `binutils` on Debian/Ubuntu)
 
 From a checkout of this repository:
@@ -59,7 +59,7 @@ go test ./...
 ```
 
 `go generate ./...` runs `../Scripts/build-c-library.sh --static --output internal/raw/lib`,
-producing `libswiftmmkv.a` and a copy of `swiftmmkv.h`. On Linux, `libswiftmmkv.a` bundles the
+producing `libmhkv.a` and a copy of `mhkv.h`. On Linux, `libmhkv.a` bundles the
 static Swift runtime so the resulting Go binary needs no Swift installation at run time; on macOS
 the system provides `/usr/lib/swift`.
 
@@ -69,8 +69,8 @@ the system provides `/usr/lib/swift`.
 | macOS, arm64 | 1.24+ | Built and tested |
 | Windows | | Not supported: the vendored MMKV core has no Windows sources |
 
-At package initialization (`init`), the raw layer checks `swiftmmkv_abi_version()` against the
-`SWIFTMMKV_ABI_VERSION` it was built with and panics on a mismatch.
+At package initialization (`init`), the raw layer checks `mhkv_abi_version()` against the
+`MHKV_ABI_VERSION` it was built with and panics on a mismatch.
 
 ## Opening a store
 
@@ -387,5 +387,5 @@ own idiom. This binding departs from three of them:
 - **No sum types or pattern matching.** Go uses `(T, bool)` comma-ok returns for missing values
   and `*Error` + `Status` with `errors.Is` / `errors.As` for status errors.
 
-The raw layer lives in `internal/raw`, mirroring `swiftmmkv.h` one-to-one with a header parity
+The raw layer lives in `internal/raw`, mirroring `mhkv.h` one-to-one with a header parity
 test in `internal/raw/parity_test.go`.

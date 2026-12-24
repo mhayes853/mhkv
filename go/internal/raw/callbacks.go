@@ -2,7 +2,7 @@ package raw
 
 /*
 #include <stdint.h>
-#include "swiftmmkv.h"
+#include "mhkv.h"
 */
 import "C"
 
@@ -73,7 +73,7 @@ func (b *callbackBox[F]) runRelease() {
 }
 
 //export mhkvGoLockedCallback
-func mhkvGoLockedCallback(handle C.uintptr_t, store *C.swiftmmkv_store) {
+func mhkvGoLockedCallback(handle C.uintptr_t, store *C.mhkv_store) {
 	state := cgo.Handle(handle).Value().(*lockedCallbackState)
 	defer func() {
 		if r := recover(); r != nil {
@@ -85,7 +85,7 @@ func mhkvGoLockedCallback(handle C.uintptr_t, store *C.swiftmmkv_store) {
 }
 
 //export mhkvGoChangeCallback
-func mhkvGoChangeCallback(handle C.uintptr_t, cbatch *C.swiftmmkv_change_batch) {
+func mhkvGoChangeCallback(handle C.uintptr_t, cbatch *C.mhkv_change_batch) {
 	state := cgo.Handle(handle).Value().(*callbackBox[ChangeCallback])
 	if state.fn == nil {
 		return
@@ -111,7 +111,7 @@ func mhkvGoChangeCallback(handle C.uintptr_t, cbatch *C.swiftmmkv_change_batch) 
 //export mhkvGoLogCallback
 func mhkvGoLogCallback(
 	handle C.uintptr_t,
-	level C.swiftmmkv_log_level,
+	level C.mhkv_log_level,
 	text *C.char,
 	file *C.char,
 	function *C.char,
@@ -129,7 +129,7 @@ func mhkvGoLogCallback(
 func mhkvGoIntegrityFailureCallback(
 	handle C.uintptr_t,
 	id *C.char,
-	kind C.swiftmmkv_integrity_failure_kind,
+	kind C.mhkv_integrity_failure_kind,
 ) {
 	state := cgo.Handle(handle).Value().(*callbackBox[IntegrityFailureCallback])
 	if state.fn == nil {

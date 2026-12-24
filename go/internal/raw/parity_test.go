@@ -15,10 +15,10 @@ import (
 
 func readHeaderWithoutComments(t *testing.T) string {
 	t.Helper()
-	path := filepath.Join("..", "..", "..", "swift", "Sources", "CSwiftMMKV", "include", "swiftmmkv.h")
+	path := filepath.Join("..", "..", "..", "swift", "Sources", "CMHKV", "include", "mhkv.h")
 	data, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("read swiftmmkv.h: %v", err)
+		t.Fatalf("read mhkv.h: %v", err)
 	}
 	var lines []string
 	for _, line := range strings.Split(string(data), "\n") {
@@ -31,8 +31,8 @@ func readHeaderWithoutComments(t *testing.T) string {
 }
 
 func cIdentToGo(cName string) string {
-	trimmed := strings.TrimPrefix(cName, "swiftmmkv_")
-	trimmed = strings.TrimPrefix(trimmed, "SWIFTMMKV_")
+	trimmed := strings.TrimPrefix(cName, "mhkv_")
+	trimmed = strings.TrimPrefix(trimmed, "MHKV_")
 	if trimmed == "ABI_VERSION" {
 		return "ABI_VERSION"
 	}
@@ -115,11 +115,11 @@ func TestHeaderParity(t *testing.T) {
 	header := readHeaderWithoutComments(t)
 	funcs, consts, types := parseRawExports(t)
 
-	// 1. Every swiftmmkv_* function in swiftmmkv.h must be wrapped in raw.
-	funcRe := regexp.MustCompile(`(?ms)^[A-Za-z_][A-Za-z0-9_ ]*?[ *]+(?:_Nonnull |_Nullable )?(swiftmmkv_[a-z0-9_]+)\([^;{]*?\);`)
+	// 1. Every mhkv_* function in mhkv.h must be wrapped in raw.
+	funcRe := regexp.MustCompile(`(?ms)^[A-Za-z_][A-Za-z0-9_ ]*?[ *]+(?:_Nonnull |_Nullable )?(mhkv_[a-z0-9_]+)\([^;{]*?\);`)
 	funcMatches := funcRe.FindAllStringSubmatch(header, -1)
 	if len(funcMatches) < 80 {
-		t.Fatalf("expected >80 functions in swiftmmkv.h, parsed %d", len(funcMatches))
+		t.Fatalf("expected >80 functions in mhkv.h, parsed %d", len(funcMatches))
 	}
 	for _, m := range funcMatches {
 		cName := m[1]
@@ -129,11 +129,11 @@ func TestHeaderParity(t *testing.T) {
 		}
 	}
 
-	// 2. Every #define SWIFTMMKV_* constant (with a value, skipping header guards) must be exposed in raw.
-	constRe := regexp.MustCompile(`(?m)^#define (SWIFTMMKV_[A-Z0-9_]+)[ \t]+\S`)
+	// 2. Every #define MHKV_* constant (with a value, skipping header guards) must be exposed in raw.
+	constRe := regexp.MustCompile(`(?m)^#define (MHKV_[A-Z0-9_]+)[ \t]+\S`)
 	constMatches := constRe.FindAllStringSubmatch(header, -1)
 	if len(constMatches) < 30 {
-		t.Fatalf("expected >30 constants in swiftmmkv.h, parsed %d", len(constMatches))
+		t.Fatalf("expected >30 constants in mhkv.h, parsed %d", len(constMatches))
 	}
 	for _, m := range constMatches {
 		cName := m[1]
@@ -143,9 +143,9 @@ func TestHeaderParity(t *testing.T) {
 		}
 	}
 
-	// 3. Every typedef swiftmmkv_* (scalars, structs, callbacks) must be exposed in raw.
-	typedefRe := regexp.MustCompile(`(?m)\b(swiftmmkv_[a-z0-9_]+)\s*;`)
-	callbackRe := regexp.MustCompile(`(?ms)typedef [a-z_ ]+? ?\(\*(swiftmmkv_[a-z0-9_]+)\)\([^;]*?\);`)
+	// 3. Every typedef mhkv_* (scalars, structs, callbacks) must be exposed in raw.
+	typedefRe := regexp.MustCompile(`(?m)\b(mhkv_[a-z0-9_]+)\s*;`)
+	callbackRe := regexp.MustCompile(`(?ms)typedef [a-z_ ]+? ?\(\*(mhkv_[a-z0-9_]+)\)\([^;]*?\);`)
 	seenTypes := map[string]bool{}
 	for _, m := range typedefRe.FindAllStringSubmatch(header, -1) {
 		seenTypes[m[1]] = true
@@ -154,7 +154,7 @@ func TestHeaderParity(t *testing.T) {
 		seenTypes[m[1]] = true
 	}
 	if len(seenTypes) < 14 {
-		t.Fatalf("expected >=14 typedefs in swiftmmkv.h, parsed %d", len(seenTypes))
+		t.Fatalf("expected >=14 typedefs in mhkv.h, parsed %d", len(seenTypes))
 	}
 	for cName := range seenTypes {
 		goName := cIdentToGo(cName)
