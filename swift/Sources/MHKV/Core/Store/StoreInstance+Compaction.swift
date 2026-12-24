@@ -37,7 +37,7 @@ extension StoreInstance {
       // Only rewrite if at least a quarter of the file can be reclaimed. Keep capacity
       // for the next burst and use the same journal ordering as a foreground rewrite.
       let prepared = state.prepareEncode()
-      guard state.actualSize - prepared.totalSize >= state.file.size / 4 else { return }
+      guard state.canReclaimQuarterOfFile(with: prepared) else { return }
       if !state.doFullWriteBack(prepared) {
         Log.warning("[\(self.id)] idle compaction failed")
       }
@@ -46,6 +46,10 @@ extension StoreInstance {
 }
 
 extension StoreState {
+  func canReclaimQuarterOfFile(with prepared: PreparedData) -> Bool {
+    self.actualSize - prepared.totalSize >= self.file.size / 4
+  }
+
   fileprivate var isCompactionCandidate: Bool {
     !self.needLoadFromFile && !self.hasFullWriteback && !self.hasUndecodableData
       && self.isFileValid && self.indexCount > 0

@@ -377,9 +377,11 @@ extension StoreState {
 
   /// Grows the file if the rewritten data, `newSize` more bytes, and room for future writes would
   /// not fit, then rewrites it (`expandAndWriteBack`).
-  mutating func expandAndWriteBack(_ newSize: Int, _ prepared: PreparedData, needSync: Bool = true)
-    -> Bool
-  {
+  private mutating func expandAndWriteBack(
+    _ newSize: Int,
+    _ prepared: PreparedData,
+    needSync: Bool = true
+  ) -> Bool {
     var fileSize = self.file.size
     let sizeOfDic = prepared.totalSize
     let maxSize = Int.max
@@ -396,6 +398,7 @@ extension StoreState {
       futureUsage = avgItemSize * futureItemCount
     }
     let expectedUsage = lenNeeded + futureUsage
+    var nextGrowthDeadline: MonotonicInstant?
     // Double the file when the rewrite would not fit, or would leave too little room.
     if lenNeeded >= fileSize || (needSync && expectedUsage >= fileSize) {
       repeat {
@@ -406,8 +409,33 @@ extension StoreState {
         fileSize *= 2
       } while expectedUsage >= fileSize
       guard self.file.truncate(to: fileSize), self.checkFileValid() else { return false }
+    } else if needSync && fileSize < self.adaptiveGrowthLimit
+      && self.crypter == nil && !self.enableKeyExpire
+      && self.canReclaimQuarterOfFile(with: prepared)
+    {
+      // Grow only if this is the second qualifying compaction within one second.
+      let now = MonotonicInstant.now()
+      if let deadline = self.adaptiveGrowthDeadline, now < deadline {
+        guard self.growForCompaction() else { return false }
+      } else {
+        nextGrowthDeadline = now.advanced(byNanoseconds: 1_000_000_000)
+      }
     }
-    return self.doFullWriteBack(prepared, needSync: needSync)
+
+    guard self.doFullWriteBack(prepared, needSync: needSync) else { return false }
+    self.adaptiveGrowthDeadline = nextGrowthDeadline
+    return true
+  }
+
+  /// A denied extension can still compact in place. If remapping failed, the next
+  /// operation must reload the store before using its index.
+  private mutating func growForCompaction() -> Bool {
+    let target = min(self.file.size * 2, self.adaptiveGrowthLimit)
+    if self.file.truncate(to: target) { return true }
+    self.file.cleanMayflyFD()
+    if self.checkFileValid() { return true }
+    self.invalidateLoad()
+    return false
   }
 
   // MARK: - Full write-back
@@ -454,6 +482,8 @@ extension StoreState {
     encryption: WriteBackEncryption = .current,
     needSync: Bool = true
   ) -> Bool {
+    // Any intervening rewrite, including an idle compaction, breaks the pair.
+    self.adaptiveGrowthDeadline = nil
     let totalSize = prepared.totalSize
     // There are no previous records to protect on the first write.
     let journal: RewriteJournal?
@@ -692,6 +722,7 @@ extension StoreState {
     defer { self.unlockProcess(.exclusive) }
     self.checkLoadData(checkingFileSize: true)
     guard self.checkFileValid() else { return }
+    self.adaptiveGrowthDeadline = nil
     if self.actualSize == 0 {
       self.clearAll()
       return
