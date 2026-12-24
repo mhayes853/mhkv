@@ -292,8 +292,12 @@ extension MMKVStore {
   ) -> [String: V] {
     self.instance.withExclusiveLock {
       var values = [String: V]()
-      for key in keys where values[key] == nil {
-        values[key] = self.instance.value(forKey: key, as: type)
+      for key in keys {
+        guard let value = self.instance.value(forKey: key, as: type) else { continue }
+        // Keeps the first value, which is the one of the key that the dictionary holds.
+        if let first = values.updateValue(value, forKey: key) {
+          values[key] = first
+        }
       }
       return values
     }

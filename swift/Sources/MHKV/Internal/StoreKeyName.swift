@@ -18,9 +18,13 @@ struct StoreKeyName: Hashable, Sendable {
 extension String {
   /// Whether this and `other` are the same key to MMKV.
   func hasSameBytes(as other: String) -> Bool {
-    withKeyBytes(self) { bytes in
+    guard self.utf8.count == other.utf8.count else { return false }
+    return withKeyBytes(self) { bytes in
       withKeyBytes(other) { otherBytes in
-        bytes.count == otherBytes.count && bytes.elementsEqual(otherBytes)
+        guard let base = bytes.baseAddress, let otherBase = otherBytes.baseAddress else {
+          return true
+        }
+        return rawBytesEqual(base, otherBase, count: bytes.count)
       }
     }
   }
