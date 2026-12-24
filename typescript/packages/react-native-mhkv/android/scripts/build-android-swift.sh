@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds SwiftMMKVCDynamic for Android and copies it, along with the Swift runtime libraries it
+# Builds MHKVCDynamic for Android and copies it, along with the Swift runtime libraries it
 # needs, into android/src/main/jniLibs/<abi>/ so Gradle & CMake can link and package it.
 #
 # Usage: android/scripts/build-android-swift.sh [arm64-v8a|x86_64]
@@ -23,9 +23,9 @@ include_dir="$pkg_root/android/src/main/cpp/include"
 
 read -r major minor < <("$swift" --version 2>&1 | sed -n 's/.*Swift version \([0-9]*\)\.\([0-9]*\).*/\1 \2/p')
 if [ -n "${SWIFT_SDK:-}" ] && { [ "${major:-0}" -gt 6 ] || [ "${minor:-0}" -ge 4 ]; }; then
-  build=("$swift" build --package-path "$repo_root" -c release --disable-default-traits --product SwiftMMKVCDynamic --swift-sdk "$SWIFT_SDK" --triple "$triple")
+  build=("$swift" build --package-path "$repo_root" -c release --disable-default-traits --product MHKVCDynamic --swift-sdk "$SWIFT_SDK" --triple "$triple")
 else
-  build=("$swift" build --package-path "$repo_root" -c release --disable-default-traits --product SwiftMMKVCDynamic --swift-sdk "$triple")
+  build=("$swift" build --package-path "$repo_root" -c release --disable-default-traits --product MHKVCDynamic --swift-sdk "$triple")
 fi
 "${build[@]}"
 products=$("${build[@]}" --show-bin-path)
@@ -41,10 +41,10 @@ readelf=$(find "$sdk/ndk/$ndk" -name llvm-readelf 2> /dev/null | head -1 || true
 
 rm -rf "$output"
 mkdir -p "$output" "$include_dir"
-cp "$products/libSwiftMMKVCDynamic.so" "$output/"
-cp "$repo_root/swift/Sources/CSwiftMMKV/include/swiftmmkv.h" "$include_dir/swiftmmkv.h"
+cp "$products/libMHKVCDynamic.so" "$output/"
+cp "$repo_root/swift/Sources/CMHKV/include/mhkv.h" "$include_dir/mhkv.h"
 
-pending=("$output/libSwiftMMKVCDynamic.so")
+pending=("$output/libMHKVCDynamic.so")
 while [ "${#pending[@]}" -gt 0 ]; do
   library="${pending[0]}"
   pending=("${pending[@]:1}")

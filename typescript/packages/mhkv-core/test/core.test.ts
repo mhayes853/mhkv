@@ -6,7 +6,7 @@ import {
   Key,
   MMKVError,
   Mode,
-  SWIFTMMKV_ABI_VERSION,
+  MHKV_ABI_VERSION,
   type StandardSchemaV1,
   type StoreHandle,
   type SubscriptionHandle,
@@ -15,14 +15,14 @@ import {
   type RawChangeBatch,
 } from '../src/index.js';
 import {
-  SWIFTMMKV_CHANGE_LOCAL_KEYS,
-  SWIFTMMKV_CHANGE_WHOLE_STORE,
-  SWIFTMMKV_SYNC_FAILED,
-  SWIFTMMKV_WHOLE_STORE_REASON_CLOSED,
-  SWIFTMMKV_WHOLE_STORE_REASON_NONE,
-  SWIFTMMKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP,
-  SWIFTMMKV_WHOLE_STORE_REASON_RESUMED,
-  SWIFTMMKV_WRONG_ENCRYPTION_KEY,
+  MHKV_CHANGE_LOCAL_KEYS,
+  MHKV_CHANGE_WHOLE_STORE,
+  MHKV_SYNC_FAILED,
+  MHKV_WHOLE_STORE_REASON_CLOSED,
+  MHKV_WHOLE_STORE_REASON_NONE,
+  MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP,
+  MHKV_WHOLE_STORE_REASON_RESUMED,
+  MHKV_WRONG_ENCRYPTION_KEY,
 } from '../src/raw.js';
 
 /** Minimal mock backend for testing mhkv-core invariants independent of native code. */
@@ -37,7 +37,7 @@ function createMockRaw(overrides?: Partial<MHKVRaw>): MHKVRaw {
 
   const notifyWholeStore = (wholeStoreReason: number, isExternal: boolean) => {
     for (const l of [...listeners]) {
-      l({ kind: SWIFTMMKV_CHANGE_WHOLE_STORE, wholeStoreReason, isExternal, keys: [] });
+      l({ kind: MHKV_CHANGE_WHOLE_STORE, wholeStoreReason, isExternal, keys: [] });
     }
   };
 
@@ -47,8 +47,8 @@ function createMockRaw(overrides?: Partial<MHKVRaw>): MHKVRaw {
       return;
     }
     const batch: RawChangeBatch = {
-      kind: SWIFTMMKV_CHANGE_LOCAL_KEYS,
-      wholeStoreReason: SWIFTMMKV_WHOLE_STORE_REASON_NONE,
+      kind: MHKV_CHANGE_LOCAL_KEYS,
+      wholeStoreReason: MHKV_WHOLE_STORE_REASON_NONE,
       isExternal: false,
       keys,
     };
@@ -58,138 +58,138 @@ function createMockRaw(overrides?: Partial<MHKVRaw>): MHKVRaw {
   };
 
   const mock: MHKVRaw = {
-    swiftmmkv_abi_version: () => SWIFTMMKV_ABI_VERSION,
-    swiftmmkv_status_message: (s) => `status-${s}`,
-    swiftmmkv_expiry_never: () => 1n,
-    swiftmmkv_expiry_after: (sec) => BigInt(Math.max(1, Math.ceil(sec))),
-    swiftmmkv_expiry_at: (sec) => BigInt(Math.max(1, Math.ceil(sec))),
+    mhkv_abi_version: () => MHKV_ABI_VERSION,
+    mhkv_status_message: (s) => `status-${s}`,
+    mhkv_expiry_never: () => 1n,
+    mhkv_expiry_after: (sec) => BigInt(Math.max(1, Math.ceil(sec))),
+    mhkv_expiry_at: (sec) => BigInt(Math.max(1, Math.ceil(sec))),
 
-    swiftmmkv_external_changes_notifications_only: () => 1n,
-    swiftmmkv_external_changes_polling: () => 2n,
-    swiftmmkv_external_changes_manual: () => 3n,
+    mhkv_external_changes_notifications_only: () => 1n,
+    mhkv_external_changes_polling: () => 2n,
+    mhkv_external_changes_manual: () => 3n,
 
-    swiftmmkv_configuration_create: () => ({}) as ConfigurationHandle,
-    swiftmmkv_configuration_create_temporary: () => ({}) as ConfigurationHandle,
-    swiftmmkv_configuration_destroy: () => {},
-    swiftmmkv_configuration_set_id: () => {},
-    swiftmmkv_configuration_set_directory: () => {},
-    swiftmmkv_configuration_directory: () => '/tmp/mock-mmkv',
-    swiftmmkv_configuration_set_mode: () => {},
-    swiftmmkv_configuration_set_read_only: () => {},
-    swiftmmkv_configuration_set_encryption: () => {},
-    swiftmmkv_configuration_set_expected_capacity: () => {},
-    swiftmmkv_configuration_set_recovery: () => {},
-    swiftmmkv_configuration_set_file_protection: () => {},
-    swiftmmkv_configuration_set_compare_before_set: () => {},
-    swiftmmkv_configuration_set_item_size_limit: () => {},
-    swiftmmkv_configuration_set_default_expiry: () => {},
-    swiftmmkv_configuration_set_external_changes: () => {},
+    mhkv_configuration_create: () => ({}) as ConfigurationHandle,
+    mhkv_configuration_create_temporary: () => ({}) as ConfigurationHandle,
+    mhkv_configuration_destroy: () => {},
+    mhkv_configuration_set_id: () => {},
+    mhkv_configuration_set_directory: () => {},
+    mhkv_configuration_directory: () => '/tmp/mock-mmkv',
+    mhkv_configuration_set_mode: () => {},
+    mhkv_configuration_set_read_only: () => {},
+    mhkv_configuration_set_encryption: () => {},
+    mhkv_configuration_set_expected_capacity: () => {},
+    mhkv_configuration_set_recovery: () => {},
+    mhkv_configuration_set_file_protection: () => {},
+    mhkv_configuration_set_compare_before_set: () => {},
+    mhkv_configuration_set_item_size_limit: () => {},
+    mhkv_configuration_set_default_expiry: () => {},
+    mhkv_configuration_set_external_changes: () => {},
 
-    swiftmmkv_store_open: () => ({ status: 0, store: {} as StoreHandle }),
-    swiftmmkv_store_destroy: () => {},
+    mhkv_store_open: () => ({ status: 0, store: {} as StoreHandle }),
+    mhkv_store_destroy: () => {},
 
-    swiftmmkv_store_set_bool: (_s, k, v) => {
+    mhkv_store_set_bool: (_s, k, v) => {
       if (closed || suspended) return false;
       data.set(k, v);
       notify([k]);
       return true;
     },
-    swiftmmkv_store_set_int32: (_s, k, v) => {
+    mhkv_store_set_int32: (_s, k, v) => {
       if (closed || suspended) return false;
       data.set(k, v | 0);
       notify([k]);
       return true;
     },
-    swiftmmkv_store_set_uint32: (_s, k, v) => {
+    mhkv_store_set_uint32: (_s, k, v) => {
       if (closed || suspended) return false;
       data.set(k, v >>> 0);
       notify([k]);
       return true;
     },
-    swiftmmkv_store_set_int64: (_s, k, v) => {
+    mhkv_store_set_int64: (_s, k, v) => {
       if (closed || suspended) return false;
       data.set(k, v);
       notify([k]);
       return true;
     },
-    swiftmmkv_store_set_uint64: (_s, k, v) => {
+    mhkv_store_set_uint64: (_s, k, v) => {
       if (closed || suspended) return false;
       data.set(k, v);
       notify([k]);
       return true;
     },
-    swiftmmkv_store_set_float: (_s, k, v) => {
+    mhkv_store_set_float: (_s, k, v) => {
       if (closed || suspended) return false;
       data.set(k, Math.fround(v));
       notify([k]);
       return true;
     },
-    swiftmmkv_store_set_double: (_s, k, v) => {
+    mhkv_store_set_double: (_s, k, v) => {
       if (closed || suspended) return false;
       data.set(k, v);
       notify([k]);
       return true;
     },
-    swiftmmkv_store_set_string: (_s, k, v) => {
+    mhkv_store_set_string: (_s, k, v) => {
       if (closed || suspended) return false;
       data.set(k, v);
       notify([k]);
       return true;
     },
-    swiftmmkv_store_set_bytes: (_s, k, v) => {
+    mhkv_store_set_bytes: (_s, k, v) => {
       if (closed || suspended) return false;
       data.set(k, new Uint8Array(v));
       notify([k]);
       return true;
     },
-    swiftmmkv_store_set_strings: (_s, k, v) => {
+    mhkv_store_set_strings: (_s, k, v) => {
       if (closed || suspended) return false;
       data.set(k, [...v]);
       notify([k]);
       return true;
     },
 
-    swiftmmkv_store_get_bool: (_s, k) => (closed || suspended ? undefined : (data.get(k) as boolean | undefined)),
-    swiftmmkv_store_get_int32: (_s, k) => (closed || suspended ? undefined : (data.get(k) as number | undefined)),
-    swiftmmkv_store_get_uint32: (_s, k) => (closed || suspended ? undefined : (data.get(k) as number | undefined)),
-    swiftmmkv_store_get_int64: (_s, k) => (closed || suspended ? undefined : (data.get(k) as bigint | undefined)),
-    swiftmmkv_store_get_uint64: (_s, k) => (closed || suspended ? undefined : (data.get(k) as bigint | undefined)),
-    swiftmmkv_store_get_float: (_s, k) => (closed || suspended ? undefined : (data.get(k) as number | undefined)),
-    swiftmmkv_store_get_double: (_s, k) => (closed || suspended ? undefined : (data.get(k) as number | undefined)),
-    swiftmmkv_store_value_size: (_s, k) => {
+    mhkv_store_get_bool: (_s, k) => (closed || suspended ? undefined : (data.get(k) as boolean | undefined)),
+    mhkv_store_get_int32: (_s, k) => (closed || suspended ? undefined : (data.get(k) as number | undefined)),
+    mhkv_store_get_uint32: (_s, k) => (closed || suspended ? undefined : (data.get(k) as number | undefined)),
+    mhkv_store_get_int64: (_s, k) => (closed || suspended ? undefined : (data.get(k) as bigint | undefined)),
+    mhkv_store_get_uint64: (_s, k) => (closed || suspended ? undefined : (data.get(k) as bigint | undefined)),
+    mhkv_store_get_float: (_s, k) => (closed || suspended ? undefined : (data.get(k) as number | undefined)),
+    mhkv_store_get_double: (_s, k) => (closed || suspended ? undefined : (data.get(k) as number | undefined)),
+    mhkv_store_value_size: (_s, k) => {
       if (closed || suspended || !data.has(k)) return undefined;
       const v = data.get(k);
       if (typeof v === 'string') return Buffer.byteLength(v);
       if (v instanceof Uint8Array) return v.byteLength;
       return 0;
     },
-    swiftmmkv_store_get_string: (_s, k) => (closed || suspended ? undefined : (data.get(k) as string | undefined)),
-    swiftmmkv_store_get_bytes: (_s, k) => {
+    mhkv_store_get_string: (_s, k) => (closed || suspended ? undefined : (data.get(k) as string | undefined)),
+    mhkv_store_get_bytes: (_s, k) => {
       if (closed || suspended) return undefined;
       const v = data.get(k) as Uint8Array | undefined;
       return v ? new Uint8Array(v) : undefined;
     },
-    swiftmmkv_store_get_strings: (_s, k) => {
+    mhkv_store_get_strings: (_s, k) => {
       if (closed || suspended) return undefined;
       const v = data.get(k) as string[] | undefined;
       return v ? [...v] : undefined;
     },
 
-    swiftmmkv_store_contains: (_s, k) => !closed && !suspended && data.has(k),
-    swiftmmkv_store_count: () => (closed || suspended ? 0 : data.size),
-    swiftmmkv_store_keys: () => (closed || suspended ? [] : [...data.keys()]),
-    swiftmmkv_store_keys_under: (_s, prefix, sep) => {
+    mhkv_store_contains: (_s, k) => !closed && !suspended && data.has(k),
+    mhkv_store_count: () => (closed || suspended ? 0 : data.size),
+    mhkv_store_keys: () => (closed || suspended ? [] : [...data.keys()]),
+    mhkv_store_keys_under: (_s, prefix, sep) => {
       if (closed || suspended) return [];
       const s = sep ?? '.';
       return [...data.keys()].filter((k) => k === prefix || k.startsWith(prefix + s));
     },
-    swiftmmkv_store_remove: (_s, k) => {
+    mhkv_store_remove: (_s, k) => {
       if (closed || suspended) return false;
       const existed = data.delete(k);
       if (existed) notify([k]);
       return existed;
     },
-    swiftmmkv_store_remove_many: (_s, keys) => {
+    mhkv_store_remove_many: (_s, keys) => {
       if (closed || suspended) return;
       const removed: string[] = [];
       for (const k of keys) {
@@ -197,7 +197,7 @@ function createMockRaw(overrides?: Partial<MHKVRaw>): MHKVRaw {
       }
       if (removed.length > 0) notify(removed);
     },
-    swiftmmkv_store_remove_under: (_s, prefix, sep) => {
+    mhkv_store_remove_under: (_s, prefix, sep) => {
       if (closed || suspended) return;
       const s = sep ?? '.';
       const removed: string[] = [];
@@ -209,21 +209,21 @@ function createMockRaw(overrides?: Partial<MHKVRaw>): MHKVRaw {
       }
       if (removed.length > 0) notify(removed);
     },
-    swiftmmkv_store_remove_all: () => {
+    mhkv_store_remove_all: () => {
       if (closed || suspended) return;
       const keys = [...data.keys()];
       data.clear();
       if (keys.length > 0) notify(keys);
     },
-    swiftmmkv_store_import_all: () => 0,
+    mhkv_store_import_all: () => 0,
 
-    swiftmmkv_store_with_exclusive_lock: (s, body) => body(s),
-    swiftmmkv_store_lock_exclusive: () => {
+    mhkv_store_with_exclusive_lock: (s, body) => body(s),
+    mhkv_store_lock_exclusive: () => {
       if (closed || suspended) return false;
       lockDepth += 1;
       return true;
     },
-    swiftmmkv_store_unlock_exclusive: () => {
+    mhkv_store_unlock_exclusive: () => {
       if (lockDepth === 0) return false;
       lockDepth -= 1;
       if (lockDepth === 0 && deferredKeys.size > 0) {
@@ -234,23 +234,23 @@ function createMockRaw(overrides?: Partial<MHKVRaw>): MHKVRaw {
       return true;
     },
 
-    swiftmmkv_change_batch_has_change_candidate: (batch, key) =>
-      batch.kind === SWIFTMMKV_CHANGE_WHOLE_STORE || batch.keys.includes(key),
-    swiftmmkv_change_batch_has_change_candidates_under: (batch, prefix, sep) =>
-      batch.kind === SWIFTMMKV_CHANGE_WHOLE_STORE ||
+    mhkv_change_batch_has_change_candidate: (batch, key) =>
+      batch.kind === MHKV_CHANGE_WHOLE_STORE || batch.keys.includes(key),
+    mhkv_change_batch_has_change_candidates_under: (batch, prefix, sep) =>
+      batch.kind === MHKV_CHANGE_WHOLE_STORE ||
       batch.keys.some((k) => k === prefix || k.startsWith(prefix + (sep ?? '.'))),
-    swiftmmkv_subscription_cancel: (sub) => {
+    mhkv_subscription_cancel: (sub) => {
       if (sub) {
         listeners.delete(sub as unknown as (batch: RawChangeBatch) => void);
       }
     },
-    swiftmmkv_store_subscribe: (_s, onChange) => {
+    mhkv_store_subscribe: (_s, onChange) => {
       listeners.add(onChange);
       return onChange as unknown as SubscriptionHandle;
     },
-    swiftmmkv_store_subscribe_key: (_s, key, onChange) => {
+    mhkv_store_subscribe_key: (_s, key, onChange) => {
       const wrapped = (batch: RawChangeBatch) => {
-        if (batch.kind === SWIFTMMKV_CHANGE_WHOLE_STORE) {
+        if (batch.kind === MHKV_CHANGE_WHOLE_STORE) {
           onChange(batch);
         } else if (batch.keys.includes(key)) {
           onChange({ ...batch, keys: [key] });
@@ -259,11 +259,11 @@ function createMockRaw(overrides?: Partial<MHKVRaw>): MHKVRaw {
       listeners.add(wrapped);
       return wrapped as unknown as SubscriptionHandle;
     },
-    swiftmmkv_store_subscribe_under: (_s, prefix, sep, onChange) => {
+    mhkv_store_subscribe_under: (_s, prefix, sep, onChange) => {
       const s = sep ?? '.';
       const wrapped = (batch: RawChangeBatch) => {
         const matched = batch.keys.filter((k) => k === prefix || k.startsWith(prefix + s));
-        if (batch.kind === SWIFTMMKV_CHANGE_WHOLE_STORE) {
+        if (batch.kind === MHKV_CHANGE_WHOLE_STORE) {
           onChange(batch);
         } else if (matched.length > 0) {
           onChange({ ...batch, keys: matched });
@@ -272,52 +272,52 @@ function createMockRaw(overrides?: Partial<MHKVRaw>): MHKVRaw {
       listeners.add(wrapped);
       return wrapped as unknown as SubscriptionHandle;
     },
-    swiftmmkv_store_check_for_external_changes: () => {},
+    mhkv_store_check_for_external_changes: () => {},
 
-    swiftmmkv_store_is_suspended: () => suspended,
-    swiftmmkv_store_suspend: () => {
+    mhkv_store_is_suspended: () => suspended,
+    mhkv_store_suspend: () => {
       suspended = true;
     },
-    swiftmmkv_store_resume: () => {
+    mhkv_store_resume: () => {
       suspended = false;
-      notifyWholeStore(SWIFTMMKV_WHOLE_STORE_REASON_RESUMED, true);
+      notifyWholeStore(MHKV_WHOLE_STORE_REASON_RESUMED, true);
     },
-    swiftmmkv_store_is_closed: () => closed,
-    swiftmmkv_store_close: () => {
+    mhkv_store_is_closed: () => closed,
+    mhkv_store_close: () => {
       if (closed) return;
       closed = true;
-      notifyWholeStore(SWIFTMMKV_WHOLE_STORE_REASON_CLOSED, false);
+      notifyWholeStore(MHKV_WHOLE_STORE_REASON_CLOSED, false);
     },
 
-    swiftmmkv_store_byte_size: () => 4096,
-    swiftmmkv_store_used_byte_size: () => 128,
-    swiftmmkv_store_trim: () => {},
-    swiftmmkv_store_release_memory: () => {},
-    swiftmmkv_store_sync: () => 0,
-    swiftmmkv_store_is_expiry_enabled: () => false,
-    swiftmmkv_store_disable_expiry: () => 0,
-    swiftmmkv_store_rekey: () => 0,
-    swiftmmkv_store_back_up: () => 0,
-    swiftmmkv_store_restore: () => {
-      notifyWholeStore(SWIFTMMKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP, false);
+    mhkv_store_byte_size: () => 4096,
+    mhkv_store_used_byte_size: () => 128,
+    mhkv_store_trim: () => {},
+    mhkv_store_release_memory: () => {},
+    mhkv_store_sync: () => 0,
+    mhkv_store_is_expiry_enabled: () => false,
+    mhkv_store_disable_expiry: () => 0,
+    mhkv_store_rekey: () => 0,
+    mhkv_store_back_up: () => 0,
+    mhkv_store_restore: () => {
+      notifyWholeStore(MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP, false);
       return { status: 0, restored: true };
     },
 
-    swiftmmkv_directory_contains_store: () => false,
-    swiftmmkv_directory_is_store_valid: () => false,
-    swiftmmkv_directory_remove_store: () => ({ status: 0, removed: false }),
-    swiftmmkv_directory_remove_all_stores: () => ({ status: 0, count: 0 }),
-    swiftmmkv_directory_back_up_store: () => ({ status: 0, backedUp: false }),
-    swiftmmkv_directory_back_up_all_stores: () => ({ status: 0, count: 0 }),
-    swiftmmkv_directory_restore_store: () => ({ status: 0, restored: false }),
-    swiftmmkv_directory_restore_all_stores: () => ({ status: 0, count: 0 }),
+    mhkv_directory_contains_store: () => false,
+    mhkv_directory_is_store_valid: () => false,
+    mhkv_directory_remove_store: () => ({ status: 0, removed: false }),
+    mhkv_directory_remove_all_stores: () => ({ status: 0, count: 0 }),
+    mhkv_directory_back_up_store: () => ({ status: 0, backedUp: false }),
+    mhkv_directory_back_up_all_stores: () => ({ status: 0, count: 0 }),
+    mhkv_directory_restore_store: () => ({ status: 0, restored: false }),
+    mhkv_directory_restore_all_stores: () => ({ status: 0, count: 0 }),
 
-    swiftmmkv_log_minimum_level: () => logLevel,
-    swiftmmkv_log_set_minimum_level: (l) => {
+    mhkv_log_minimum_level: () => logLevel,
+    mhkv_log_set_minimum_level: (l) => {
       logLevel = l;
     },
-    swiftmmkv_log_set_handler: () => {},
-    swiftmmkv_subscribe_to_integrity_failures: () => ({}) as SubscriptionHandle,
+    mhkv_log_set_handler: () => {},
+    mhkv_subscribe_to_integrity_failures: () => ({}) as SubscriptionHandle,
     ...overrides,
   };
 
@@ -325,7 +325,7 @@ function createMockRaw(overrides?: Partial<MHKVRaw>): MHKVRaw {
 }
 
 test('createMHKV rejects ABI version mismatch', () => {
-  const badRaw = createMockRaw({ swiftmmkv_abi_version: () => SWIFTMMKV_ABI_VERSION + 99 });
+  const badRaw = createMockRaw({ mhkv_abi_version: () => MHKV_ABI_VERSION + 99 });
   assert.throws(() => createMHKV(badRaw), /ABI version mismatch/);
 });
 
@@ -437,7 +437,7 @@ test('withExclusiveLock guards against close, suspend, async callbacks, and unlo
 
   // Unlock returning false after lock succeeded must report an error.
   const badUnlockClient = createMHKV(
-    createMockRaw({ swiftmmkv_store_unlock_exclusive: () => false }),
+    createMockRaw({ mhkv_store_unlock_exclusive: () => false }),
   );
   const badStore = badUnlockClient.open({ directory: '/tmp/test2', mode: Mode.SINGLE_PROCESS });
   assert.throws(() => badStore.withExclusiveLock(() => 'ok'), /unlock_exclusive returned false/);
@@ -485,12 +485,12 @@ test('changes() yields no keys once a batch that may have changed any key is mer
 });
 
 test('sync() and integrity failures map the statuses and kinds of version 3', () => {
-  let status: number = SWIFTMMKV_SYNC_FAILED;
+  let status: number = MHKV_SYNC_FAILED;
   const client = createMHKV(
     createMockRaw({
-      swiftmmkv_store_sync: () => status,
-      swiftmmkv_store_open: () => ({ status: SWIFTMMKV_WRONG_ENCRYPTION_KEY, store: null }),
-      swiftmmkv_subscribe_to_integrity_failures: (onFailure) => {
+      mhkv_store_sync: () => status,
+      mhkv_store_open: () => ({ status: MHKV_WRONG_ENCRYPTION_KEY, store: null }),
+      mhkv_subscribe_to_integrity_failures: (onFailure) => {
         for (const kind of [0, 1, 2]) onFailure('id', kind);
         return {} as SubscriptionHandle;
       },
@@ -501,7 +501,7 @@ test('sync() and integrity failures map the statuses and kinds of version 3', ()
     (err: unknown) => err instanceof MMKVError && err.code === 'wrong-encryption-key',
   );
 
-  const store = createMHKV(createMockRaw({ swiftmmkv_store_sync: () => status })).open({
+  const store = createMHKV(createMockRaw({ mhkv_store_sync: () => status })).open({
     directory: '/tmp/test',
     mode: Mode.SINGLE_PROCESS,
   });

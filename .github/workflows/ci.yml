@@ -206,7 +206,7 @@ jobs:
           cache-dependency-path: typescript/package-lock.json
 
       - name: Name the directory the two languages share stores in
-        run: echo "SWIFTMMKV_INTEROP_DIRECTORY=$RUNNER_TEMP/swiftmmkv-interop" >> "$GITHUB_ENV"
+        run: echo "MHKV_INTEROP_DIRECTORY=$RUNNER_TEMP/mhkv-interop" >> "$GITHUB_ENV"
 
       - name: Write stores from Swift for TypeScript to read
         run: swift test --filter BindingInteropTests
@@ -227,15 +227,15 @@ jobs:
 
       - name: Read the stores TypeScript wrote from Swift
         env:
-          SWIFTMMKV_INTEROP_BINDING_STORES: written-by-typescript
+          MHKV_INTEROP_BINDING_STORES: written-by-typescript
         run: swift test --filter BindingInteropTests
 
       - uses: actions/upload-artifact@v4
         with:
           name: node-mhkv-linux
           path: |
-            typescript/packages/node-mhkv/lib/libswiftmmkv.so
-            typescript/packages/node-mhkv/lib/swiftmmkv.h
+            typescript/packages/node-mhkv/lib/libmhkv.so
+            typescript/packages/node-mhkv/lib/mhkv.h
             typescript/packages/node-mhkv/native/build/mhkv.node
           if-no-files-found: error
 
@@ -288,7 +288,7 @@ jobs:
           cache-dependency-path: typescript/package-lock.json
 
       - name: Name the directory the two languages share stores in
-        run: echo "SWIFTMMKV_INTEROP_DIRECTORY=$RUNNER_TEMP/swiftmmkv-interop" >> "$GITHUB_ENV"
+        run: echo "MHKV_INTEROP_DIRECTORY=$RUNNER_TEMP/mhkv-interop" >> "$GITHUB_ENV"
 
       - name: Write stores from Swift for TypeScript to read
         run: swift test --filter BindingInteropTests
@@ -305,9 +305,9 @@ jobs:
           npm test
 
       # macOS provides the Swift runtime; the library must depend only on system libraries.
-      - name: Check libswiftmmkv.dylib needs nothing outside system libraries
+      - name: Check libmhkv.dylib needs nothing outside system libraries
         run: |
-          library=typescript/packages/node-mhkv/lib/libswiftmmkv.dylib
+          library=typescript/packages/node-mhkv/lib/libmhkv.dylib
           otool -L "$library"
           if otool -L "$library" | tail -n +3 | grep -v -E '^[[:space:]]*/(usr/lib|System)/'; then
             echo "The library needs a library that macOS does not provide." >&2
@@ -316,5 +316,5 @@ jobs:
 
       - name: Read the stores TypeScript wrote from Swift
         env:
-          SWIFTMMKV_INTEROP_BINDING_STORES: written-by-typescript
+          MHKV_INTEROP_BINDING_STORES: written-by-typescript
         run: swift test --filter BindingInteropTests

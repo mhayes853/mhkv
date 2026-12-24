@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "swiftmmkv.h"
+#include "mhkv.h"
 
 static const napi_type_tag TAG_CONFIG = {0x73776d6d6b766366ULL, 0x0000000000000001ULL};
 static const napi_type_tag TAG_STORE = {0x73776d6d6b767374ULL, 0x0000000000000002ULL};
@@ -17,117 +17,117 @@ static const napi_type_tag TAG_SUB = {0x73776d6d6b767362ULL, 0x0000000000000003U
 
 typedef struct MHKVApi {
   uint32_t (*abi_version)(void);
-  const char *(*status_message)(swiftmmkv_status);
-  swiftmmkv_expiry (*expiry_never)(void);
-  swiftmmkv_expiry (*expiry_after)(double);
-  swiftmmkv_expiry (*expiry_at)(double);
+  const char *(*status_message)(mhkv_status);
+  mhkv_expiry (*expiry_never)(void);
+  mhkv_expiry (*expiry_after)(double);
+  mhkv_expiry (*expiry_at)(double);
 
-  swiftmmkv_external_changes (*external_changes_notifications_only)(void);
-  swiftmmkv_external_changes (*external_changes_polling)(double, bool);
-  swiftmmkv_external_changes (*external_changes_manual)(void);
+  mhkv_external_changes (*external_changes_notifications_only)(void);
+  mhkv_external_changes (*external_changes_polling)(double, bool);
+  mhkv_external_changes (*external_changes_manual)(void);
 
-  swiftmmkv_configuration *(*configuration_create)(const char *, swiftmmkv_mode);
-  swiftmmkv_configuration *(*configuration_create_temporary)(void);
-  void (*configuration_destroy)(swiftmmkv_configuration *);
-  void (*configuration_set_id)(swiftmmkv_configuration *, const char *);
-  void (*configuration_set_directory)(swiftmmkv_configuration *, const char *);
-  void (*configuration_directory)(const swiftmmkv_configuration *, char *, size_t, size_t *);
-  void (*configuration_set_mode)(swiftmmkv_configuration *, swiftmmkv_mode);
-  void (*configuration_set_read_only)(swiftmmkv_configuration *, bool);
-  void (*configuration_set_encryption)(swiftmmkv_configuration *, swiftmmkv_encryption, const void *, size_t);
-  void (*configuration_set_expected_capacity)(swiftmmkv_configuration *, size_t);
-  void (*configuration_set_recovery)(swiftmmkv_configuration *, swiftmmkv_recovery);
-  void (*configuration_set_file_protection)(swiftmmkv_configuration *, swiftmmkv_file_protection);
-  void (*configuration_set_compare_before_set)(swiftmmkv_configuration *, bool);
-  void (*configuration_set_item_size_limit)(swiftmmkv_configuration *, size_t);
-  void (*configuration_set_default_expiry)(swiftmmkv_configuration *, swiftmmkv_expiry);
-  void (*configuration_set_external_changes)(swiftmmkv_configuration *, swiftmmkv_external_changes);
+  mhkv_configuration *(*configuration_create)(const char *, mhkv_mode);
+  mhkv_configuration *(*configuration_create_temporary)(void);
+  void (*configuration_destroy)(mhkv_configuration *);
+  void (*configuration_set_id)(mhkv_configuration *, const char *);
+  void (*configuration_set_directory)(mhkv_configuration *, const char *);
+  void (*configuration_directory)(const mhkv_configuration *, char *, size_t, size_t *);
+  void (*configuration_set_mode)(mhkv_configuration *, mhkv_mode);
+  void (*configuration_set_read_only)(mhkv_configuration *, bool);
+  void (*configuration_set_encryption)(mhkv_configuration *, mhkv_encryption, const void *, size_t);
+  void (*configuration_set_expected_capacity)(mhkv_configuration *, size_t);
+  void (*configuration_set_recovery)(mhkv_configuration *, mhkv_recovery);
+  void (*configuration_set_file_protection)(mhkv_configuration *, mhkv_file_protection);
+  void (*configuration_set_compare_before_set)(mhkv_configuration *, bool);
+  void (*configuration_set_item_size_limit)(mhkv_configuration *, size_t);
+  void (*configuration_set_default_expiry)(mhkv_configuration *, mhkv_expiry);
+  void (*configuration_set_external_changes)(mhkv_configuration *, mhkv_external_changes);
 
-  swiftmmkv_status (*store_open)(const swiftmmkv_configuration *, swiftmmkv_store **);
-  void (*store_destroy)(swiftmmkv_store *);
+  mhkv_status (*store_open)(const mhkv_configuration *, mhkv_store **);
+  void (*store_destroy)(mhkv_store *);
 
-  bool (*store_set_bool)(swiftmmkv_store *, const char *, bool, swiftmmkv_expiry);
-  bool (*store_set_int32)(swiftmmkv_store *, const char *, int32_t, swiftmmkv_expiry);
-  bool (*store_set_uint32)(swiftmmkv_store *, const char *, uint32_t, swiftmmkv_expiry);
-  bool (*store_set_int64)(swiftmmkv_store *, const char *, int64_t, swiftmmkv_expiry);
-  bool (*store_set_uint64)(swiftmmkv_store *, const char *, uint64_t, swiftmmkv_expiry);
-  bool (*store_set_float)(swiftmmkv_store *, const char *, float, swiftmmkv_expiry);
-  bool (*store_set_double)(swiftmmkv_store *, const char *, double, swiftmmkv_expiry);
-  bool (*store_set_string)(swiftmmkv_store *, const char *, const char *, swiftmmkv_expiry);
-  bool (*store_set_bytes)(swiftmmkv_store *, const char *, const void *, size_t, swiftmmkv_expiry);
-  bool (*store_set_strings)(swiftmmkv_store *, const char *, const char *, size_t, swiftmmkv_expiry);
+  bool (*store_set_bool)(mhkv_store *, const char *, bool, mhkv_expiry);
+  bool (*store_set_int32)(mhkv_store *, const char *, int32_t, mhkv_expiry);
+  bool (*store_set_uint32)(mhkv_store *, const char *, uint32_t, mhkv_expiry);
+  bool (*store_set_int64)(mhkv_store *, const char *, int64_t, mhkv_expiry);
+  bool (*store_set_uint64)(mhkv_store *, const char *, uint64_t, mhkv_expiry);
+  bool (*store_set_float)(mhkv_store *, const char *, float, mhkv_expiry);
+  bool (*store_set_double)(mhkv_store *, const char *, double, mhkv_expiry);
+  bool (*store_set_string)(mhkv_store *, const char *, const char *, mhkv_expiry);
+  bool (*store_set_bytes)(mhkv_store *, const char *, const void *, size_t, mhkv_expiry);
+  bool (*store_set_strings)(mhkv_store *, const char *, const char *, size_t, mhkv_expiry);
 
-  bool (*store_get_bool)(swiftmmkv_store *, const char *, bool *);
-  bool (*store_get_int32)(swiftmmkv_store *, const char *, int32_t *);
-  bool (*store_get_uint32)(swiftmmkv_store *, const char *, uint32_t *);
-  bool (*store_get_int64)(swiftmmkv_store *, const char *, int64_t *);
-  bool (*store_get_uint64)(swiftmmkv_store *, const char *, uint64_t *);
-  bool (*store_get_float)(swiftmmkv_store *, const char *, float *);
-  bool (*store_get_double)(swiftmmkv_store *, const char *, double *);
-  bool (*store_value_size)(swiftmmkv_store *, const char *, size_t *);
-  bool (*store_get_string)(swiftmmkv_store *, const char *, char *, size_t, size_t *);
-  bool (*store_get_bytes)(swiftmmkv_store *, const char *, void *, size_t, size_t *);
-  bool (*store_get_strings)(swiftmmkv_store *, const char *, char *, size_t, size_t *, size_t *);
+  bool (*store_get_bool)(mhkv_store *, const char *, bool *);
+  bool (*store_get_int32)(mhkv_store *, const char *, int32_t *);
+  bool (*store_get_uint32)(mhkv_store *, const char *, uint32_t *);
+  bool (*store_get_int64)(mhkv_store *, const char *, int64_t *);
+  bool (*store_get_uint64)(mhkv_store *, const char *, uint64_t *);
+  bool (*store_get_float)(mhkv_store *, const char *, float *);
+  bool (*store_get_double)(mhkv_store *, const char *, double *);
+  bool (*store_value_size)(mhkv_store *, const char *, size_t *);
+  bool (*store_get_string)(mhkv_store *, const char *, char *, size_t, size_t *);
+  bool (*store_get_bytes)(mhkv_store *, const char *, void *, size_t, size_t *);
+  bool (*store_get_strings)(mhkv_store *, const char *, char *, size_t, size_t *, size_t *);
 
-  bool (*store_contains)(swiftmmkv_store *, const char *);
-  size_t (*store_count)(swiftmmkv_store *);
-  void (*store_keys)(swiftmmkv_store *, char *, size_t, size_t *, size_t *);
-  void (*store_keys_under)(swiftmmkv_store *, const char *, const char *, char *, size_t, size_t *, size_t *);
+  bool (*store_contains)(mhkv_store *, const char *);
+  size_t (*store_count)(mhkv_store *);
+  void (*store_keys)(mhkv_store *, char *, size_t, size_t *, size_t *);
+  void (*store_keys_under)(mhkv_store *, const char *, const char *, char *, size_t, size_t *, size_t *);
 
-  bool (*store_remove)(swiftmmkv_store *, const char *);
-  void (*store_remove_many)(swiftmmkv_store *, const char *, size_t);
-  void (*store_remove_under)(swiftmmkv_store *, const char *, const char *);
-  void (*store_remove_all)(swiftmmkv_store *, bool);
-  size_t (*store_import_all)(swiftmmkv_store *, swiftmmkv_store *);
+  bool (*store_remove)(mhkv_store *, const char *);
+  void (*store_remove_many)(mhkv_store *, const char *, size_t);
+  void (*store_remove_under)(mhkv_store *, const char *, const char *);
+  void (*store_remove_all)(mhkv_store *, bool);
+  size_t (*store_import_all)(mhkv_store *, mhkv_store *);
 
-  void (*store_with_exclusive_lock)(swiftmmkv_store *, void *, swiftmmkv_locked_callback);
-  bool (*store_lock_exclusive)(swiftmmkv_store *);
-  bool (*store_unlock_exclusive)(swiftmmkv_store *);
+  void (*store_with_exclusive_lock)(mhkv_store *, void *, mhkv_locked_callback);
+  bool (*store_lock_exclusive)(mhkv_store *);
+  bool (*store_unlock_exclusive)(mhkv_store *);
 
-  bool (*change_batch_has_change_candidate)(const swiftmmkv_change_batch *, const char *);
+  bool (*change_batch_has_change_candidate)(const mhkv_change_batch *, const char *);
   bool (*change_batch_has_change_candidates_under)(
-    const swiftmmkv_change_batch *, const char *, const char *);
-  void (*subscription_cancel)(swiftmmkv_subscription *);
-  swiftmmkv_subscription *(*store_subscribe)(
-    swiftmmkv_store *, void *, swiftmmkv_change_callback, swiftmmkv_context_release);
-  swiftmmkv_subscription *(*store_subscribe_key)(
-    swiftmmkv_store *, const char *, void *, swiftmmkv_change_callback, swiftmmkv_context_release);
-  swiftmmkv_subscription *(*store_subscribe_under)(
-    swiftmmkv_store *, const char *, const char *, void *, swiftmmkv_change_callback,
-    swiftmmkv_context_release);
-  void (*store_check_for_external_changes)(swiftmmkv_store *);
+    const mhkv_change_batch *, const char *, const char *);
+  void (*subscription_cancel)(mhkv_subscription *);
+  mhkv_subscription *(*store_subscribe)(
+    mhkv_store *, void *, mhkv_change_callback, mhkv_context_release);
+  mhkv_subscription *(*store_subscribe_key)(
+    mhkv_store *, const char *, void *, mhkv_change_callback, mhkv_context_release);
+  mhkv_subscription *(*store_subscribe_under)(
+    mhkv_store *, const char *, const char *, void *, mhkv_change_callback,
+    mhkv_context_release);
+  void (*store_check_for_external_changes)(mhkv_store *);
 
-  bool (*store_is_suspended)(swiftmmkv_store *);
-  void (*store_suspend)(swiftmmkv_store *);
-  void (*store_resume)(swiftmmkv_store *);
-  bool (*store_is_closed)(swiftmmkv_store *);
-  void (*store_close)(swiftmmkv_store *);
+  bool (*store_is_suspended)(mhkv_store *);
+  void (*store_suspend)(mhkv_store *);
+  void (*store_resume)(mhkv_store *);
+  bool (*store_is_closed)(mhkv_store *);
+  void (*store_close)(mhkv_store *);
 
-  size_t (*store_byte_size)(swiftmmkv_store *);
-  size_t (*store_used_byte_size)(swiftmmkv_store *);
-  void (*store_trim)(swiftmmkv_store *);
-  void (*store_release_memory)(swiftmmkv_store *);
-  swiftmmkv_status (*store_sync)(swiftmmkv_store *);
-  bool (*store_is_expiry_enabled)(swiftmmkv_store *);
-  swiftmmkv_status (*store_disable_expiry)(swiftmmkv_store *);
-  swiftmmkv_status (*store_rekey)(swiftmmkv_store *, swiftmmkv_encryption, const void *, size_t);
-  swiftmmkv_status (*store_back_up)(swiftmmkv_store *, const char *);
-  swiftmmkv_status (*store_restore)(swiftmmkv_store *, const char *, bool *);
+  size_t (*store_byte_size)(mhkv_store *);
+  size_t (*store_used_byte_size)(mhkv_store *);
+  void (*store_trim)(mhkv_store *);
+  void (*store_release_memory)(mhkv_store *);
+  mhkv_status (*store_sync)(mhkv_store *);
+  bool (*store_is_expiry_enabled)(mhkv_store *);
+  mhkv_status (*store_disable_expiry)(mhkv_store *);
+  mhkv_status (*store_rekey)(mhkv_store *, mhkv_encryption, const void *, size_t);
+  mhkv_status (*store_back_up)(mhkv_store *, const char *);
+  mhkv_status (*store_restore)(mhkv_store *, const char *, bool *);
 
   bool (*directory_contains_store)(const char *, const char *);
   bool (*directory_is_store_valid)(const char *, const char *);
-  swiftmmkv_status (*directory_remove_store)(const char *, const char *, bool *);
-  swiftmmkv_status (*directory_remove_all_stores)(const char *, size_t *);
-  swiftmmkv_status (*directory_back_up_store)(const char *, const char *, const char *, bool *);
-  swiftmmkv_status (*directory_back_up_all_stores)(const char *, const char *, size_t *);
-  swiftmmkv_status (*directory_restore_store)(const char *, const char *, const char *, bool *);
-  swiftmmkv_status (*directory_restore_all_stores)(const char *, const char *, size_t *);
+  mhkv_status (*directory_remove_store)(const char *, const char *, bool *);
+  mhkv_status (*directory_remove_all_stores)(const char *, size_t *);
+  mhkv_status (*directory_back_up_store)(const char *, const char *, const char *, bool *);
+  mhkv_status (*directory_back_up_all_stores)(const char *, const char *, size_t *);
+  mhkv_status (*directory_restore_store)(const char *, const char *, const char *, bool *);
+  mhkv_status (*directory_restore_all_stores)(const char *, const char *, size_t *);
 
-  swiftmmkv_log_level (*log_minimum_level)(void);
-  void (*log_set_minimum_level)(swiftmmkv_log_level);
-  void (*log_set_handler)(void *, swiftmmkv_log_callback, swiftmmkv_context_release);
-  swiftmmkv_subscription *(*subscribe_to_integrity_failures)(
-    void *, swiftmmkv_integrity_failure_callback, swiftmmkv_context_release);
+  mhkv_log_level (*log_minimum_level)(void);
+  void (*log_set_minimum_level)(mhkv_log_level);
+  void (*log_set_handler)(void *, mhkv_log_callback, mhkv_context_release);
+  mhkv_subscription *(*subscribe_to_integrity_failures)(
+    void *, mhkv_integrity_failure_callback, mhkv_context_release);
 } MHKVApi;
 
 typedef struct HandleBox { void *ptr; } HandleBox;
@@ -156,7 +156,7 @@ static napi_value make_u64(napi_env env, uint64_t v) { napi_value o; napi_create
 static napi_value make_size(napi_env env, size_t v) { return make_f64(env, (double)v); }
 static napi_value make_f32(napi_env env, float v) { return make_f64(env, (double)v); }
 
-static napi_value make_status_obj(napi_env env, swiftmmkv_status st, const char *field, napi_value val) {
+static napi_value make_status_obj(napi_env env, mhkv_status st, const char *field, napi_value val) {
   napi_value obj;
   napi_create_object(env, &obj);
   napi_set_named_property(env, obj, "status", make_i32(env, st));
@@ -322,7 +322,7 @@ static napi_value make_u8_copy(napi_env env, const void *src, size_t len) {
   return u8;
 }
 
-// MARK: - Variable-size read retry helpers (per swiftmmkv.h "Buffers")
+// MARK: - Variable-size read retry helpers (per mhkv.h "Buffers")
 
 typedef bool (*ReadStringFn)(void *ctx, char *buf, size_t cap, size_t *out_len);
 typedef bool (*ReadBytesFn)(void *ctx, void *buf, size_t cap, size_t *out_count);
@@ -438,7 +438,7 @@ static bool unwrap_handle(
   return true;
 }
 
-static napi_value wrap_tracked_sub(napi_env env, EnvApi *ea, swiftmmkv_subscription *sub) {
+static napi_value wrap_tracked_sub(napi_env env, EnvApi *ea, mhkv_subscription *sub) {
   HandleBox *box = NULL;
   napi_value wrapped = wrap_handle(env, sub, &TAG_SUB, &box);
   if (!wrapped) { ea->api.subscription_cancel(sub); return NULL; }
@@ -607,7 +607,7 @@ static void dispatch_cb(CallbackContext *ctx, void *payload) {
   }
 }
 
-static void c_change_cb(void *raw_ctx, const swiftmmkv_change_batch *batch) {
+static void c_change_cb(void *raw_ctx, const mhkv_change_batch *batch) {
   CallbackContext *ctx = (CallbackContext *)raw_ctx;
   if (!ctx || !batch) return;
   ChangePayload *p = (ChangePayload *)calloc(1, sizeof(ChangePayload));
@@ -625,7 +625,7 @@ static void c_change_cb(void *raw_ctx, const swiftmmkv_change_batch *batch) {
 }
 
 static void c_log_cb(
-  void *raw_ctx, swiftmmkv_log_level level, const char *text, const char *file,
+  void *raw_ctx, mhkv_log_level level, const char *text, const char *file,
   const char *fn_name, int32_t line) {
   CallbackContext *ctx = (CallbackContext *)raw_ctx;
   if (!ctx) return;
@@ -635,7 +635,7 @@ static void c_log_cb(
   dispatch_cb(ctx, p);
 }
 
-static void c_integrity_cb(void *raw_ctx, const char *id, swiftmmkv_integrity_failure_kind kind) {
+static void c_integrity_cb(void *raw_ctx, const char *id, mhkv_integrity_failure_kind kind) {
   CallbackContext *ctx = (CallbackContext *)raw_ctx;
   if (!ctx) return;
   IntegrityPayload *p = (IntegrityPayload *)malloc(sizeof(IntegrityPayload));
@@ -685,7 +685,7 @@ static CallbackContext *make_cb_ctx(napi_env env, EnvApi *ea, napi_value js_fn, 
     GET_ARGS(2); HandleBox *b = NULL; ctype v = 0;                                                 \
     if (!unwrap_handle(env, args[0], &TAG_CONFIG, false, &b) || !arg_fn(env, args[1], &v))         \
       return NULL;                                                                                 \
-    ea->api.api_field((swiftmmkv_configuration *)b->ptr, v);                                       \
+    ea->api.api_field((mhkv_configuration *)b->ptr, v);                                       \
     return get_undef(env);                                                                         \
   }
 
@@ -694,7 +694,7 @@ static CallbackContext *make_cb_ctx(napi_env env, EnvApi *ea, napi_value js_fn, 
     GET_ARGS(2); HandleBox *b = NULL;                                                              \
     if (!unwrap_handle(env, args[0], &TAG_CONFIG, false, &b)) return NULL;                         \
     char *s = dup_str(env, args[1]); if (!s) return NULL;                                          \
-    ea->api.api_field((swiftmmkv_configuration *)b->ptr, s);                                       \
+    ea->api.api_field((mhkv_configuration *)b->ptr, s);                                       \
     free(s); return get_undef(env);                                                                \
   }
 
@@ -704,7 +704,7 @@ static CallbackContext *make_cb_ctx(napi_env env, EnvApi *ea, napi_value js_fn, 
     if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b)) return NULL;                          \
     char *key = dup_str(env, args[1]); if (!key) return NULL;                                      \
     if (!arg_fn(env, args[2], &val) || !arg_u64(env, args[3], &exp)) { free(key); return NULL; }   \
-    bool ok = ea->api.api_field((swiftmmkv_store *)b->ptr, key, val, exp);                         \
+    bool ok = ea->api.api_field((mhkv_store *)b->ptr, key, val, exp);                         \
     free(key); return make_bool(env, ok);                                                          \
   }
 
@@ -714,7 +714,7 @@ static CallbackContext *make_cb_ctx(napi_env env, EnvApi *ea, napi_value js_fn, 
     if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b)) return NULL;                          \
     char *key = dup_str(env, args[1]); if (!key) return NULL;                                      \
     ctype val = 0;                                                                                 \
-    bool found = ea->api.api_field((swiftmmkv_store *)b->ptr, key, &val);                          \
+    bool found = ea->api.api_field((mhkv_store *)b->ptr, key, &val);                          \
     free(key); return found ? make_fn(env, val) : get_undef(env);                                  \
   }
 
@@ -722,7 +722,7 @@ static CallbackContext *make_cb_ctx(napi_env env, EnvApi *ea, napi_value js_fn, 
   static napi_value fn_##name(napi_env env, napi_callback_info info) {                             \
     GET_ARGS(1); HandleBox *b = NULL;                                                              \
     if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b)) return NULL;                          \
-    ea->api.api_field((swiftmmkv_store *)b->ptr);                                                  \
+    ea->api.api_field((mhkv_store *)b->ptr);                                                  \
     return get_undef(env);                                                                         \
   }
 
@@ -730,7 +730,7 @@ static CallbackContext *make_cb_ctx(napi_env env, EnvApi *ea, napi_value js_fn, 
   static napi_value fn_##name(napi_env env, napi_callback_info info) {                             \
     GET_ARGS(1); HandleBox *b = NULL;                                                              \
     if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b)) return NULL;                          \
-    return make_fn(env, ea->api.api_field((swiftmmkv_store *)b->ptr));                             \
+    return make_fn(env, ea->api.api_field((mhkv_store *)b->ptr));                             \
   }
 
 #define DEF_DIR_BOOL_QUERY(name, api_field)                                                        \
@@ -749,7 +749,7 @@ static CallbackContext *make_cb_ctx(napi_env env, EnvApi *ea, napi_value js_fn, 
     char *id = dup_str(env, args[1]); if (!id) { free(dir); return NULL; }                         \
     char *bak = dup_str(env, args[2]); if (!bak) { free(dir); free(id); return NULL; }             \
     bool flag = false;                                                                             \
-    swiftmmkv_status st = ea->api.api_field(dir, id, bak, &flag);                                  \
+    mhkv_status st = ea->api.api_field(dir, id, bak, &flag);                                  \
     free(dir); free(id); free(bak);                                                                \
     return make_status_obj(env, st, field_name, make_bool(env, flag));                             \
   }
@@ -760,7 +760,7 @@ static CallbackContext *make_cb_ctx(napi_env env, EnvApi *ea, napi_value js_fn, 
     char *dir = dup_str(env, args[0]); if (!dir) return NULL;                                      \
     char *bak = dup_str(env, args[1]); if (!bak) { free(dir); return NULL; }                       \
     size_t count = 0;                                                                              \
-    swiftmmkv_status st = ea->api.api_field(dir, bak, &count);                                     \
+    mhkv_status st = ea->api.api_field(dir, bak, &count);                                     \
     free(dir); free(bak);                                                                          \
     return make_status_obj(env, st, "count", make_size(env, count));                               \
   }
@@ -804,7 +804,7 @@ static napi_value fn_external_changes_manual(napi_env env, napi_callback_info in
 static napi_value fn_config_create(napi_env env, napi_callback_info info) {
   GET_ARGS(2); char *dir = dup_str(env, args[0]); if (!dir) return NULL;
   int32_t mode = 0; if (!arg_i32(env, args[1], &mode)) { free(dir); return NULL; }
-  swiftmmkv_configuration *cfg = ea->api.configuration_create(dir, mode);
+  mhkv_configuration *cfg = ea->api.configuration_create(dir, mode);
   free(dir); return wrap_handle(env, cfg, &TAG_CONFIG, NULL);
 }
 static napi_value fn_config_create_temporary(napi_env env, napi_callback_info info) {
@@ -813,11 +813,11 @@ static napi_value fn_config_create_temporary(napi_env env, napi_callback_info in
 static napi_value fn_config_destroy(napi_env env, napi_callback_info info) {
   GET_ARGS(1); HandleBox *b = NULL;
   if (!unwrap_handle(env, args[0], &TAG_CONFIG, true, &b)) return NULL;
-  if (b && b->ptr) { ea->api.configuration_destroy((swiftmmkv_configuration *)b->ptr); b->ptr = NULL; }
+  if (b && b->ptr) { ea->api.configuration_destroy((mhkv_configuration *)b->ptr); b->ptr = NULL; }
   return get_undef(env);
 }
 
-typedef struct CfgDirCtx { EnvApi *ea; const swiftmmkv_configuration *cfg; } CfgDirCtx;
+typedef struct CfgDirCtx { EnvApi *ea; const mhkv_configuration *cfg; } CfgDirCtx;
 static bool read_cfg_dir_cb(void *raw, char *buf, size_t cap, size_t *out_len) {
   CfgDirCtx *c = (CfgDirCtx *)raw;
   c->ea->api.configuration_directory(c->cfg, buf, cap, out_len);
@@ -826,7 +826,7 @@ static bool read_cfg_dir_cb(void *raw, char *buf, size_t cap, size_t *out_len) {
 static napi_value fn_config_directory(napi_env env, napi_callback_info info) {
   GET_ARGS(1); HandleBox *b = NULL;
   if (!unwrap_handle(env, args[0], &TAG_CONFIG, false, &b)) return NULL;
-  CfgDirCtx ctx = {ea, (const swiftmmkv_configuration *)b->ptr};
+  CfgDirCtx ctx = {ea, (const mhkv_configuration *)b->ptr};
   return read_string_retry(env, read_cfg_dir_cb, &ctx);
 }
 
@@ -846,7 +846,7 @@ static napi_value fn_config_set_encryption(napi_env env, napi_callback_info info
   GET_ARGS(3); HandleBox *b = NULL; int32_t enc = 0; const void *key = NULL; size_t key_len = 0;
   if (!unwrap_handle(env, args[0], &TAG_CONFIG, false, &b) || !arg_i32(env, args[1], &enc) ||
       !arg_nullable_bytes(env, args[2], &key, &key_len)) return NULL;
-  ea->api.configuration_set_encryption((swiftmmkv_configuration *)b->ptr, enc, key, key_len);
+  ea->api.configuration_set_encryption((mhkv_configuration *)b->ptr, enc, key, key_len);
   return get_undef(env);
 }
 
@@ -854,10 +854,10 @@ static napi_value fn_config_set_encryption(napi_env env, napi_callback_info info
 static napi_value fn_store_open(napi_env env, napi_callback_info info) {
   GET_ARGS(1); HandleBox *cfg = NULL;
   if (!unwrap_handle(env, args[0], &TAG_CONFIG, false, &cfg)) return NULL;
-  swiftmmkv_store *store = NULL;
-  swiftmmkv_status st = ea->api.store_open((const swiftmmkv_configuration *)cfg->ptr, &store);
+  mhkv_store *store = NULL;
+  mhkv_status st = ea->api.store_open((const mhkv_configuration *)cfg->ptr, &store);
   napi_value store_v = NULL;
-  if (st == SWIFTMMKV_OK && store) {
+  if (st == MHKV_OK && store) {
     store_v = wrap_handle(env, store, &TAG_STORE, NULL);
     if (!store_v) { ea->api.store_destroy(store); return NULL; }
   } else {
@@ -869,7 +869,7 @@ static napi_value fn_store_open(napi_env env, napi_callback_info info) {
 static napi_value fn_store_destroy(napi_env env, napi_callback_info info) {
   GET_ARGS(1); HandleBox *b = NULL;
   if (!unwrap_handle(env, args[0], &TAG_STORE, true, &b)) return NULL;
-  if (b && b->ptr) { ea->api.store_destroy((swiftmmkv_store *)b->ptr); b->ptr = NULL; }
+  if (b && b->ptr) { ea->api.store_destroy((mhkv_store *)b->ptr); b->ptr = NULL; }
   return get_undef(env);
 }
 
@@ -888,7 +888,7 @@ static napi_value fn_store_set_string(napi_env env, napi_callback_info info) {
   char *key = dup_str(env, args[1]); if (!key) return NULL;
   char *val = dup_str(env, args[2]); if (!val) { free(key); return NULL; }
   if (!arg_u64(env, args[3], &exp)) { free(key); free(val); return NULL; }
-  bool ok = ea->api.store_set_string((swiftmmkv_store *)b->ptr, key, val, exp);
+  bool ok = ea->api.store_set_string((mhkv_store *)b->ptr, key, val, exp);
   free(key); free(val); return make_bool(env, ok);
 }
 static napi_value fn_store_set_bytes(napi_env env, napi_callback_info info) {
@@ -898,7 +898,7 @@ static napi_value fn_store_set_bytes(napi_env env, napi_callback_info info) {
   if (!arg_nullable_bytes(env, args[2], &bytes, &len) || !arg_u64(env, args[3], &exp)) {
     free(key); return NULL;
   }
-  bool ok = ea->api.store_set_bytes((swiftmmkv_store *)b->ptr, key, bytes, len, exp);
+  bool ok = ea->api.store_set_bytes((mhkv_store *)b->ptr, key, bytes, len, exp);
   free(key); return make_bool(env, ok);
 }
 static napi_value fn_store_set_strings(napi_env env, napi_callback_info info) {
@@ -908,7 +908,7 @@ static napi_value fn_store_set_strings(napi_env env, napi_callback_info info) {
   if (!pack_strings(env, args[2], &packed, &size) || !arg_u64(env, args[3], &exp)) {
     free(key); free(packed); return NULL;
   }
-  bool ok = ea->api.store_set_strings((swiftmmkv_store *)b->ptr, key, packed, size, exp);
+  bool ok = ea->api.store_set_strings((mhkv_store *)b->ptr, key, packed, size, exp);
   free(key); free(packed); return make_bool(env, ok);
 }
 
@@ -922,7 +922,7 @@ DEF_STORE_GET(store_get_float, float, make_f32, store_get_float)
 DEF_STORE_GET(store_get_double, double, make_f64, store_get_double)
 DEF_STORE_GET(store_value_size, size_t, make_size, store_value_size)
 
-typedef struct StoreKeyCtx { EnvApi *ea; swiftmmkv_store *store; const char *key; const char *sep; } StoreKeyCtx;
+typedef struct StoreKeyCtx { EnvApi *ea; mhkv_store *store; const char *key; const char *sep; } StoreKeyCtx;
 
 static bool read_str_cb(void *r, char *b, size_t c, size_t *n) {
   StoreKeyCtx *x = (StoreKeyCtx *)r; return x->ea->api.store_get_string(x->store, x->key, b, c, n);
@@ -944,7 +944,7 @@ static napi_value fn_store_get_string(napi_env env, napi_callback_info info) {
   GET_ARGS(2); HandleBox *b = NULL;
   if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b)) return NULL;
   char *key = dup_str(env, args[1]); if (!key) return NULL;
-  StoreKeyCtx ctx = {ea, (swiftmmkv_store *)b->ptr, key, NULL};
+  StoreKeyCtx ctx = {ea, (mhkv_store *)b->ptr, key, NULL};
   napi_value out = read_string_retry(env, read_str_cb, &ctx);
   free(key); return out;
 }
@@ -952,7 +952,7 @@ static napi_value fn_store_get_bytes(napi_env env, napi_callback_info info) {
   GET_ARGS(2); HandleBox *b = NULL;
   if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b)) return NULL;
   char *key = dup_str(env, args[1]); if (!key) return NULL;
-  StoreKeyCtx ctx = {ea, (swiftmmkv_store *)b->ptr, key, NULL};
+  StoreKeyCtx ctx = {ea, (mhkv_store *)b->ptr, key, NULL};
   napi_value out = read_bytes_retry(env, read_bytes_cb, &ctx);
   free(key); return out;
 }
@@ -960,7 +960,7 @@ static napi_value fn_store_get_strings(napi_env env, napi_callback_info info) {
   GET_ARGS(2); HandleBox *b = NULL;
   if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b)) return NULL;
   char *key = dup_str(env, args[1]); if (!key) return NULL;
-  StoreKeyCtx ctx = {ea, (swiftmmkv_store *)b->ptr, key, NULL};
+  StoreKeyCtx ctx = {ea, (mhkv_store *)b->ptr, key, NULL};
   napi_value out = read_list_retry(env, read_strings_cb, &ctx);
   free(key); return out;
 }
@@ -970,14 +970,14 @@ static napi_value fn_store_contains(napi_env env, napi_callback_info info) {
   GET_ARGS(2); HandleBox *b = NULL;
   if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b)) return NULL;
   char *key = dup_str(env, args[1]); if (!key) return NULL;
-  bool ok = ea->api.store_contains((swiftmmkv_store *)b->ptr, key);
+  bool ok = ea->api.store_contains((mhkv_store *)b->ptr, key);
   free(key); return make_bool(env, ok);
 }
 DEF_STORE_RET(store_count, make_size, store_count)
 static napi_value fn_store_keys(napi_env env, napi_callback_info info) {
   GET_ARGS(1); HandleBox *b = NULL;
   if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b)) return NULL;
-  StoreKeyCtx ctx = {ea, (swiftmmkv_store *)b->ptr, NULL, NULL};
+  StoreKeyCtx ctx = {ea, (mhkv_store *)b->ptr, NULL, NULL};
   return read_list_retry(env, read_keys_cb, &ctx);
 }
 static napi_value fn_store_keys_under(napi_env env, napi_callback_info info) {
@@ -985,7 +985,7 @@ static napi_value fn_store_keys_under(napi_env env, napi_callback_info info) {
   if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b)) return NULL;
   char *prefix = dup_str(env, args[1]); if (!prefix) return NULL;
   if (!dup_nullable_str(env, args[2], &sep)) { free(prefix); return NULL; }
-  StoreKeyCtx ctx = {ea, (swiftmmkv_store *)b->ptr, prefix, sep};
+  StoreKeyCtx ctx = {ea, (mhkv_store *)b->ptr, prefix, sep};
   napi_value out = read_list_retry(env, read_keys_under_cb, &ctx);
   free(prefix); free(sep); return out;
 }
@@ -993,14 +993,14 @@ static napi_value fn_store_remove(napi_env env, napi_callback_info info) {
   GET_ARGS(2); HandleBox *b = NULL;
   if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b)) return NULL;
   char *key = dup_str(env, args[1]); if (!key) return NULL;
-  bool ok = ea->api.store_remove((swiftmmkv_store *)b->ptr, key);
+  bool ok = ea->api.store_remove((mhkv_store *)b->ptr, key);
   free(key); return make_bool(env, ok);
 }
 static napi_value fn_store_remove_many(napi_env env, napi_callback_info info) {
   GET_ARGS(2); HandleBox *b = NULL; char *packed = NULL; size_t size = 0;
   if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b) || !pack_strings(env, args[1], &packed, &size))
     return NULL;
-  ea->api.store_remove_many((swiftmmkv_store *)b->ptr, packed, size);
+  ea->api.store_remove_many((mhkv_store *)b->ptr, packed, size);
   free(packed); return get_undef(env);
 }
 static napi_value fn_store_remove_under(napi_env env, napi_callback_info info) {
@@ -1008,25 +1008,25 @@ static napi_value fn_store_remove_under(napi_env env, napi_callback_info info) {
   if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b)) return NULL;
   char *prefix = dup_str(env, args[1]); if (!prefix) return NULL;
   if (!dup_nullable_str(env, args[2], &sep)) { free(prefix); return NULL; }
-  ea->api.store_remove_under((swiftmmkv_store *)b->ptr, prefix, sep);
+  ea->api.store_remove_under((mhkv_store *)b->ptr, prefix, sep);
   free(prefix); free(sep); return get_undef(env);
 }
 static napi_value fn_store_remove_all(napi_env env, napi_callback_info info) {
   GET_ARGS(2); HandleBox *b = NULL; bool keep = false;
   if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b) || !arg_bool(env, args[1], &keep)) return NULL;
-  ea->api.store_remove_all((swiftmmkv_store *)b->ptr, keep);
+  ea->api.store_remove_all((mhkv_store *)b->ptr, keep);
   return get_undef(env);
 }
 static napi_value fn_store_import_all(napi_env env, napi_callback_info info) {
   GET_ARGS(2); HandleBox *dst = NULL, *src = NULL;
   if (!unwrap_handle(env, args[0], &TAG_STORE, false, &dst) ||
       !unwrap_handle(env, args[1], &TAG_STORE, false, &src)) return NULL;
-  return make_size(env, ea->api.store_import_all((swiftmmkv_store *)dst->ptr, (swiftmmkv_store *)src->ptr));
+  return make_size(env, ea->api.store_import_all((mhkv_store *)dst->ptr, (mhkv_store *)src->ptr));
 }
 
 // Exclusive lock
 typedef struct LockState { napi_env env; napi_value js_store, js_body; napi_ref exc_ref; bool has_exc; } LockState;
-static void c_lock_cb(void *ctx, swiftmmkv_store *store) {
+static void c_lock_cb(void *ctx, mhkv_store *store) {
   (void)store;
   LockState *st = (LockState *)ctx;
   napi_handle_scope scope;
@@ -1046,7 +1046,7 @@ static napi_value fn_store_with_exclusive_lock(napi_env env, napi_callback_info 
   if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b)) return NULL;
   if (napi_typeof(env, args[1], &t) != napi_ok || t != napi_function) return throw_type(env, "Expected function");
   LockState st = {env, args[0], args[1], NULL, false};
-  ea->api.store_with_exclusive_lock((swiftmmkv_store *)b->ptr, &st, c_lock_cb);
+  ea->api.store_with_exclusive_lock((mhkv_store *)b->ptr, &st, c_lock_cb);
   if (st.has_exc && st.exc_ref) {
     napi_value exc;
     napi_get_reference_value(env, st.exc_ref, &exc);
@@ -1061,7 +1061,7 @@ DEF_STORE_RET(store_unlock_exclusive, make_bool, store_unlock_exclusive)
 
 // Subscriptions & changes
 // A C change batch rebuilt from its JS object, for as long as one candidate check runs.
-typedef struct BatchArg { swiftmmkv_change_batch batch; const char **keys; char *packed; } BatchArg;
+typedef struct BatchArg { mhkv_change_batch batch; const char **keys; char *packed; } BatchArg;
 
 static void free_batch_arg(BatchArg *b) { free(b->keys); free(b->packed); }
 
@@ -1113,7 +1113,7 @@ static napi_value fn_subscription_cancel(napi_env env, napi_callback_info info) 
   if (!unwrap_handle(env, args[0], &TAG_SUB, true, &b)) return NULL;
   if (b && b->ptr) {
     untrack_sub(ea, b);
-    swiftmmkv_subscription *sub = (swiftmmkv_subscription *)b->ptr;
+    mhkv_subscription *sub = (mhkv_subscription *)b->ptr;
     b->ptr = NULL;
     ea->api.subscription_cancel(sub);
   }
@@ -1124,7 +1124,7 @@ static napi_value fn_store_subscribe(napi_env env, napi_callback_info info) {
   if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b)) return NULL;
   CallbackContext *ctx = make_cb_ctx(env, ea, args[1], CB_CHANGE);
   if (!ctx) return NULL;
-  return wrap_tracked_sub(env, ea, ea->api.store_subscribe((swiftmmkv_store *)b->ptr, ctx, c_change_cb, on_c_release));
+  return wrap_tracked_sub(env, ea, ea->api.store_subscribe((mhkv_store *)b->ptr, ctx, c_change_cb, on_c_release));
 }
 static napi_value fn_store_subscribe_key(napi_env env, napi_callback_info info) {
   GET_ARGS(3); HandleBox *b = NULL;
@@ -1132,8 +1132,8 @@ static napi_value fn_store_subscribe_key(napi_env env, napi_callback_info info) 
   char *key = dup_str(env, args[1]); if (!key) return NULL;
   CallbackContext *ctx = make_cb_ctx(env, ea, args[2], CB_CHANGE);
   if (!ctx) { free(key); return NULL; }
-  swiftmmkv_subscription *sub =
-    ea->api.store_subscribe_key((swiftmmkv_store *)b->ptr, key, ctx, c_change_cb, on_c_release);
+  mhkv_subscription *sub =
+    ea->api.store_subscribe_key((mhkv_store *)b->ptr, key, ctx, c_change_cb, on_c_release);
   free(key); return wrap_tracked_sub(env, ea, sub);
 }
 static napi_value fn_store_subscribe_under(napi_env env, napi_callback_info info) {
@@ -1143,8 +1143,8 @@ static napi_value fn_store_subscribe_under(napi_env env, napi_callback_info info
   if (!dup_nullable_str(env, args[2], &sep)) { free(prefix); return NULL; }
   CallbackContext *ctx = make_cb_ctx(env, ea, args[3], CB_CHANGE);
   if (!ctx) { free(prefix); free(sep); return NULL; }
-  swiftmmkv_subscription *sub =
-    ea->api.store_subscribe_under((swiftmmkv_store *)b->ptr, prefix, sep, ctx, c_change_cb, on_c_release);
+  mhkv_subscription *sub =
+    ea->api.store_subscribe_under((mhkv_store *)b->ptr, prefix, sep, ctx, c_change_cb, on_c_release);
   free(prefix); free(sep); return wrap_tracked_sub(env, ea, sub);
 }
 DEF_STORE_VOID(store_check_for_external_changes, store_check_for_external_changes)
@@ -1167,13 +1167,13 @@ static napi_value fn_store_rekey(napi_env env, napi_callback_info info) {
   GET_ARGS(3); HandleBox *b = NULL; int32_t enc = 0; const void *key = NULL; size_t len = 0;
   if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b) || !arg_i32(env, args[1], &enc) ||
       !arg_nullable_bytes(env, args[2], &key, &len)) return NULL;
-  return make_i32(env, ea->api.store_rekey((swiftmmkv_store *)b->ptr, enc, key, len));
+  return make_i32(env, ea->api.store_rekey((mhkv_store *)b->ptr, enc, key, len));
 }
 static napi_value fn_store_back_up(napi_env env, napi_callback_info info) {
   GET_ARGS(2); HandleBox *b = NULL;
   if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b)) return NULL;
   char *bak = dup_str(env, args[1]); if (!bak) return NULL;
-  swiftmmkv_status st = ea->api.store_back_up((swiftmmkv_store *)b->ptr, bak);
+  mhkv_status st = ea->api.store_back_up((mhkv_store *)b->ptr, bak);
   free(bak); return make_i32(env, st);
 }
 static napi_value fn_store_restore(napi_env env, napi_callback_info info) {
@@ -1181,7 +1181,7 @@ static napi_value fn_store_restore(napi_env env, napi_callback_info info) {
   if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b)) return NULL;
   char *bak = dup_str(env, args[1]); if (!bak) return NULL;
   bool restored = false;
-  swiftmmkv_status st = ea->api.store_restore((swiftmmkv_store *)b->ptr, bak, &restored);
+  mhkv_status st = ea->api.store_restore((mhkv_store *)b->ptr, bak, &restored);
   free(bak); return make_status_obj(env, st, "restored", make_bool(env, restored));
 }
 
@@ -1193,14 +1193,14 @@ static napi_value fn_dir_remove_store(napi_env env, napi_callback_info info) {
   char *dir = dup_str(env, args[0]); if (!dir) return NULL;
   char *id = dup_str(env, args[1]); if (!id) { free(dir); return NULL; }
   bool removed = false;
-  swiftmmkv_status st = ea->api.directory_remove_store(dir, id, &removed);
+  mhkv_status st = ea->api.directory_remove_store(dir, id, &removed);
   free(dir); free(id); return make_status_obj(env, st, "removed", make_bool(env, removed));
 }
 static napi_value fn_dir_remove_all_stores(napi_env env, napi_callback_info info) {
   GET_ARGS(1);
   char *dir = dup_str(env, args[0]); if (!dir) return NULL;
   size_t count = 0;
-  swiftmmkv_status st = ea->api.directory_remove_all_stores(dir, &count);
+  mhkv_status st = ea->api.directory_remove_all_stores(dir, &count);
   free(dir); return make_status_obj(env, st, "count", make_size(env, count));
 }
 DEF_DIR_BACKUP_OP(dir_back_up_store, "backedUp", directory_back_up_store)
@@ -1247,7 +1247,7 @@ static void env_api_cleanup(void *arg) {
     SubNode *n = ea->active_subs;
     ea->active_subs = n->next;
     if (n->box && n->box->ptr) {
-      swiftmmkv_subscription *sub = (swiftmmkv_subscription *)n->box->ptr;
+      mhkv_subscription *sub = (mhkv_subscription *)n->box->ptr;
       n->box->ptr = NULL;
       ea->api.subscription_cancel(sub);
     }
@@ -1264,7 +1264,7 @@ static void env_api_cleanup(void *arg) {
 #define BIND_FN(field, sym_name, wrapper)                                                          \
   do {                                                                                             \
     void *sym = dlsym(dl, #sym_name);                                                              \
-    if (!sym) { free(ea); return throw_err(env, "Missing symbol in libswiftmmkv: " #sym_name); }   \
+    if (!sym) { free(ea); return throw_err(env, "Missing symbol in libmhkv: " #sym_name); }   \
     memcpy(&ea->api.field, &sym, sizeof(sym));                                                     \
     napi_value fn;                                                                                 \
     if (napi_create_function(env, #sym_name, NAPI_AUTO_LENGTH, wrapper, ea, &fn) != napi_ok ||     \
@@ -1294,117 +1294,117 @@ static napi_value fn_load_library(napi_env env, napi_callback_info info) {
   if (napi_create_object(env, &obj) != napi_ok) { free(ea); return NULL; }
 
   // Verify ABI version before loading remaining symbols.
-  BIND_FN(abi_version, swiftmmkv_abi_version, fn_abi_version);
-  if (ea->api.abi_version() != SWIFTMMKV_ABI_VERSION) {
+  BIND_FN(abi_version, mhkv_abi_version, fn_abi_version);
+  if (ea->api.abi_version() != MHKV_ABI_VERSION) {
     free(ea);
     return throw_err(env, "MHKV ABI version mismatch");
   }
 
-  BIND_FN(status_message, swiftmmkv_status_message, fn_status_message);
-  BIND_FN(expiry_never, swiftmmkv_expiry_never, fn_expiry_never);
-  BIND_FN(expiry_after, swiftmmkv_expiry_after, fn_expiry_after);
-  BIND_FN(expiry_at, swiftmmkv_expiry_at, fn_expiry_at);
+  BIND_FN(status_message, mhkv_status_message, fn_status_message);
+  BIND_FN(expiry_never, mhkv_expiry_never, fn_expiry_never);
+  BIND_FN(expiry_after, mhkv_expiry_after, fn_expiry_after);
+  BIND_FN(expiry_at, mhkv_expiry_at, fn_expiry_at);
 
-  BIND_FN(external_changes_notifications_only, swiftmmkv_external_changes_notifications_only, fn_external_changes_notifications_only);
-  BIND_FN(external_changes_polling, swiftmmkv_external_changes_polling, fn_external_changes_polling);
-  BIND_FN(external_changes_manual, swiftmmkv_external_changes_manual, fn_external_changes_manual);
+  BIND_FN(external_changes_notifications_only, mhkv_external_changes_notifications_only, fn_external_changes_notifications_only);
+  BIND_FN(external_changes_polling, mhkv_external_changes_polling, fn_external_changes_polling);
+  BIND_FN(external_changes_manual, mhkv_external_changes_manual, fn_external_changes_manual);
 
-  BIND_FN(configuration_create, swiftmmkv_configuration_create, fn_config_create);
-  BIND_FN(configuration_create_temporary, swiftmmkv_configuration_create_temporary, fn_config_create_temporary);
-  BIND_FN(configuration_destroy, swiftmmkv_configuration_destroy, fn_config_destroy);
-  BIND_FN(configuration_set_id, swiftmmkv_configuration_set_id, fn_config_set_id);
-  BIND_FN(configuration_set_directory, swiftmmkv_configuration_set_directory, fn_config_set_directory);
-  BIND_FN(configuration_directory, swiftmmkv_configuration_directory, fn_config_directory);
-  BIND_FN(configuration_set_mode, swiftmmkv_configuration_set_mode, fn_config_set_mode);
-  BIND_FN(configuration_set_read_only, swiftmmkv_configuration_set_read_only, fn_config_set_read_only);
-  BIND_FN(configuration_set_encryption, swiftmmkv_configuration_set_encryption, fn_config_set_encryption);
-  BIND_FN(configuration_set_expected_capacity, swiftmmkv_configuration_set_expected_capacity, fn_config_set_expected_capacity);
-  BIND_FN(configuration_set_recovery, swiftmmkv_configuration_set_recovery, fn_config_set_recovery);
-  BIND_FN(configuration_set_file_protection, swiftmmkv_configuration_set_file_protection, fn_config_set_file_protection);
-  BIND_FN(configuration_set_compare_before_set, swiftmmkv_configuration_set_compare_before_set, fn_config_set_compare_before_set);
-  BIND_FN(configuration_set_item_size_limit, swiftmmkv_configuration_set_item_size_limit, fn_config_set_item_size_limit);
-  BIND_FN(configuration_set_default_expiry, swiftmmkv_configuration_set_default_expiry, fn_config_set_default_expiry);
-  BIND_FN(configuration_set_external_changes, swiftmmkv_configuration_set_external_changes, fn_config_set_external_changes);
+  BIND_FN(configuration_create, mhkv_configuration_create, fn_config_create);
+  BIND_FN(configuration_create_temporary, mhkv_configuration_create_temporary, fn_config_create_temporary);
+  BIND_FN(configuration_destroy, mhkv_configuration_destroy, fn_config_destroy);
+  BIND_FN(configuration_set_id, mhkv_configuration_set_id, fn_config_set_id);
+  BIND_FN(configuration_set_directory, mhkv_configuration_set_directory, fn_config_set_directory);
+  BIND_FN(configuration_directory, mhkv_configuration_directory, fn_config_directory);
+  BIND_FN(configuration_set_mode, mhkv_configuration_set_mode, fn_config_set_mode);
+  BIND_FN(configuration_set_read_only, mhkv_configuration_set_read_only, fn_config_set_read_only);
+  BIND_FN(configuration_set_encryption, mhkv_configuration_set_encryption, fn_config_set_encryption);
+  BIND_FN(configuration_set_expected_capacity, mhkv_configuration_set_expected_capacity, fn_config_set_expected_capacity);
+  BIND_FN(configuration_set_recovery, mhkv_configuration_set_recovery, fn_config_set_recovery);
+  BIND_FN(configuration_set_file_protection, mhkv_configuration_set_file_protection, fn_config_set_file_protection);
+  BIND_FN(configuration_set_compare_before_set, mhkv_configuration_set_compare_before_set, fn_config_set_compare_before_set);
+  BIND_FN(configuration_set_item_size_limit, mhkv_configuration_set_item_size_limit, fn_config_set_item_size_limit);
+  BIND_FN(configuration_set_default_expiry, mhkv_configuration_set_default_expiry, fn_config_set_default_expiry);
+  BIND_FN(configuration_set_external_changes, mhkv_configuration_set_external_changes, fn_config_set_external_changes);
 
-  BIND_FN(store_open, swiftmmkv_store_open, fn_store_open);
-  BIND_FN(store_destroy, swiftmmkv_store_destroy, fn_store_destroy);
+  BIND_FN(store_open, mhkv_store_open, fn_store_open);
+  BIND_FN(store_destroy, mhkv_store_destroy, fn_store_destroy);
 
-  BIND_FN(store_set_bool, swiftmmkv_store_set_bool, fn_store_set_bool);
-  BIND_FN(store_set_int32, swiftmmkv_store_set_int32, fn_store_set_int32);
-  BIND_FN(store_set_uint32, swiftmmkv_store_set_uint32, fn_store_set_uint32);
-  BIND_FN(store_set_int64, swiftmmkv_store_set_int64, fn_store_set_int64);
-  BIND_FN(store_set_uint64, swiftmmkv_store_set_uint64, fn_store_set_uint64);
-  BIND_FN(store_set_float, swiftmmkv_store_set_float, fn_store_set_float);
-  BIND_FN(store_set_double, swiftmmkv_store_set_double, fn_store_set_double);
-  BIND_FN(store_set_string, swiftmmkv_store_set_string, fn_store_set_string);
-  BIND_FN(store_set_bytes, swiftmmkv_store_set_bytes, fn_store_set_bytes);
-  BIND_FN(store_set_strings, swiftmmkv_store_set_strings, fn_store_set_strings);
+  BIND_FN(store_set_bool, mhkv_store_set_bool, fn_store_set_bool);
+  BIND_FN(store_set_int32, mhkv_store_set_int32, fn_store_set_int32);
+  BIND_FN(store_set_uint32, mhkv_store_set_uint32, fn_store_set_uint32);
+  BIND_FN(store_set_int64, mhkv_store_set_int64, fn_store_set_int64);
+  BIND_FN(store_set_uint64, mhkv_store_set_uint64, fn_store_set_uint64);
+  BIND_FN(store_set_float, mhkv_store_set_float, fn_store_set_float);
+  BIND_FN(store_set_double, mhkv_store_set_double, fn_store_set_double);
+  BIND_FN(store_set_string, mhkv_store_set_string, fn_store_set_string);
+  BIND_FN(store_set_bytes, mhkv_store_set_bytes, fn_store_set_bytes);
+  BIND_FN(store_set_strings, mhkv_store_set_strings, fn_store_set_strings);
 
-  BIND_FN(store_get_bool, swiftmmkv_store_get_bool, fn_store_get_bool);
-  BIND_FN(store_get_int32, swiftmmkv_store_get_int32, fn_store_get_int32);
-  BIND_FN(store_get_uint32, swiftmmkv_store_get_uint32, fn_store_get_uint32);
-  BIND_FN(store_get_int64, swiftmmkv_store_get_int64, fn_store_get_int64);
-  BIND_FN(store_get_uint64, swiftmmkv_store_get_uint64, fn_store_get_uint64);
-  BIND_FN(store_get_float, swiftmmkv_store_get_float, fn_store_get_float);
-  BIND_FN(store_get_double, swiftmmkv_store_get_double, fn_store_get_double);
-  BIND_FN(store_value_size, swiftmmkv_store_value_size, fn_store_value_size);
-  BIND_FN(store_get_string, swiftmmkv_store_get_string, fn_store_get_string);
-  BIND_FN(store_get_bytes, swiftmmkv_store_get_bytes, fn_store_get_bytes);
-  BIND_FN(store_get_strings, swiftmmkv_store_get_strings, fn_store_get_strings);
+  BIND_FN(store_get_bool, mhkv_store_get_bool, fn_store_get_bool);
+  BIND_FN(store_get_int32, mhkv_store_get_int32, fn_store_get_int32);
+  BIND_FN(store_get_uint32, mhkv_store_get_uint32, fn_store_get_uint32);
+  BIND_FN(store_get_int64, mhkv_store_get_int64, fn_store_get_int64);
+  BIND_FN(store_get_uint64, mhkv_store_get_uint64, fn_store_get_uint64);
+  BIND_FN(store_get_float, mhkv_store_get_float, fn_store_get_float);
+  BIND_FN(store_get_double, mhkv_store_get_double, fn_store_get_double);
+  BIND_FN(store_value_size, mhkv_store_value_size, fn_store_value_size);
+  BIND_FN(store_get_string, mhkv_store_get_string, fn_store_get_string);
+  BIND_FN(store_get_bytes, mhkv_store_get_bytes, fn_store_get_bytes);
+  BIND_FN(store_get_strings, mhkv_store_get_strings, fn_store_get_strings);
 
-  BIND_FN(store_contains, swiftmmkv_store_contains, fn_store_contains);
-  BIND_FN(store_count, swiftmmkv_store_count, fn_store_count);
-  BIND_FN(store_keys, swiftmmkv_store_keys, fn_store_keys);
-  BIND_FN(store_keys_under, swiftmmkv_store_keys_under, fn_store_keys_under);
+  BIND_FN(store_contains, mhkv_store_contains, fn_store_contains);
+  BIND_FN(store_count, mhkv_store_count, fn_store_count);
+  BIND_FN(store_keys, mhkv_store_keys, fn_store_keys);
+  BIND_FN(store_keys_under, mhkv_store_keys_under, fn_store_keys_under);
 
-  BIND_FN(store_remove, swiftmmkv_store_remove, fn_store_remove);
-  BIND_FN(store_remove_many, swiftmmkv_store_remove_many, fn_store_remove_many);
-  BIND_FN(store_remove_under, swiftmmkv_store_remove_under, fn_store_remove_under);
-  BIND_FN(store_remove_all, swiftmmkv_store_remove_all, fn_store_remove_all);
-  BIND_FN(store_import_all, swiftmmkv_store_import_all, fn_store_import_all);
+  BIND_FN(store_remove, mhkv_store_remove, fn_store_remove);
+  BIND_FN(store_remove_many, mhkv_store_remove_many, fn_store_remove_many);
+  BIND_FN(store_remove_under, mhkv_store_remove_under, fn_store_remove_under);
+  BIND_FN(store_remove_all, mhkv_store_remove_all, fn_store_remove_all);
+  BIND_FN(store_import_all, mhkv_store_import_all, fn_store_import_all);
 
-  BIND_FN(store_with_exclusive_lock, swiftmmkv_store_with_exclusive_lock, fn_store_with_exclusive_lock);
-  BIND_FN(store_lock_exclusive, swiftmmkv_store_lock_exclusive, fn_store_lock_exclusive);
-  BIND_FN(store_unlock_exclusive, swiftmmkv_store_unlock_exclusive, fn_store_unlock_exclusive);
+  BIND_FN(store_with_exclusive_lock, mhkv_store_with_exclusive_lock, fn_store_with_exclusive_lock);
+  BIND_FN(store_lock_exclusive, mhkv_store_lock_exclusive, fn_store_lock_exclusive);
+  BIND_FN(store_unlock_exclusive, mhkv_store_unlock_exclusive, fn_store_unlock_exclusive);
 
-  BIND_FN(change_batch_has_change_candidate, swiftmmkv_change_batch_has_change_candidate, fn_change_batch_has_change_candidate);
-  BIND_FN(change_batch_has_change_candidates_under, swiftmmkv_change_batch_has_change_candidates_under, fn_change_batch_has_change_candidates_under);
-  BIND_FN(subscription_cancel, swiftmmkv_subscription_cancel, fn_subscription_cancel);
-  BIND_FN(store_subscribe, swiftmmkv_store_subscribe, fn_store_subscribe);
-  BIND_FN(store_subscribe_key, swiftmmkv_store_subscribe_key, fn_store_subscribe_key);
-  BIND_FN(store_subscribe_under, swiftmmkv_store_subscribe_under, fn_store_subscribe_under);
-  BIND_FN(store_check_for_external_changes, swiftmmkv_store_check_for_external_changes, fn_store_check_for_external_changes);
+  BIND_FN(change_batch_has_change_candidate, mhkv_change_batch_has_change_candidate, fn_change_batch_has_change_candidate);
+  BIND_FN(change_batch_has_change_candidates_under, mhkv_change_batch_has_change_candidates_under, fn_change_batch_has_change_candidates_under);
+  BIND_FN(subscription_cancel, mhkv_subscription_cancel, fn_subscription_cancel);
+  BIND_FN(store_subscribe, mhkv_store_subscribe, fn_store_subscribe);
+  BIND_FN(store_subscribe_key, mhkv_store_subscribe_key, fn_store_subscribe_key);
+  BIND_FN(store_subscribe_under, mhkv_store_subscribe_under, fn_store_subscribe_under);
+  BIND_FN(store_check_for_external_changes, mhkv_store_check_for_external_changes, fn_store_check_for_external_changes);
 
-  BIND_FN(store_is_suspended, swiftmmkv_store_is_suspended, fn_store_is_suspended);
-  BIND_FN(store_suspend, swiftmmkv_store_suspend, fn_store_suspend);
-  BIND_FN(store_resume, swiftmmkv_store_resume, fn_store_resume);
-  BIND_FN(store_is_closed, swiftmmkv_store_is_closed, fn_store_is_closed);
-  BIND_FN(store_close, swiftmmkv_store_close, fn_store_close);
+  BIND_FN(store_is_suspended, mhkv_store_is_suspended, fn_store_is_suspended);
+  BIND_FN(store_suspend, mhkv_store_suspend, fn_store_suspend);
+  BIND_FN(store_resume, mhkv_store_resume, fn_store_resume);
+  BIND_FN(store_is_closed, mhkv_store_is_closed, fn_store_is_closed);
+  BIND_FN(store_close, mhkv_store_close, fn_store_close);
 
-  BIND_FN(store_byte_size, swiftmmkv_store_byte_size, fn_store_byte_size);
-  BIND_FN(store_used_byte_size, swiftmmkv_store_used_byte_size, fn_store_used_byte_size);
-  BIND_FN(store_trim, swiftmmkv_store_trim, fn_store_trim);
-  BIND_FN(store_release_memory, swiftmmkv_store_release_memory, fn_store_release_memory);
-  BIND_FN(store_sync, swiftmmkv_store_sync, fn_store_sync);
-  BIND_FN(store_is_expiry_enabled, swiftmmkv_store_is_expiry_enabled, fn_store_is_expiry_enabled);
-  BIND_FN(store_disable_expiry, swiftmmkv_store_disable_expiry, fn_store_disable_expiry);
-  BIND_FN(store_rekey, swiftmmkv_store_rekey, fn_store_rekey);
-  BIND_FN(store_back_up, swiftmmkv_store_back_up, fn_store_back_up);
-  BIND_FN(store_restore, swiftmmkv_store_restore, fn_store_restore);
+  BIND_FN(store_byte_size, mhkv_store_byte_size, fn_store_byte_size);
+  BIND_FN(store_used_byte_size, mhkv_store_used_byte_size, fn_store_used_byte_size);
+  BIND_FN(store_trim, mhkv_store_trim, fn_store_trim);
+  BIND_FN(store_release_memory, mhkv_store_release_memory, fn_store_release_memory);
+  BIND_FN(store_sync, mhkv_store_sync, fn_store_sync);
+  BIND_FN(store_is_expiry_enabled, mhkv_store_is_expiry_enabled, fn_store_is_expiry_enabled);
+  BIND_FN(store_disable_expiry, mhkv_store_disable_expiry, fn_store_disable_expiry);
+  BIND_FN(store_rekey, mhkv_store_rekey, fn_store_rekey);
+  BIND_FN(store_back_up, mhkv_store_back_up, fn_store_back_up);
+  BIND_FN(store_restore, mhkv_store_restore, fn_store_restore);
 
-  BIND_FN(directory_contains_store, swiftmmkv_directory_contains_store, fn_dir_contains_store);
-  BIND_FN(directory_is_store_valid, swiftmmkv_directory_is_store_valid, fn_dir_is_store_valid);
-  BIND_FN(directory_remove_store, swiftmmkv_directory_remove_store, fn_dir_remove_store);
-  BIND_FN(directory_remove_all_stores, swiftmmkv_directory_remove_all_stores, fn_dir_remove_all_stores);
-  BIND_FN(directory_back_up_store, swiftmmkv_directory_back_up_store, fn_dir_back_up_store);
-  BIND_FN(directory_back_up_all_stores, swiftmmkv_directory_back_up_all_stores, fn_dir_back_up_all_stores);
-  BIND_FN(directory_restore_store, swiftmmkv_directory_restore_store, fn_dir_restore_store);
-  BIND_FN(directory_restore_all_stores, swiftmmkv_directory_restore_all_stores, fn_dir_restore_all_stores);
+  BIND_FN(directory_contains_store, mhkv_directory_contains_store, fn_dir_contains_store);
+  BIND_FN(directory_is_store_valid, mhkv_directory_is_store_valid, fn_dir_is_store_valid);
+  BIND_FN(directory_remove_store, mhkv_directory_remove_store, fn_dir_remove_store);
+  BIND_FN(directory_remove_all_stores, mhkv_directory_remove_all_stores, fn_dir_remove_all_stores);
+  BIND_FN(directory_back_up_store, mhkv_directory_back_up_store, fn_dir_back_up_store);
+  BIND_FN(directory_back_up_all_stores, mhkv_directory_back_up_all_stores, fn_dir_back_up_all_stores);
+  BIND_FN(directory_restore_store, mhkv_directory_restore_store, fn_dir_restore_store);
+  BIND_FN(directory_restore_all_stores, mhkv_directory_restore_all_stores, fn_dir_restore_all_stores);
 
-  BIND_FN(log_minimum_level, swiftmmkv_log_minimum_level, fn_log_minimum_level);
-  BIND_FN(log_set_minimum_level, swiftmmkv_log_set_minimum_level, fn_log_set_minimum_level);
-  BIND_FN(log_set_handler, swiftmmkv_log_set_handler, fn_log_set_handler);
-  BIND_FN(subscribe_to_integrity_failures, swiftmmkv_subscribe_to_integrity_failures, fn_subscribe_to_integrity_failures);
+  BIND_FN(log_minimum_level, mhkv_log_minimum_level, fn_log_minimum_level);
+  BIND_FN(log_set_minimum_level, mhkv_log_set_minimum_level, fn_log_set_minimum_level);
+  BIND_FN(log_set_handler, mhkv_log_set_handler, fn_log_set_handler);
+  BIND_FN(subscribe_to_integrity_failures, mhkv_subscribe_to_integrity_failures, fn_subscribe_to_integrity_failures);
 
   napi_add_env_cleanup_hook(env, env_api_cleanup, ea);
   return obj;

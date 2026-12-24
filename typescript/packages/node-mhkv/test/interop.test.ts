@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Mode, open } from '../src/index.js';
 
-const interopDir = process.env.SWIFTMMKV_INTEROP_DIRECTORY;
+const interopDir = process.env.MHKV_INTEROP_DIRECTORY;
 const encryptionKey = 'interop-secret';
 
 function openInterop(id: string, encrypted: boolean) {
@@ -18,7 +18,7 @@ test('interop: reads stores written by Swift and writes stores for Swift to read
   skip: !interopDir,
 }, () => {
   for (const encrypted of [false, true]) {
-    // 1. Read store written by swift/Tests/SwiftMMKVTests/BindingInteropTests.swift
+    // 1. Read store written by swift/Tests/MHKVTests/BindingInteropTests.swift
     using fromSwift = openInterop('written-by-swift', encrypted);
     assert.equal(fromSwift.getBoolean('bool'), true);
     assert.equal(fromSwift.getInt32('int32'), -2147483648);

@@ -1,4 +1,4 @@
-import { SWIFTMMKV_EXPIRY_DEFAULT, type RawExpiry, type MHKVRaw } from './raw.js';
+import { MHKV_EXPIRY_DEFAULT, type RawExpiry, type MHKVRaw } from './raw.js';
 
 /** How long a store keeps a written value. */
 export type Expiry =
@@ -29,14 +29,14 @@ export const Expiry = {
 
 export function encodeExpiry(raw: MHKVRaw, expiry: Expiry | undefined): RawExpiry {
   if (expiry === undefined) {
-    return SWIFTMMKV_EXPIRY_DEFAULT;
+    return MHKV_EXPIRY_DEFAULT;
   }
   switch (expiry.kind) {
     case 'never':
-      return raw.swiftmmkv_expiry_never();
+      return raw.mhkv_expiry_never();
     case 'after':
-      return raw.swiftmmkv_expiry_after(expiry.seconds);
+      return raw.mhkv_expiry_after(expiry.seconds);
     case 'at':
-      return raw.swiftmmkv_expiry_at(expiry.secondsSince1970);
+      return raw.mhkv_expiry_at(expiry.secondsSince1970);
   }
 }

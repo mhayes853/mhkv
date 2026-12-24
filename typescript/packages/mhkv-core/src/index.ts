@@ -60,8 +60,8 @@ export {
 
 export {
   assertBackendCompatible,
-  SWIFTMMKV_ABI_VERSION,
-  SWIFTMMKV_RAW_FUNCTIONS,
+  MHKV_ABI_VERSION,
+  MHKV_RAW_FUNCTIONS,
   type ConfigurationHandle,
   type RawChangeBatch,
   type RawExpiry,

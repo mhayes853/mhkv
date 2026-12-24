@@ -7,7 +7,7 @@ import { assertBackendCompatible, type MHKVRaw } from 'mhkv-core/raw';
 export * from 'mhkv-core/raw';
 
 export interface NodeBackendOptions {
-  /** Override path to `libswiftmmkv.so` / `libswiftmmkv.dylib`. */
+  /** Override path to `libmhkv.so` / `libmhkv.dylib`. */
   readonly libraryPath?: string;
 }
 
@@ -32,8 +32,8 @@ function findPackageRoot(start: string): string {
 const pkgRoot = findPackageRoot(here);
 
 function defaultLibraryPath(): string {
-  const libName = process.platform === 'darwin' ? 'libswiftmmkv.dylib' : 'libswiftmmkv.so';
-  const envDir = process.env.SWIFTMMKV_LIB_DIR;
+  const libName = process.platform === 'darwin' ? 'libmhkv.dylib' : 'libmhkv.so';
+  const envDir = process.env.MHKV_LIB_DIR;
   if (envDir) {
     return path.join(envDir, libName);
   }
@@ -50,7 +50,7 @@ function getAddon(): NativeAddon {
   return cachedAddon;
 }
 
-/** Loads the Node-API raw backend against `libswiftmmkv.{so,dylib}` and verifies ABI version. */
+/** Loads the Node-API raw backend against `libmhkv.{so,dylib}` and verifies ABI version. */
 export function loadNodeBackend(options?: NodeBackendOptions): MHKVRaw {
   const libPath = options?.libraryPath ?? defaultLibraryPath();
   const raw = getAddon().loadLibrary(libPath);

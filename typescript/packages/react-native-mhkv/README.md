@@ -1,7 +1,7 @@
 # react-native-mhkv
 
 React Native (iOS & Android) bindings for [mhkv](https://github.com/mhayes853/mhkv),
-built on [`mhkv-core`](../mhkv-core) and a pure C++ JSI TurboModule linking `SwiftMMKVC`.
+built on [`mhkv-core`](../mhkv-core) and a pure C++ JSI TurboModule linking `MHKVC`.
 
 It shares the exact same TypeScript API as [`node-mhkv`](../node-mhkv) and serves as a
 drop-in replacement for `react-native-mmkv` v4.
@@ -52,8 +52,8 @@ store.update(counterKey, (n) => n + 1n);
 ## Native build requirements
 
 - **React Native 0.76+** with New Architecture (TurboModules + JSI) enabled.
-- **iOS 16+**: autolinked via `react-native-mhkv.podspec`, which links `SwiftMMKVC` via
+- **iOS 16+**: autolinked via `react-native-mhkv.podspec`, which links `MHKVC` via
   CocoaPods SwiftPM integration (`spm_dependency`).
 - **Android API 28+**: run `android/scripts/build-android-swift.sh <abi>` with the Swift Android
-  SDK before running Gradle to build and package `libSwiftMMKVCDynamic.so` and its Swift runtime
+  SDK before running Gradle to build and package `libMHKVCDynamic.so` and its Swift runtime
   libraries into `android/src/main/jniLibs/<abi>`.

@@ -2,7 +2,7 @@
 
 Node.js, Bun, and Deno bindings for [mhkv](https://github.com/mhayes853/mhkv),
 built on [`mhkv-core`](../mhkv-core) and a Node-API (N-API v8) native bridge over
-`libswiftmmkv`.
+`libmhkv`.
 
 ## Installation & building
 
@@ -16,8 +16,8 @@ npm run build --workspace=mhkv-core
 npm run build --workspace=node-mhkv
 ```
 
-Set `SWIFTMMKV_LIB_DIR` to a directory containing a prebuilt `libswiftmmkv.{so,dylib}` and
-`swiftmmkv.h` to build the Node-API addon without invoking Swift.
+Set `MHKV_LIB_DIR` to a directory containing a prebuilt `libmhkv.{so,dylib}` and
+`mhkv.h` to build the Node-API addon without invoking Swift.
 
 ## Quick start
 
@@ -44,7 +44,7 @@ const settings = store.get(settingsKey);      // { theme: 'dark' }
 ```ts
 import { createMHKV, loadNodeBackend } from 'node-mhkv';
 
-const client = createMHKV(loadNodeBackend({ libraryPath: '/custom/path/libswiftmmkv.so' }));
+const client = createMHKV(loadNodeBackend({ libraryPath: '/custom/path/libmhkv.so' }));
 ```
 
 ## Thread safety

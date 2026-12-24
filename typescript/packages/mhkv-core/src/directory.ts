@@ -16,27 +16,27 @@ export class MMKVDirectory {
   }
 
   containsStore(id: string): boolean {
-    return this.#raw.swiftmmkv_directory_contains_store(this.path, id);
+    return this.#raw.mhkv_directory_contains_store(this.path, id);
   }
 
   isStoreValid(id: string): boolean {
-    return this.#raw.swiftmmkv_directory_is_store_valid(this.path, id);
+    return this.#raw.mhkv_directory_is_store_valid(this.path, id);
   }
 
   removeStore(id: string): boolean {
-    const { status, removed } = this.#raw.swiftmmkv_directory_remove_store(this.path, id);
+    const { status, removed } = this.#raw.mhkv_directory_remove_store(this.path, id);
     throwIfNotOk(this.#raw, status);
     return removed;
   }
 
   removeAllStores(): number {
-    const { status, count } = this.#raw.swiftmmkv_directory_remove_all_stores(this.path);
+    const { status, count } = this.#raw.mhkv_directory_remove_all_stores(this.path);
     throwIfNotOk(this.#raw, status);
     return count;
   }
 
   backUpStore(id: string, backup: string | MMKVDirectory): boolean {
-    const { status, backedUp } = this.#raw.swiftmmkv_directory_back_up_store(
+    const { status, backedUp } = this.#raw.mhkv_directory_back_up_store(
       this.path,
       id,
       resolveDirectoryPath(backup),
@@ -46,7 +46,7 @@ export class MMKVDirectory {
   }
 
   backUpAllStores(backup: string | MMKVDirectory): number {
-    const { status, count } = this.#raw.swiftmmkv_directory_back_up_all_stores(
+    const { status, count } = this.#raw.mhkv_directory_back_up_all_stores(
       this.path,
       resolveDirectoryPath(backup),
     );
@@ -55,7 +55,7 @@ export class MMKVDirectory {
   }
 
   restoreStore(id: string, backup: string | MMKVDirectory): boolean {
-    const { status, restored } = this.#raw.swiftmmkv_directory_restore_store(
+    const { status, restored } = this.#raw.mhkv_directory_restore_store(
       this.path,
       id,
       resolveDirectoryPath(backup),
@@ -65,7 +65,7 @@ export class MMKVDirectory {
   }
 
   restoreAllStores(backup: string | MMKVDirectory): number {
-    const { status, count } = this.#raw.swiftmmkv_directory_restore_all_stores(
+    const { status, count } = this.#raw.mhkv_directory_restore_all_stores(
       this.path,
       resolveDirectoryPath(backup),
     );

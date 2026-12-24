@@ -19,7 +19,7 @@ Pod::Spec.new do |s|
 
   s.pod_target_xcconfig = {
     "CLANG_CXX_LANGUAGE_STANDARD" => "c++20",
-    "HEADER_SEARCH_PATHS" => "\"$(PODS_TARGET_SRCROOT)/cpp\" \"#{repo_root}/swift/Sources/CSwiftMMKV/include\""
+    "HEADER_SEARCH_PATHS" => "\"$(PODS_TARGET_SRCROOT)/cpp\" \"#{repo_root}/swift/Sources/CMHKV/include\""
   }
 
   install_modules_dependencies(s)
@@ -29,7 +29,7 @@ Pod::Spec.new do |s|
       s,
       url: repo_root,
       requirement: { :kind => "upToNextMajorVersion", :minimumVersion => "0.0.0" },
-      products: ["SwiftMMKVC"]
+      products: ["MHKVC"]
     )
   end
 end

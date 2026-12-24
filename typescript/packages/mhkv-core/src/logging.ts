@@ -1,20 +1,20 @@
 import { createSubscription, type Subscription } from './changes.js';
 import {
-  SWIFTMMKV_INTEGRITY_FAILURE_CHECKSUM,
-  SWIFTMMKV_INTEGRITY_FAILURE_FILE_LENGTH,
-  SWIFTMMKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY,
-  SWIFTMMKV_LOG_ERROR,
-  SWIFTMMKV_LOG_INFO,
-  SWIFTMMKV_LOG_NONE,
-  SWIFTMMKV_LOG_WARNING,
+  MHKV_INTEGRITY_FAILURE_CHECKSUM,
+  MHKV_INTEGRITY_FAILURE_FILE_LENGTH,
+  MHKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY,
+  MHKV_LOG_ERROR,
+  MHKV_LOG_INFO,
+  MHKV_LOG_NONE,
+  MHKV_LOG_WARNING,
   type MHKVRaw,
 } from './raw.js';
 
 const LOG_LEVEL_TO_RAW = {
-  info: SWIFTMMKV_LOG_INFO,
-  warning: SWIFTMMKV_LOG_WARNING,
-  error: SWIFTMMKV_LOG_ERROR,
-  none: SWIFTMMKV_LOG_NONE,
+  info: MHKV_LOG_INFO,
+  warning: MHKV_LOG_WARNING,
+  error: MHKV_LOG_ERROR,
+  none: MHKV_LOG_NONE,
 } as const;
 
 export type LogLevel = keyof typeof LOG_LEVEL_TO_RAW;
@@ -45,17 +45,17 @@ export interface IntegrityFailure {
 export function createLogController(raw: MHKVRaw): MMKVLogController {
   return {
     get minimumLevel(): LogLevel {
-      return RAW_TO_LOG_LEVEL.get(raw.swiftmmkv_log_minimum_level()) ?? 'warning';
+      return RAW_TO_LOG_LEVEL.get(raw.mhkv_log_minimum_level()) ?? 'warning';
     },
     set minimumLevel(level: LogLevel) {
-      raw.swiftmmkv_log_set_minimum_level(LOG_LEVEL_TO_RAW[level]);
+      raw.mhkv_log_set_minimum_level(LOG_LEVEL_TO_RAW[level]);
     },
     setHandler(handler: ((message: LogMessage) => void) | null): void {
       if (handler === null) {
-        raw.swiftmmkv_log_set_handler(null);
+        raw.mhkv_log_set_handler(null);
         return;
       }
-      raw.swiftmmkv_log_set_handler((msg) => {
+      raw.mhkv_log_set_handler((msg) => {
         const level = RAW_TO_LOG_LEVEL.get(msg.level) ?? 'warning';
         handler({
           level: level === 'none' ? 'info' : level,
@@ -70,21 +70,21 @@ export function createLogController(raw: MHKVRaw): MMKVLogController {
 }
 
 const RAW_TO_INTEGRITY_FAILURE_KIND = new Map<number, IntegrityFailureKind>([
-  [SWIFTMMKV_INTEGRITY_FAILURE_CHECKSUM, 'checksum'],
-  [SWIFTMMKV_INTEGRITY_FAILURE_FILE_LENGTH, 'file-length'],
-  [SWIFTMMKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY, 'wrong-encryption-key'],
+  [MHKV_INTEGRITY_FAILURE_CHECKSUM, 'checksum'],
+  [MHKV_INTEGRITY_FAILURE_FILE_LENGTH, 'file-length'],
+  [MHKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY, 'wrong-encryption-key'],
 ]);
 
 export function createIntegrityFailureSubscriber(
   raw: MHKVRaw,
 ): (listener: (failure: IntegrityFailure) => void) => Subscription {
   return (listener) => {
-    const handle = raw.swiftmmkv_subscribe_to_integrity_failures((id, kind) => {
+    const handle = raw.mhkv_subscribe_to_integrity_failures((id, kind) => {
       listener({
         id,
         kind: RAW_TO_INTEGRITY_FAILURE_KIND.get(kind) ?? 'checksum',
       });
     });
-    return createSubscription(() => raw.swiftmmkv_subscription_cancel(handle));
+    return createSubscription(() => raw.mhkv_subscription_cancel(handle));
   };
 }

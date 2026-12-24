@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-#include "swiftmmkv.h"
+#include "mhkv.h"
 
 namespace mhkv::rn {
 
@@ -35,9 +35,9 @@ private:
   PtrT *ptr_;
 };
 
-using ConfigHandleHost = HandleHost<swiftmmkv_configuration>;
-using StoreHandleHost = HandleHost<swiftmmkv_store>;
-using SubscriptionHandleHost = HandleHost<swiftmmkv_subscription>;
+using ConfigHandleHost = HandleHost<mhkv_configuration>;
+using StoreHandleHost = HandleHost<mhkv_store>;
+using SubscriptionHandleHost = HandleHost<mhkv_subscription>;
 
 template <typename HostT>
 std::shared_ptr<HostT> unwrapHandle(
@@ -127,7 +127,7 @@ jsi::Value makeUint8Array(jsi::Runtime &rt, std::vector<uint8_t> bytes) {
   return rt.global().getPropertyAsFunction(rt, "Uint8Array").callAsConstructor(rt, std::move(ab));
 }
 
-jsi::Object makeStatusObject(jsi::Runtime &rt, swiftmmkv_status st, const char *field, jsi::Value val) {
+jsi::Object makeStatusObject(jsi::Runtime &rt, mhkv_status st, const char *field, jsi::Value val) {
   jsi::Object obj(rt);
   obj.setProperty(rt, "status", static_cast<double>(st));
   obj.setProperty(rt, field, std::move(val));
@@ -185,15 +185,15 @@ public:
   ChangeBatchArg(const ChangeBatchArg &) = delete;
   ChangeBatchArg &operator=(const ChangeBatchArg &) = delete;
 
-  const swiftmmkv_change_batch *get() const { return &batch_; }
+  const mhkv_change_batch *get() const { return &batch_; }
 
 private:
   std::vector<char> packed_;
   std::vector<const char *> keys_;
-  swiftmmkv_change_batch batch_{};
+  mhkv_change_batch batch_{};
 };
 
-// MARK: - Variable-size read retry helpers (per swiftmmkv.h "Buffers")
+// MARK: - Variable-size read retry helpers (per mhkv.h "Buffers")
 
 template <typename ReadFn>
 jsi::Value readStringWithRetry(jsi::Runtime &rt, ReadFn &&read) {
@@ -288,7 +288,7 @@ struct CallbackContext {
 
 void releaseCallbackContext(void *rawCtx) { delete static_cast<CallbackContext *>(rawCtx); }
 
-void changeTrampoline(void *rawCtx, const swiftmmkv_change_batch *batch) {
+void changeTrampoline(void *rawCtx, const mhkv_change_batch *batch) {
   auto *ctx = static_cast<CallbackContext *>(rawCtx);
   if (!ctx || !batch || !ctx->lifecycle->alive.load()) return;
   std::vector<std::string> keys;
@@ -321,7 +321,7 @@ void changeTrampoline(void *rawCtx, const swiftmmkv_change_batch *batch) {
 }
 
 void logTrampoline(
-  void *rawCtx, swiftmmkv_log_level level, const char *text, const char *file,
+  void *rawCtx, mhkv_log_level level, const char *text, const char *file,
   const char *functionName, int32_t line) {
   auto *ctx = static_cast<CallbackContext *>(rawCtx);
   if (!ctx || !ctx->lifecycle->alive.load()) return;
@@ -345,7 +345,7 @@ void logTrampoline(
   });
 }
 
-void integrityTrampoline(void *rawCtx, const char *id, swiftmmkv_integrity_failure_kind kind) {
+void integrityTrampoline(void *rawCtx, const char *id, mhkv_integrity_failure_kind kind) {
   auto *ctx = static_cast<CallbackContext *>(rawCtx);
   if (!ctx || !ctx->lifecycle->alive.load()) return;
   auto lc = ctx->lifecycle;
@@ -360,7 +360,7 @@ void integrityTrampoline(void *rawCtx, const char *id, swiftmmkv_integrity_failu
   });
 }
 
-// MARK: - Main JSI HostObject exposing all 93 functions of swiftmmkv.h
+// MARK: - Main JSI HostObject exposing all 93 functions of mhkv.h
 
 class MHKVHostObject final : public jsi::HostObject {
 public:
@@ -379,12 +379,12 @@ public:
       if (auto sub = weakSub.lock()) {
         if (auto *ptr = sub->ptr()) {
           sub->clear();
-          swiftmmkv_subscription_cancel(ptr);
+          mhkv_subscription_cancel(ptr);
         }
       }
     }
     if (ownsLogHandler_) {
-      swiftmmkv_log_set_handler(nullptr, nullptr, nullptr);
+      mhkv_log_set_handler(nullptr, nullptr, nullptr);
       ownsLogHandler_ = false;
     }
   }
@@ -418,10 +418,10 @@ private:
     add(name, 1, [fn](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) -> jsi::Value {
       requireArgs(rt, count, 1);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
-      if constexpr (std::is_void_v<std::invoke_result_t<Fn, swiftmmkv_store *>>) {
+      if constexpr (std::is_void_v<std::invoke_result_t<Fn, mhkv_store *>>) {
         fn(s->ptr());
         return jsi::Value::undefined();
-      } else if constexpr (std::is_same_v<std::invoke_result_t<Fn, swiftmmkv_store *>, bool>) {
+      } else if constexpr (std::is_same_v<std::invoke_result_t<Fn, mhkv_store *>, bool>) {
         return jsi::Value(fn(s->ptr()));
       } else {
         return jsi::Value(static_cast<double>(fn(s->ptr())));
@@ -453,7 +453,7 @@ private:
     });
   }
 
-  jsi::Value wrapSub(jsi::Runtime &rt, swiftmmkv_subscription *sub) {
+  jsi::Value wrapSub(jsi::Runtime &rt, mhkv_subscription *sub) {
     auto host = std::make_shared<SubscriptionHandleHost>(sub);
     {
       std::lock_guard<std::mutex> lock(subsMutex_);
@@ -474,331 +474,331 @@ private:
 
   void registerAllMethods() {
     // Version & status
-    add("swiftmmkv_abi_version", 0, [](jsi::Runtime &, const jsi::Value &, const jsi::Value *, size_t) {
-      return jsi::Value(static_cast<double>(swiftmmkv_abi_version()));
+    add("mhkv_abi_version", 0, [](jsi::Runtime &, const jsi::Value &, const jsi::Value *, size_t) {
+      return jsi::Value(static_cast<double>(mhkv_abi_version()));
     });
-    add("swiftmmkv_status_message", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_status_message", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 1);
-      const char *msg = swiftmmkv_status_message(static_cast<swiftmmkv_status>(requireNumber(rt, args[0], "status")));
+      const char *msg = mhkv_status_message(static_cast<mhkv_status>(requireNumber(rt, args[0], "status")));
       return jsi::String::createFromUtf8(rt, msg ? msg : "");
     });
 
     // Expiry
-    add("swiftmmkv_expiry_never", 0, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, size_t) {
-      return jsi::BigInt::fromUint64(rt, swiftmmkv_expiry_never());
+    add("mhkv_expiry_never", 0, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, size_t) {
+      return jsi::BigInt::fromUint64(rt, mhkv_expiry_never());
     });
-    add("swiftmmkv_expiry_after", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_expiry_after", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 1);
-      return jsi::BigInt::fromUint64(rt, swiftmmkv_expiry_after(requireNumber(rt, args[0], "seconds")));
+      return jsi::BigInt::fromUint64(rt, mhkv_expiry_after(requireNumber(rt, args[0], "seconds")));
     });
-    add("swiftmmkv_expiry_at", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_expiry_at", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 1);
-      return jsi::BigInt::fromUint64(rt, swiftmmkv_expiry_at(requireNumber(rt, args[0], "secondsSince1970")));
+      return jsi::BigInt::fromUint64(rt, mhkv_expiry_at(requireNumber(rt, args[0], "secondsSince1970")));
     });
 
     // External changes
-    add("swiftmmkv_external_changes_notifications_only", 0, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, size_t) {
-      return jsi::BigInt::fromUint64(rt, swiftmmkv_external_changes_notifications_only());
+    add("mhkv_external_changes_notifications_only", 0, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, size_t) {
+      return jsi::BigInt::fromUint64(rt, mhkv_external_changes_notifications_only());
     });
-    add("swiftmmkv_external_changes_polling", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_external_changes_polling", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
-      return jsi::BigInt::fromUint64(rt, swiftmmkv_external_changes_polling(
+      return jsi::BigInt::fromUint64(rt, mhkv_external_changes_polling(
         requireNumber(rt, args[0], "intervalSeconds"), requireBool(rt, args[1], "notifications")));
     });
-    add("swiftmmkv_external_changes_manual", 0, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, size_t) {
-      return jsi::BigInt::fromUint64(rt, swiftmmkv_external_changes_manual());
+    add("mhkv_external_changes_manual", 0, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, size_t) {
+      return jsi::BigInt::fromUint64(rt, mhkv_external_changes_manual());
     });
 
     // Configuration
-    add("swiftmmkv_configuration_create", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_configuration_create", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto dir = requireString(rt, args[0], "directory");
-      auto *cfg = swiftmmkv_configuration_create(dir.c_str(), static_cast<swiftmmkv_mode>(requireNumber(rt, args[1], "mode")));
+      auto *cfg = mhkv_configuration_create(dir.c_str(), static_cast<mhkv_mode>(requireNumber(rt, args[1], "mode")));
       return jsi::Object::createFromHostObject(rt, std::make_shared<ConfigHandleHost>(cfg));
     });
-    add("swiftmmkv_configuration_create_temporary", 0, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, size_t) {
+    add("mhkv_configuration_create_temporary", 0, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, size_t) {
       return jsi::Object::createFromHostObject(
-        rt, std::make_shared<ConfigHandleHost>(swiftmmkv_configuration_create_temporary()));
+        rt, std::make_shared<ConfigHandleHost>(mhkv_configuration_create_temporary()));
     });
-    add("swiftmmkv_configuration_destroy", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_configuration_destroy", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       if (count < 1) return jsi::Value::undefined();
       if (auto host = unwrapHandle<ConfigHandleHost>(rt, args[0], true, "configuration"); host && host->ptr()) {
         auto *ptr = host->ptr();
         host->clear();
-        swiftmmkv_configuration_destroy(ptr);
+        mhkv_configuration_destroy(ptr);
       }
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_configuration_set_id", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_configuration_set_id", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto cfg = unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration");
       auto id = requireString(rt, args[1], "id");
-      swiftmmkv_configuration_set_id(cfg->ptr(), id.c_str());
+      mhkv_configuration_set_id(cfg->ptr(), id.c_str());
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_configuration_set_directory", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_configuration_set_directory", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto cfg = unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration");
       auto dir = requireString(rt, args[1], "directory");
-      swiftmmkv_configuration_set_directory(cfg->ptr(), dir.c_str());
+      mhkv_configuration_set_directory(cfg->ptr(), dir.c_str());
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_configuration_directory", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_configuration_directory", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 1);
       auto cfg = unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration");
       return readStringWithRetry(rt, [&](char *buf, size_t cap, size_t *outLen) {
-        swiftmmkv_configuration_directory(cfg->ptr(), buf, cap, outLen);
+        mhkv_configuration_directory(cfg->ptr(), buf, cap, outLen);
         return true;
       });
     });
-    add("swiftmmkv_configuration_set_mode", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_configuration_set_mode", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
-      swiftmmkv_configuration_set_mode(
+      mhkv_configuration_set_mode(
         unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration")->ptr(),
-        static_cast<swiftmmkv_mode>(requireNumber(rt, args[1], "mode")));
+        static_cast<mhkv_mode>(requireNumber(rt, args[1], "mode")));
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_configuration_set_read_only", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_configuration_set_read_only", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
-      swiftmmkv_configuration_set_read_only(
+      mhkv_configuration_set_read_only(
         unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration")->ptr(),
         requireBool(rt, args[1], "readOnly"));
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_configuration_set_encryption", 3, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_configuration_set_encryption", 3, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 3);
       auto cfg = unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration");
-      auto enc = static_cast<swiftmmkv_encryption>(requireNumber(rt, args[1], "encryption"));
+      auto enc = static_cast<mhkv_encryption>(requireNumber(rt, args[1], "encryption"));
       auto key = optionalBytes(rt, args[2]);
-      swiftmmkv_configuration_set_encryption(cfg->ptr(), enc, key ? key->data() : nullptr, key ? key->size() : 0);
+      mhkv_configuration_set_encryption(cfg->ptr(), enc, key ? key->data() : nullptr, key ? key->size() : 0);
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_configuration_set_expected_capacity", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_configuration_set_expected_capacity", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
-      swiftmmkv_configuration_set_expected_capacity(
+      mhkv_configuration_set_expected_capacity(
         unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration")->ptr(),
         static_cast<size_t>(requireNumber(rt, args[1], "bytes")));
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_configuration_set_recovery", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_configuration_set_recovery", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
-      swiftmmkv_configuration_set_recovery(
+      mhkv_configuration_set_recovery(
         unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration")->ptr(),
-        static_cast<swiftmmkv_recovery>(requireNumber(rt, args[1], "recovery")));
+        static_cast<mhkv_recovery>(requireNumber(rt, args[1], "recovery")));
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_configuration_set_file_protection", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_configuration_set_file_protection", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
-      swiftmmkv_configuration_set_file_protection(
+      mhkv_configuration_set_file_protection(
         unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration")->ptr(),
-        static_cast<swiftmmkv_file_protection>(requireNumber(rt, args[1], "protection")));
+        static_cast<mhkv_file_protection>(requireNumber(rt, args[1], "protection")));
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_configuration_set_compare_before_set", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_configuration_set_compare_before_set", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
-      swiftmmkv_configuration_set_compare_before_set(
+      mhkv_configuration_set_compare_before_set(
         unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration")->ptr(),
         requireBool(rt, args[1], "enabled"));
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_configuration_set_item_size_limit", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_configuration_set_item_size_limit", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
-      swiftmmkv_configuration_set_item_size_limit(
+      mhkv_configuration_set_item_size_limit(
         unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration")->ptr(),
         static_cast<size_t>(requireNumber(rt, args[1], "bytes")));
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_configuration_set_default_expiry", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_configuration_set_default_expiry", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
-      swiftmmkv_configuration_set_default_expiry(
+      mhkv_configuration_set_default_expiry(
         unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration")->ptr(),
         requireUint64(rt, args[1], "expiry"));
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_configuration_set_external_changes", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_configuration_set_external_changes", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
-      swiftmmkv_configuration_set_external_changes(
+      mhkv_configuration_set_external_changes(
         unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration")->ptr(),
         requireUint64(rt, args[1], "externalChanges"));
       return jsi::Value::undefined();
     });
 
     // Stores
-    add("swiftmmkv_store_open", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_open", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 1);
       auto cfg = unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration");
-      swiftmmkv_store *store = nullptr;
-      swiftmmkv_status st = swiftmmkv_store_open(cfg->ptr(), &store);
-      jsi::Value storeVal = (st == SWIFTMMKV_OK && store)
+      mhkv_store *store = nullptr;
+      mhkv_status st = mhkv_store_open(cfg->ptr(), &store);
+      jsi::Value storeVal = (st == MHKV_OK && store)
         ? jsi::Value(jsi::Object::createFromHostObject(rt, std::make_shared<StoreHandleHost>(store)))
         : jsi::Value::null();
       return makeStatusObject(rt, st, "store", std::move(storeVal));
     });
-    add("swiftmmkv_store_destroy", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_destroy", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       if (count < 1) return jsi::Value::undefined();
       if (auto host = unwrapHandle<StoreHandleHost>(rt, args[0], true, "store"); host && host->ptr()) {
         auto *ptr = host->ptr();
         host->clear();
-        swiftmmkv_store_destroy(ptr);
+        mhkv_store_destroy(ptr);
       }
       return jsi::Value::undefined();
     });
 
     // Fixed-size writes
-    addStoreSet<bool>("swiftmmkv_store_set_bool",
+    addStoreSet<bool>("mhkv_store_set_bool",
       [](jsi::Runtime &rt, const jsi::Value &v) { return requireBool(rt, v, "value"); },
-      swiftmmkv_store_set_bool);
-    addStoreSet<int32_t>("swiftmmkv_store_set_int32",
+      mhkv_store_set_bool);
+    addStoreSet<int32_t>("mhkv_store_set_int32",
       [](jsi::Runtime &rt, const jsi::Value &v) { return static_cast<int32_t>(requireNumber(rt, v, "value")); },
-      swiftmmkv_store_set_int32);
-    addStoreSet<uint32_t>("swiftmmkv_store_set_uint32",
+      mhkv_store_set_int32);
+    addStoreSet<uint32_t>("mhkv_store_set_uint32",
       [](jsi::Runtime &rt, const jsi::Value &v) { return static_cast<uint32_t>(requireNumber(rt, v, "value")); },
-      swiftmmkv_store_set_uint32);
-    addStoreSet<int64_t>("swiftmmkv_store_set_int64",
+      mhkv_store_set_uint32);
+    addStoreSet<int64_t>("mhkv_store_set_int64",
       [](jsi::Runtime &rt, const jsi::Value &v) { return requireInt64(rt, v, "value"); },
-      swiftmmkv_store_set_int64);
-    addStoreSet<uint64_t>("swiftmmkv_store_set_uint64",
+      mhkv_store_set_int64);
+    addStoreSet<uint64_t>("mhkv_store_set_uint64",
       [](jsi::Runtime &rt, const jsi::Value &v) { return requireUint64(rt, v, "value"); },
-      swiftmmkv_store_set_uint64);
-    addStoreSet<float>("swiftmmkv_store_set_float",
+      mhkv_store_set_uint64);
+    addStoreSet<float>("mhkv_store_set_float",
       [](jsi::Runtime &rt, const jsi::Value &v) { return static_cast<float>(requireNumber(rt, v, "value")); },
-      swiftmmkv_store_set_float);
-    addStoreSet<double>("swiftmmkv_store_set_double",
+      mhkv_store_set_float);
+    addStoreSet<double>("mhkv_store_set_double",
       [](jsi::Runtime &rt, const jsi::Value &v) { return requireNumber(rt, v, "value"); },
-      swiftmmkv_store_set_double);
+      mhkv_store_set_double);
 
     // Variable-size writes
-    add("swiftmmkv_store_set_string", 4, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_set_string", 4, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 4);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       auto key = requireString(rt, args[1], "key"), val = requireString(rt, args[2], "value");
-      return jsi::Value(swiftmmkv_store_set_string(s->ptr(), key.c_str(), val.c_str(), requireUint64(rt, args[3], "expiry")));
+      return jsi::Value(mhkv_store_set_string(s->ptr(), key.c_str(), val.c_str(), requireUint64(rt, args[3], "expiry")));
     });
-    add("swiftmmkv_store_set_bytes", 4, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_set_bytes", 4, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 4);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       auto key = requireString(rt, args[1], "key");
       auto bytes = optionalBytes(rt, args[2]);
-      return jsi::Value(swiftmmkv_store_set_bytes(
+      return jsi::Value(mhkv_store_set_bytes(
         s->ptr(), key.c_str(), bytes ? bytes->data() : nullptr, bytes ? bytes->size() : 0,
         requireUint64(rt, args[3], "expiry")));
     });
-    add("swiftmmkv_store_set_strings", 4, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_set_strings", 4, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 4);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       auto key = requireString(rt, args[1], "key");
       auto packed = packStringArray(rt, args[2]);
-      return jsi::Value(swiftmmkv_store_set_strings(
+      return jsi::Value(mhkv_store_set_strings(
         s->ptr(), key.c_str(), packed.empty() ? nullptr : packed.data(), packed.size(),
         requireUint64(rt, args[3], "expiry")));
     });
 
     // Fixed-size reads
-    addStoreGet<bool>("swiftmmkv_store_get_bool", swiftmmkv_store_get_bool,
+    addStoreGet<bool>("mhkv_store_get_bool", mhkv_store_get_bool,
       [](jsi::Runtime &, bool v) { return jsi::Value(v); });
-    addStoreGet<int32_t>("swiftmmkv_store_get_int32", swiftmmkv_store_get_int32,
+    addStoreGet<int32_t>("mhkv_store_get_int32", mhkv_store_get_int32,
       [](jsi::Runtime &, int32_t v) { return jsi::Value(static_cast<double>(v)); });
-    addStoreGet<uint32_t>("swiftmmkv_store_get_uint32", swiftmmkv_store_get_uint32,
+    addStoreGet<uint32_t>("mhkv_store_get_uint32", mhkv_store_get_uint32,
       [](jsi::Runtime &, uint32_t v) { return jsi::Value(static_cast<double>(v)); });
-    addStoreGet<int64_t>("swiftmmkv_store_get_int64", swiftmmkv_store_get_int64,
+    addStoreGet<int64_t>("mhkv_store_get_int64", mhkv_store_get_int64,
       [](jsi::Runtime &rt, int64_t v) { return jsi::Value(rt, jsi::BigInt::fromInt64(rt, v)); });
-    addStoreGet<uint64_t>("swiftmmkv_store_get_uint64", swiftmmkv_store_get_uint64,
+    addStoreGet<uint64_t>("mhkv_store_get_uint64", mhkv_store_get_uint64,
       [](jsi::Runtime &rt, uint64_t v) { return jsi::Value(rt, jsi::BigInt::fromUint64(rt, v)); });
-    addStoreGet<float>("swiftmmkv_store_get_float", swiftmmkv_store_get_float,
+    addStoreGet<float>("mhkv_store_get_float", mhkv_store_get_float,
       [](jsi::Runtime &, float v) { return jsi::Value(static_cast<double>(v)); });
-    addStoreGet<double>("swiftmmkv_store_get_double", swiftmmkv_store_get_double,
+    addStoreGet<double>("mhkv_store_get_double", mhkv_store_get_double,
       [](jsi::Runtime &, double v) { return jsi::Value(v); });
-    addStoreGet<size_t>("swiftmmkv_store_value_size", swiftmmkv_store_value_size,
+    addStoreGet<size_t>("mhkv_store_value_size", mhkv_store_value_size,
       [](jsi::Runtime &, size_t v) { return jsi::Value(static_cast<double>(v)); });
 
     // Variable-size reads
-    add("swiftmmkv_store_get_string", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_get_string", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       auto key = requireString(rt, args[1], "key");
       return readStringWithRetry(rt, [&](char *buf, size_t cap, size_t *outLen) {
-        return swiftmmkv_store_get_string(s->ptr(), key.c_str(), buf, cap, outLen);
+        return mhkv_store_get_string(s->ptr(), key.c_str(), buf, cap, outLen);
       });
     });
-    add("swiftmmkv_store_get_bytes", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_get_bytes", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       auto key = requireString(rt, args[1], "key");
       return readBytesWithRetry(rt, [&](void *buf, size_t cap, size_t *outCount) {
-        return swiftmmkv_store_get_bytes(s->ptr(), key.c_str(), buf, cap, outCount);
+        return mhkv_store_get_bytes(s->ptr(), key.c_str(), buf, cap, outCount);
       });
     });
-    add("swiftmmkv_store_get_strings", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_get_strings", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       auto key = requireString(rt, args[1], "key");
       return readStringListWithRetry(rt, [&](char *buf, size_t cap, size_t *sz, size_t *cnt) {
-        return swiftmmkv_store_get_strings(s->ptr(), key.c_str(), buf, cap, sz, cnt);
+        return mhkv_store_get_strings(s->ptr(), key.c_str(), buf, cap, sz, cnt);
       });
     });
 
     // Keys & removal
-    add("swiftmmkv_store_contains", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_contains", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       auto key = requireString(rt, args[1], "key");
-      return jsi::Value(swiftmmkv_store_contains(s->ptr(), key.c_str()));
+      return jsi::Value(mhkv_store_contains(s->ptr(), key.c_str()));
     });
-    addStoreOp("swiftmmkv_store_count", swiftmmkv_store_count);
-    add("swiftmmkv_store_keys", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    addStoreOp("mhkv_store_count", mhkv_store_count);
+    add("mhkv_store_keys", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 1);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       return readStringListWithRetry(rt, [&](char *buf, size_t cap, size_t *sz, size_t *cnt) {
-        swiftmmkv_store_keys(s->ptr(), buf, cap, sz, cnt);
+        mhkv_store_keys(s->ptr(), buf, cap, sz, cnt);
         return true;
       });
     });
-    add("swiftmmkv_store_keys_under", 3, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_keys_under", 3, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 3);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       auto prefix = requireString(rt, args[1], "prefix");
       auto sep = optionalString(rt, args[2], "separator");
       return readStringListWithRetry(rt, [&](char *buf, size_t cap, size_t *sz, size_t *cnt) {
-        swiftmmkv_store_keys_under(s->ptr(), prefix.c_str(), sep ? sep->c_str() : nullptr, buf, cap, sz, cnt);
+        mhkv_store_keys_under(s->ptr(), prefix.c_str(), sep ? sep->c_str() : nullptr, buf, cap, sz, cnt);
         return true;
       });
     });
-    add("swiftmmkv_store_remove", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_remove", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       auto key = requireString(rt, args[1], "key");
-      return jsi::Value(swiftmmkv_store_remove(s->ptr(), key.c_str()));
+      return jsi::Value(mhkv_store_remove(s->ptr(), key.c_str()));
     });
-    add("swiftmmkv_store_remove_many", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_remove_many", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       auto packed = packStringArray(rt, args[1]);
-      swiftmmkv_store_remove_many(s->ptr(), packed.empty() ? nullptr : packed.data(), packed.size());
+      mhkv_store_remove_many(s->ptr(), packed.empty() ? nullptr : packed.data(), packed.size());
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_store_remove_under", 3, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_remove_under", 3, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 3);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       auto prefix = requireString(rt, args[1], "prefix");
       auto sep = optionalString(rt, args[2], "separator");
-      swiftmmkv_store_remove_under(s->ptr(), prefix.c_str(), sep ? sep->c_str() : nullptr);
+      mhkv_store_remove_under(s->ptr(), prefix.c_str(), sep ? sep->c_str() : nullptr);
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_store_remove_all", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_remove_all", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
-      swiftmmkv_store_remove_all(s->ptr(), requireBool(rt, args[1], "keepingCapacity"));
+      mhkv_store_remove_all(s->ptr(), requireBool(rt, args[1], "keepingCapacity"));
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_store_import_all", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_import_all", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto dst = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       auto src = unwrapHandle<StoreHandleHost>(rt, args[1], false, "store");
-      return jsi::Value(static_cast<double>(swiftmmkv_store_import_all(dst->ptr(), src->ptr())));
+      return jsi::Value(static_cast<double>(mhkv_store_import_all(dst->ptr(), src->ptr())));
     });
 
     // Exclusive access
-    add("swiftmmkv_store_with_exclusive_lock", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_with_exclusive_lock", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       if (!args[1].isObject() || !args[1].asObject(rt).isFunction(rt)) {
@@ -811,7 +811,7 @@ private:
         jsi::Function *body;
         std::exception_ptr error;
       } st{&rt, &args[0], &body, nullptr};
-      swiftmmkv_store_with_exclusive_lock(s->ptr(), &st, [](void *ctx, swiftmmkv_store *) {
+      mhkv_store_with_exclusive_lock(s->ptr(), &st, [](void *ctx, mhkv_store *) {
         auto *state = static_cast<LockState *>(ctx);
         try {
           state->body->call(*state->rt, *state->storeVal);
@@ -822,162 +822,162 @@ private:
       if (st.error) std::rethrow_exception(st.error);
       return jsi::Value::undefined();
     });
-    addStoreOp("swiftmmkv_store_lock_exclusive", swiftmmkv_store_lock_exclusive);
-    addStoreOp("swiftmmkv_store_unlock_exclusive", swiftmmkv_store_unlock_exclusive);
+    addStoreOp("mhkv_store_lock_exclusive", mhkv_store_lock_exclusive);
+    addStoreOp("mhkv_store_unlock_exclusive", mhkv_store_unlock_exclusive);
 
     // Subscriptions & changes
-    add("swiftmmkv_change_batch_has_change_candidate", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_change_batch_has_change_candidate", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       ChangeBatchArg batch(rt, args[0]);
       auto key = requireString(rt, args[1], "key");
-      return jsi::Value(swiftmmkv_change_batch_has_change_candidate(batch.get(), key.c_str()));
+      return jsi::Value(mhkv_change_batch_has_change_candidate(batch.get(), key.c_str()));
     });
-    add("swiftmmkv_change_batch_has_change_candidates_under", 3, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_change_batch_has_change_candidates_under", 3, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 3);
       ChangeBatchArg batch(rt, args[0]);
       auto prefix = requireString(rt, args[1], "prefix");
       auto sep = optionalString(rt, args[2], "separator");
-      return jsi::Value(swiftmmkv_change_batch_has_change_candidates_under(
+      return jsi::Value(mhkv_change_batch_has_change_candidates_under(
         batch.get(), prefix.c_str(), sep ? sep->c_str() : nullptr));
     });
-    add("swiftmmkv_subscription_cancel", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_subscription_cancel", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       if (count < 1) return jsi::Value::undefined();
       if (auto host = unwrapHandle<SubscriptionHandleHost>(rt, args[0], true, "subscription"); host && host->ptr()) {
         auto *ptr = host->ptr();
         host->clear();
-        swiftmmkv_subscription_cancel(ptr);
+        mhkv_subscription_cancel(ptr);
       }
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_store_subscribe", 2, [this](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_subscribe", 2, [this](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
-      return wrapSub(rt, swiftmmkv_store_subscribe(s->ptr(), makeCallbackContext(rt, args[1]), changeTrampoline, releaseCallbackContext));
+      return wrapSub(rt, mhkv_store_subscribe(s->ptr(), makeCallbackContext(rt, args[1]), changeTrampoline, releaseCallbackContext));
     });
-    add("swiftmmkv_store_subscribe_key", 3, [this](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_subscribe_key", 3, [this](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 3);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       auto key = requireString(rt, args[1], "key");
-      return wrapSub(rt, swiftmmkv_store_subscribe_key(s->ptr(), key.c_str(), makeCallbackContext(rt, args[2]), changeTrampoline, releaseCallbackContext));
+      return wrapSub(rt, mhkv_store_subscribe_key(s->ptr(), key.c_str(), makeCallbackContext(rt, args[2]), changeTrampoline, releaseCallbackContext));
     });
-    add("swiftmmkv_store_subscribe_under", 4, [this](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_subscribe_under", 4, [this](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 4);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       auto prefix = requireString(rt, args[1], "prefix");
       auto sep = optionalString(rt, args[2], "separator");
-      return wrapSub(rt, swiftmmkv_store_subscribe_under(
+      return wrapSub(rt, mhkv_store_subscribe_under(
         s->ptr(), prefix.c_str(), sep ? sep->c_str() : nullptr, makeCallbackContext(rt, args[3]),
         changeTrampoline, releaseCallbackContext));
     });
-    addStoreOp("swiftmmkv_store_check_for_external_changes", swiftmmkv_store_check_for_external_changes);
+    addStoreOp("mhkv_store_check_for_external_changes", mhkv_store_check_for_external_changes);
 
     // Lifecycle & maintenance
-    addStoreOp("swiftmmkv_store_is_suspended", swiftmmkv_store_is_suspended);
-    addStoreOp("swiftmmkv_store_suspend", swiftmmkv_store_suspend);
-    addStoreOp("swiftmmkv_store_resume", swiftmmkv_store_resume);
-    addStoreOp("swiftmmkv_store_is_closed", swiftmmkv_store_is_closed);
-    addStoreOp("swiftmmkv_store_close", swiftmmkv_store_close);
-    addStoreOp("swiftmmkv_store_byte_size", swiftmmkv_store_byte_size);
-    addStoreOp("swiftmmkv_store_used_byte_size", swiftmmkv_store_used_byte_size);
-    addStoreOp("swiftmmkv_store_trim", swiftmmkv_store_trim);
-    addStoreOp("swiftmmkv_store_release_memory", swiftmmkv_store_release_memory);
-    addStoreOp("swiftmmkv_store_sync", swiftmmkv_store_sync);
-    addStoreOp("swiftmmkv_store_is_expiry_enabled", swiftmmkv_store_is_expiry_enabled);
-    addStoreOp("swiftmmkv_store_disable_expiry", swiftmmkv_store_disable_expiry);
+    addStoreOp("mhkv_store_is_suspended", mhkv_store_is_suspended);
+    addStoreOp("mhkv_store_suspend", mhkv_store_suspend);
+    addStoreOp("mhkv_store_resume", mhkv_store_resume);
+    addStoreOp("mhkv_store_is_closed", mhkv_store_is_closed);
+    addStoreOp("mhkv_store_close", mhkv_store_close);
+    addStoreOp("mhkv_store_byte_size", mhkv_store_byte_size);
+    addStoreOp("mhkv_store_used_byte_size", mhkv_store_used_byte_size);
+    addStoreOp("mhkv_store_trim", mhkv_store_trim);
+    addStoreOp("mhkv_store_release_memory", mhkv_store_release_memory);
+    addStoreOp("mhkv_store_sync", mhkv_store_sync);
+    addStoreOp("mhkv_store_is_expiry_enabled", mhkv_store_is_expiry_enabled);
+    addStoreOp("mhkv_store_disable_expiry", mhkv_store_disable_expiry);
 
-    add("swiftmmkv_store_rekey", 3, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_rekey", 3, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 3);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
-      auto enc = static_cast<swiftmmkv_encryption>(requireNumber(rt, args[1], "encryption"));
+      auto enc = static_cast<mhkv_encryption>(requireNumber(rt, args[1], "encryption"));
       auto key = optionalBytes(rt, args[2]);
       return jsi::Value(static_cast<double>(
-        swiftmmkv_store_rekey(s->ptr(), enc, key ? key->data() : nullptr, key ? key->size() : 0)));
+        mhkv_store_rekey(s->ptr(), enc, key ? key->data() : nullptr, key ? key->size() : 0)));
     });
-    add("swiftmmkv_store_back_up", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_back_up", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       auto backup = requireString(rt, args[1], "backup");
-      return jsi::Value(static_cast<double>(swiftmmkv_store_back_up(s->ptr(), backup.c_str())));
+      return jsi::Value(static_cast<double>(mhkv_store_back_up(s->ptr(), backup.c_str())));
     });
-    add("swiftmmkv_store_restore", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_store_restore", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
       auto backup = requireString(rt, args[1], "backup");
       bool restored = false;
-      swiftmmkv_status st = swiftmmkv_store_restore(s->ptr(), backup.c_str(), &restored);
+      mhkv_status st = mhkv_store_restore(s->ptr(), backup.c_str(), &restored);
       return makeStatusObject(rt, st, "restored", jsi::Value(restored));
     });
 
     // Directories
-    add("swiftmmkv_directory_contains_store", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_directory_contains_store", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto dir = requireString(rt, args[0], "directory"), id = requireString(rt, args[1], "id");
-      return jsi::Value(swiftmmkv_directory_contains_store(dir.c_str(), id.c_str()));
+      return jsi::Value(mhkv_directory_contains_store(dir.c_str(), id.c_str()));
     });
-    add("swiftmmkv_directory_is_store_valid", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_directory_is_store_valid", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto dir = requireString(rt, args[0], "directory"), id = requireString(rt, args[1], "id");
-      return jsi::Value(swiftmmkv_directory_is_store_valid(dir.c_str(), id.c_str()));
+      return jsi::Value(mhkv_directory_is_store_valid(dir.c_str(), id.c_str()));
     });
-    add("swiftmmkv_directory_remove_store", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_directory_remove_store", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto dir = requireString(rt, args[0], "directory"), id = requireString(rt, args[1], "id");
       bool removed = false;
-      return makeStatusObject(rt, swiftmmkv_directory_remove_store(dir.c_str(), id.c_str(), &removed), "removed", jsi::Value(removed));
+      return makeStatusObject(rt, mhkv_directory_remove_store(dir.c_str(), id.c_str(), &removed), "removed", jsi::Value(removed));
     });
-    add("swiftmmkv_directory_remove_all_stores", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_directory_remove_all_stores", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 1);
       auto dir = requireString(rt, args[0], "directory");
       size_t cnt = 0;
-      return makeStatusObject(rt, swiftmmkv_directory_remove_all_stores(dir.c_str(), &cnt), "count", jsi::Value(static_cast<double>(cnt)));
+      return makeStatusObject(rt, mhkv_directory_remove_all_stores(dir.c_str(), &cnt), "count", jsi::Value(static_cast<double>(cnt)));
     });
-    add("swiftmmkv_directory_back_up_store", 3, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_directory_back_up_store", 3, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 3);
       auto dir = requireString(rt, args[0], "directory"), id = requireString(rt, args[1], "id"), bak = requireString(rt, args[2], "backup");
       bool backedUp = false;
-      return makeStatusObject(rt, swiftmmkv_directory_back_up_store(dir.c_str(), id.c_str(), bak.c_str(), &backedUp), "backedUp", jsi::Value(backedUp));
+      return makeStatusObject(rt, mhkv_directory_back_up_store(dir.c_str(), id.c_str(), bak.c_str(), &backedUp), "backedUp", jsi::Value(backedUp));
     });
-    add("swiftmmkv_directory_back_up_all_stores", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_directory_back_up_all_stores", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto dir = requireString(rt, args[0], "directory"), bak = requireString(rt, args[1], "backup");
       size_t cnt = 0;
-      return makeStatusObject(rt, swiftmmkv_directory_back_up_all_stores(dir.c_str(), bak.c_str(), &cnt), "count", jsi::Value(static_cast<double>(cnt)));
+      return makeStatusObject(rt, mhkv_directory_back_up_all_stores(dir.c_str(), bak.c_str(), &cnt), "count", jsi::Value(static_cast<double>(cnt)));
     });
-    add("swiftmmkv_directory_restore_store", 3, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_directory_restore_store", 3, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 3);
       auto dir = requireString(rt, args[0], "directory"), id = requireString(rt, args[1], "id"), bak = requireString(rt, args[2], "backup");
       bool restored = false;
-      return makeStatusObject(rt, swiftmmkv_directory_restore_store(dir.c_str(), id.c_str(), bak.c_str(), &restored), "restored", jsi::Value(restored));
+      return makeStatusObject(rt, mhkv_directory_restore_store(dir.c_str(), id.c_str(), bak.c_str(), &restored), "restored", jsi::Value(restored));
     });
-    add("swiftmmkv_directory_restore_all_stores", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_directory_restore_all_stores", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       auto dir = requireString(rt, args[0], "directory"), bak = requireString(rt, args[1], "backup");
       size_t cnt = 0;
-      return makeStatusObject(rt, swiftmmkv_directory_restore_all_stores(dir.c_str(), bak.c_str(), &cnt), "count", jsi::Value(static_cast<double>(cnt)));
+      return makeStatusObject(rt, mhkv_directory_restore_all_stores(dir.c_str(), bak.c_str(), &cnt), "count", jsi::Value(static_cast<double>(cnt)));
     });
 
     // Logging & integrity failures
-    add("swiftmmkv_log_minimum_level", 0, [](jsi::Runtime &, const jsi::Value &, const jsi::Value *, size_t) {
-      return jsi::Value(static_cast<double>(swiftmmkv_log_minimum_level()));
+    add("mhkv_log_minimum_level", 0, [](jsi::Runtime &, const jsi::Value &, const jsi::Value *, size_t) {
+      return jsi::Value(static_cast<double>(mhkv_log_minimum_level()));
     });
-    add("swiftmmkv_log_set_minimum_level", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_log_set_minimum_level", 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 1);
-      swiftmmkv_log_set_minimum_level(static_cast<swiftmmkv_log_level>(requireNumber(rt, args[0], "level")));
+      mhkv_log_set_minimum_level(static_cast<mhkv_log_level>(requireNumber(rt, args[0], "level")));
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_log_set_handler", 1, [this](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_log_set_handler", 1, [this](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       if (count < 1 || args[0].isNull() || args[0].isUndefined()) {
-        swiftmmkv_log_set_handler(nullptr, nullptr, nullptr);
+        mhkv_log_set_handler(nullptr, nullptr, nullptr);
         ownsLogHandler_ = false;
         return jsi::Value::undefined();
       }
       ownsLogHandler_ = true;
-      swiftmmkv_log_set_handler(makeCallbackContext(rt, args[0]), logTrampoline, releaseCallbackContext);
+      mhkv_log_set_handler(makeCallbackContext(rt, args[0]), logTrampoline, releaseCallbackContext);
       return jsi::Value::undefined();
     });
-    add("swiftmmkv_subscribe_to_integrity_failures", 1, [this](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+    add("mhkv_subscribe_to_integrity_failures", 1, [this](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 1);
-      return wrapSub(rt, swiftmmkv_subscribe_to_integrity_failures(
+      return wrapSub(rt, mhkv_subscribe_to_integrity_failures(
         makeCallbackContext(rt, args[0]), integrityTrampoline, releaseCallbackContext));
     });
   }
@@ -992,11 +992,11 @@ private:
 } // namespace
 
 void installMHKVBindings(jsi::Runtime &runtime, std::shared_ptr<CallInvoker> callInvoker) {
-  uint32_t actualAbi = swiftmmkv_abi_version();
-  if (actualAbi != SWIFTMMKV_ABI_VERSION) {
+  uint32_t actualAbi = mhkv_abi_version();
+  if (actualAbi != MHKV_ABI_VERSION) {
     throw jsi::JSError(
       runtime,
-      "MHKV ABI version mismatch: expected " + std::to_string(SWIFTMMKV_ABI_VERSION) +
+      "MHKV ABI version mismatch: expected " + std::to_string(MHKV_ABI_VERSION) +
         ", got " + std::to_string(actualAbi));
   }
   auto host = std::make_shared<MHKVHostObject>(runtime, std::move(callInvoker));

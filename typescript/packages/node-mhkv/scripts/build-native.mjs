@@ -17,34 +17,34 @@ if (!isDarwin && !isLinux) {
   throw new Error(`Unsupported platform for node-mhkv: ${process.platform}`);
 }
 
-const libName = isDarwin ? 'libswiftmmkv.dylib' : 'libswiftmmkv.so';
+const libName = isDarwin ? 'libmhkv.dylib' : 'libmhkv.so';
 
 function ensureCLibrary() {
-  const prebuiltDir = process.env.SWIFTMMKV_LIB_DIR;
+  const prebuiltDir = process.env.MHKV_LIB_DIR;
   fs.mkdirSync(libDir, { recursive: true });
 
   if (prebuiltDir) {
     const srcLib = path.join(prebuiltDir, libName);
-    const srcHeader = path.join(prebuiltDir, 'swiftmmkv.h');
+    const srcHeader = path.join(prebuiltDir, 'mhkv.h');
     if (!fs.existsSync(srcLib) || !fs.existsSync(srcHeader)) {
       throw new Error(
-        `SWIFTMMKV_LIB_DIR (${prebuiltDir}) must contain both ${libName} and swiftmmkv.h`,
+        `MHKV_LIB_DIR (${prebuiltDir}) must contain both ${libName} and mhkv.h`,
       );
     }
     fs.copyFileSync(srcLib, path.join(libDir, libName));
-    fs.copyFileSync(srcHeader, path.join(libDir, 'swiftmmkv.h'));
+    fs.copyFileSync(srcHeader, path.join(libDir, 'mhkv.h'));
     return;
   }
 
   const buildScript = path.join(repoRoot, 'Scripts', 'build-c-library.sh');
   if (!fs.existsSync(buildScript)) {
     const existingLib = path.join(libDir, libName);
-    const existingHeader = path.join(libDir, 'swiftmmkv.h');
+    const existingHeader = path.join(libDir, 'mhkv.h');
     if (fs.existsSync(existingLib) && fs.existsSync(existingHeader)) {
       return;
     }
     throw new Error(
-      `Cannot find ${buildScript} and no prebuilt library exists in ${libDir}. Set SWIFTMMKV_LIB_DIR to a directory with ${libName} and swiftmmkv.h.`,
+      `Cannot find ${buildScript} and no prebuilt library exists in ${libDir}. Set MHKV_LIB_DIR to a directory with ${libName} and mhkv.h.`,
     );
   }
 

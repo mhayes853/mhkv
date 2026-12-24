@@ -8,7 +8,7 @@ Shared, zero-dependency TypeScript core API and raw backend contract for
 `mhkv-core` defines:
 
 - `mhkv-core/raw`: the `MHKVRaw` backend interface mirroring
-  [`swiftmmkv.h`](../../../swift/Sources/CSwiftMMKV/include/swiftmmkv.h) one-to-one, plus all C constants
+  [`mhkv.h`](../../../swift/Sources/CMHKV/include/mhkv.h) one-to-one, plus all C constants
   and ABI version validation (`assertBackendCompatible`).
 - `mhkv-core`: the idiomatic TypeScript API (`MMKVStore`, `MMKVDirectory`, `Key`, `Expiry`,
   `MMKVError`, `createMHKV`), which is also a drop-in superset of `react-native-mmkv` v4.

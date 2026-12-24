@@ -24,9 +24,9 @@ import {
   type WriteOptions,
 } from './keys.js';
 import {
-  SWIFTMMKV_ENCRYPTION_AES128,
-  SWIFTMMKV_ENCRYPTION_AES256,
-  SWIFTMMKV_ENCRYPTION_NONE,
+  MHKV_ENCRYPTION_AES128,
+  MHKV_ENCRYPTION_AES256,
+  MHKV_ENCRYPTION_NONE,
   type RawChangeBatch,
   type StoreHandle,
   type SubscriptionHandle,
@@ -57,10 +57,10 @@ export function encodeEncryption(encryption: Encryption): {
   readonly keyBytes: Uint8Array | null;
 } {
   if (encryption.cipher === 'none') {
-    return { cipher: SWIFTMMKV_ENCRYPTION_NONE, keyBytes: null };
+    return { cipher: MHKV_ENCRYPTION_NONE, keyBytes: null };
   }
   const cipher =
-    encryption.cipher === 'aes128' ? SWIFTMMKV_ENCRYPTION_AES128 : SWIFTMMKV_ENCRYPTION_AES256;
+    encryption.cipher === 'aes128' ? MHKV_ENCRYPTION_AES128 : MHKV_ENCRYPTION_AES256;
   const keyBytes =
     typeof encryption.key === 'string' ? encodeUtf8(encryption.key) : encryption.key;
   return { cipher, keyBytes };
@@ -69,7 +69,7 @@ export function encodeEncryption(encryption: Encryption): {
 const storeFinalizer =
   typeof FinalizationRegistry === 'function'
     ? new FinalizationRegistry<{ readonly raw: MHKVRaw; readonly handle: StoreHandle }>(
-        ({ raw, handle }) => raw.swiftmmkv_store_destroy(handle),
+        ({ raw, handle }) => raw.mhkv_store_destroy(handle),
       )
     : null;
 
@@ -136,37 +136,37 @@ export class MMKVStore implements Iterable<string>, Disposable {
     listener: (batch: ChangeBatch) => void,
   ): Subscription {
     const handle = register((rawBatch) => listener(createChangeBatch(this, rawBatch)));
-    return createSubscription(() => this.#raw.swiftmmkv_subscription_cancel(handle));
+    return createSubscription(() => this.#raw.mhkv_subscription_cancel(handle));
   }
 
   // MARK: - Typed writes
 
   setBoolean(key: string, value: boolean, options?: WriteOptions): boolean {
-    return this.#raw.swiftmmkv_store_set_bool(this.#handle, key, value, this.#expiry(options));
+    return this.#raw.mhkv_store_set_bool(this.#handle, key, value, this.#expiry(options));
   }
   setInt32(key: string, value: number, options?: WriteOptions): boolean {
-    return this.#raw.swiftmmkv_store_set_int32(this.#handle, key, value, this.#expiry(options));
+    return this.#raw.mhkv_store_set_int32(this.#handle, key, value, this.#expiry(options));
   }
   setUint32(key: string, value: number, options?: WriteOptions): boolean {
-    return this.#raw.swiftmmkv_store_set_uint32(this.#handle, key, value, this.#expiry(options));
+    return this.#raw.mhkv_store_set_uint32(this.#handle, key, value, this.#expiry(options));
   }
   setInt64(key: string, value: bigint, options?: WriteOptions): boolean {
-    return this.#raw.swiftmmkv_store_set_int64(this.#handle, key, value, this.#expiry(options));
+    return this.#raw.mhkv_store_set_int64(this.#handle, key, value, this.#expiry(options));
   }
   setUint64(key: string, value: bigint, options?: WriteOptions): boolean {
-    return this.#raw.swiftmmkv_store_set_uint64(this.#handle, key, value, this.#expiry(options));
+    return this.#raw.mhkv_store_set_uint64(this.#handle, key, value, this.#expiry(options));
   }
   setFloat(key: string, value: number, options?: WriteOptions): boolean {
-    return this.#raw.swiftmmkv_store_set_float(this.#handle, key, value, this.#expiry(options));
+    return this.#raw.mhkv_store_set_float(this.#handle, key, value, this.#expiry(options));
   }
   setDouble(key: string, value: number, options?: WriteOptions): boolean {
-    return this.#raw.swiftmmkv_store_set_double(this.#handle, key, value, this.#expiry(options));
+    return this.#raw.mhkv_store_set_double(this.#handle, key, value, this.#expiry(options));
   }
   setString(key: string, value: string, options?: WriteOptions): boolean {
-    return this.#raw.swiftmmkv_store_set_string(this.#handle, key, value, this.#expiry(options));
+    return this.#raw.mhkv_store_set_string(this.#handle, key, value, this.#expiry(options));
   }
   setBytes(key: string, value: Uint8Array | ArrayBuffer, options?: WriteOptions): boolean {
-    return this.#raw.swiftmmkv_store_set_bytes(
+    return this.#raw.mhkv_store_set_bytes(
       this.#handle,
       key,
       toUint8Array(value),
@@ -174,7 +174,7 @@ export class MMKVStore implements Iterable<string>, Disposable {
     );
   }
   setStrings(key: string, values: readonly string[], options?: WriteOptions): boolean {
-    return this.#raw.swiftmmkv_store_set_strings(this.#handle, key, values, this.#expiry(options));
+    return this.#raw.mhkv_store_set_strings(this.#handle, key, values, this.#expiry(options));
   }
   setJSON<T>(
     key: string,
@@ -210,35 +210,35 @@ export class MMKVStore implements Iterable<string>, Disposable {
   // MARK: - Typed reads
 
   getBoolean(key: string): boolean | undefined {
-    return this.#raw.swiftmmkv_store_get_bool(this.#handle, key);
+    return this.#raw.mhkv_store_get_bool(this.#handle, key);
   }
   getInt32(key: string): number | undefined {
-    return this.#raw.swiftmmkv_store_get_int32(this.#handle, key);
+    return this.#raw.mhkv_store_get_int32(this.#handle, key);
   }
   getUint32(key: string): number | undefined {
-    return this.#raw.swiftmmkv_store_get_uint32(this.#handle, key);
+    return this.#raw.mhkv_store_get_uint32(this.#handle, key);
   }
   getInt64(key: string): bigint | undefined {
-    return this.#raw.swiftmmkv_store_get_int64(this.#handle, key);
+    return this.#raw.mhkv_store_get_int64(this.#handle, key);
   }
   getUint64(key: string): bigint | undefined {
-    return this.#raw.swiftmmkv_store_get_uint64(this.#handle, key);
+    return this.#raw.mhkv_store_get_uint64(this.#handle, key);
   }
   getFloat(key: string): number | undefined {
-    return this.#raw.swiftmmkv_store_get_float(this.#handle, key);
+    return this.#raw.mhkv_store_get_float(this.#handle, key);
   }
   getDouble(key: string): number | undefined {
-    return this.#raw.swiftmmkv_store_get_double(this.#handle, key);
+    return this.#raw.mhkv_store_get_double(this.#handle, key);
   }
   /** Alias for `getDouble` (react-native-mmkv compatibility). */
   getNumber(key: string): number | undefined {
     return this.getDouble(key);
   }
   getString(key: string): string | undefined {
-    return this.#raw.swiftmmkv_store_get_string(this.#handle, key);
+    return this.#raw.mhkv_store_get_string(this.#handle, key);
   }
   getBytes(key: string): Uint8Array | undefined {
-    return this.#raw.swiftmmkv_store_get_bytes(this.#handle, key);
+    return this.#raw.mhkv_store_get_bytes(this.#handle, key);
   }
   /** Returns stored bytes as an `ArrayBuffer` (react-native-mmkv compatibility). */
   getBuffer(key: string): ArrayBuffer | undefined {
@@ -246,10 +246,10 @@ export class MMKVStore implements Iterable<string>, Disposable {
     return bytes === undefined ? undefined : toArrayBuffer(bytes);
   }
   getStrings(key: string): string[] | undefined {
-    return this.#raw.swiftmmkv_store_get_strings(this.#handle, key);
+    return this.#raw.mhkv_store_get_strings(this.#handle, key);
   }
   valueSize(key: string): number | undefined {
-    return this.#raw.swiftmmkv_store_value_size(this.#handle, key);
+    return this.#raw.mhkv_store_value_size(this.#handle, key);
   }
   getJSON<T>(key: string, options: SchemaJsonKeyOptions<T>): T | undefined;
   getJSON<T = unknown>(key: string, options?: JsonKeyOptions<T>): T | undefined;
@@ -267,43 +267,43 @@ export class MMKVStore implements Iterable<string>, Disposable {
   // MARK: - Keys, iteration & removal
 
   contains(key: string | NamedMMKVKey): boolean {
-    return this.#raw.swiftmmkv_store_contains(this.#handle, keyNameOf(key));
+    return this.#raw.mhkv_store_contains(this.#handle, keyNameOf(key));
   }
   get count(): number {
-    return this.#raw.swiftmmkv_store_count(this.#handle);
+    return this.#raw.mhkv_store_count(this.#handle);
   }
   get keys(): Set<string> {
     return new Set(this.getAllKeys());
   }
   /** Returns all keys as an array (react-native-mmkv compatibility). */
   getAllKeys(): string[] {
-    return this.#raw.swiftmmkv_store_keys(this.#handle);
+    return this.#raw.mhkv_store_keys(this.#handle);
   }
   keysUnder(prefix: string, separator?: string): string[] {
-    return this.#raw.swiftmmkv_store_keys_under(this.#handle, prefix, separator ?? null);
+    return this.#raw.mhkv_store_keys_under(this.#handle, prefix, separator ?? null);
   }
   [Symbol.iterator](): IterableIterator<string> {
     return this.getAllKeys()[Symbol.iterator]();
   }
 
   remove(key: string | NamedMMKVKey): boolean {
-    return this.#raw.swiftmmkv_store_remove(this.#handle, keyNameOf(key));
+    return this.#raw.mhkv_store_remove(this.#handle, keyNameOf(key));
   }
   removeMany(keys: Iterable<string>): void {
-    this.#raw.swiftmmkv_store_remove_many(this.#handle, Array.isArray(keys) ? keys : [...keys]);
+    this.#raw.mhkv_store_remove_many(this.#handle, Array.isArray(keys) ? keys : [...keys]);
   }
   removeUnder(prefix: string, separator?: string): void {
-    this.#raw.swiftmmkv_store_remove_under(this.#handle, prefix, separator ?? null);
+    this.#raw.mhkv_store_remove_under(this.#handle, prefix, separator ?? null);
   }
   removeAll(options?: { readonly keepingCapacity?: boolean }): void {
-    this.#raw.swiftmmkv_store_remove_all(this.#handle, options?.keepingCapacity ?? false);
+    this.#raw.mhkv_store_remove_all(this.#handle, options?.keepingCapacity ?? false);
   }
   /** Alias for `removeAll()` (react-native-mmkv compatibility). */
   clearAll(): void {
     this.removeAll();
   }
   importAll(source: MMKVStore): number {
-    return this.#raw.swiftmmkv_store_import_all(this.#handle, source.#handle);
+    return this.#raw.mhkv_store_import_all(this.#handle, source.#handle);
   }
   /** Alias for `importAll()` (react-native-mmkv compatibility). */
   importAllFrom(source: MMKVStore): number {
@@ -319,7 +319,7 @@ export class MMKVStore implements Iterable<string>, Disposable {
         ? never
         : (store: MMKVStore) => T,
   ): LockResult<T> {
-    if (!this.#raw.swiftmmkv_store_lock_exclusive(this.#handle)) {
+    if (!this.#raw.mhkv_store_lock_exclusive(this.#handle)) {
       return { locked: false };
     }
 
@@ -347,9 +347,9 @@ export class MMKVStore implements Iterable<string>, Disposable {
       if (nextDepth <= 0) activeLockDepths.delete(this.#lockKey);
       else activeLockDepths.set(this.#lockKey, nextDepth);
 
-      if (!this.#raw.swiftmmkv_store_unlock_exclusive(this.#handle) && !hasBodyError) {
+      if (!this.#raw.mhkv_store_unlock_exclusive(this.#handle) && !hasBodyError) {
         throw new Error(
-          'swiftmmkv_store_unlock_exclusive returned false after lock succeeded (thread mismatch)',
+          'mhkv_store_unlock_exclusive returned false after lock succeeded (thread mismatch)',
         );
       }
     }
@@ -387,11 +387,11 @@ export class MMKVStore implements Iterable<string>, Disposable {
   // MARK: - Changes & subscriptions
 
   subscribe(listener: (batch: ChangeBatch) => void): Subscription {
-    return this.#wrapSub((cb) => this.#raw.swiftmmkv_store_subscribe(this.#handle, cb), listener);
+    return this.#wrapSub((cb) => this.#raw.mhkv_store_subscribe(this.#handle, cb), listener);
   }
   subscribeKey(key: string | NamedMMKVKey, listener: (batch: ChangeBatch) => void): Subscription {
     return this.#wrapSub(
-      (cb) => this.#raw.swiftmmkv_store_subscribe_key(this.#handle, keyNameOf(key), cb),
+      (cb) => this.#raw.mhkv_store_subscribe_key(this.#handle, keyNameOf(key), cb),
       listener,
     );
   }
@@ -402,7 +402,7 @@ export class MMKVStore implements Iterable<string>, Disposable {
   ): Subscription {
     return this.#wrapSub(
       (cb) =>
-        this.#raw.swiftmmkv_store_subscribe_under(
+        this.#raw.mhkv_store_subscribe_under(
           this.#handle,
           prefix,
           options?.separator ?? null,
@@ -476,7 +476,7 @@ export class MMKVStore implements Iterable<string>, Disposable {
     );
   }
   checkForExternalChanges(): void {
-    this.#raw.swiftmmkv_store_check_for_external_changes(this.#handle);
+    this.#raw.mhkv_store_check_for_external_changes(this.#handle);
   }
 
   // MARK: - Suspension & closing
@@ -491,21 +491,21 @@ export class MMKVStore implements Iterable<string>, Disposable {
   }
 
   get isSuspended(): boolean {
-    return this.#raw.swiftmmkv_store_is_suspended(this.#handle);
+    return this.#raw.mhkv_store_is_suspended(this.#handle);
   }
   suspend(): void {
     this.#assertNotInsideLock('suspend');
-    this.#raw.swiftmmkv_store_suspend(this.#handle);
+    this.#raw.mhkv_store_suspend(this.#handle);
   }
   resume(): void {
-    this.#raw.swiftmmkv_store_resume(this.#handle);
+    this.#raw.mhkv_store_resume(this.#handle);
   }
   get isClosed(): boolean {
-    return this.#raw.swiftmmkv_store_is_closed(this.#handle);
+    return this.#raw.mhkv_store_is_closed(this.#handle);
   }
   close(): void {
     this.#assertNotInsideLock('close');
-    this.#raw.swiftmmkv_store_close(this.#handle);
+    this.#raw.mhkv_store_close(this.#handle);
   }
   [DISPOSE](): void {
     this.close();
@@ -514,34 +514,34 @@ export class MMKVStore implements Iterable<string>, Disposable {
   // MARK: - Maintenance, rekey & backup
 
   get byteSize(): number {
-    return this.#raw.swiftmmkv_store_byte_size(this.#handle);
+    return this.#raw.mhkv_store_byte_size(this.#handle);
   }
   /** Alias for `byteSize` (react-native-mmkv compatibility). */
   get size(): number {
     return this.byteSize;
   }
   get usedByteSize(): number {
-    return this.#raw.swiftmmkv_store_used_byte_size(this.#handle);
+    return this.#raw.mhkv_store_used_byte_size(this.#handle);
   }
   trim(): void {
-    this.#raw.swiftmmkv_store_trim(this.#handle);
+    this.#raw.mhkv_store_trim(this.#handle);
   }
   releaseMemory(): void {
-    this.#raw.swiftmmkv_store_release_memory(this.#handle);
+    this.#raw.mhkv_store_release_memory(this.#handle);
   }
   /** Writes the contents to disk before returning; throws an `MMKVError` when that fails. */
   sync(): void {
-    throwIfNotOk(this.#raw, this.#raw.swiftmmkv_store_sync(this.#handle));
+    throwIfNotOk(this.#raw, this.#raw.mhkv_store_sync(this.#handle));
   }
   get isExpiryEnabled(): boolean {
-    return this.#raw.swiftmmkv_store_is_expiry_enabled(this.#handle);
+    return this.#raw.mhkv_store_is_expiry_enabled(this.#handle);
   }
   disableExpiry(): void {
-    throwIfNotOk(this.#raw, this.#raw.swiftmmkv_store_disable_expiry(this.#handle));
+    throwIfNotOk(this.#raw, this.#raw.mhkv_store_disable_expiry(this.#handle));
   }
   rekey(encryption: Encryption): void {
     const { cipher, keyBytes } = encodeEncryption(encryption);
-    throwIfNotOk(this.#raw, this.#raw.swiftmmkv_store_rekey(this.#handle, cipher, keyBytes));
+    throwIfNotOk(this.#raw, this.#raw.mhkv_store_rekey(this.#handle, cipher, keyBytes));
     this.#isEncrypted = encryption.cipher !== 'none';
   }
   /** react-native-mmkv compatibility: string re-encrypts with AES-128; undefined decrypts. */
@@ -551,11 +551,11 @@ export class MMKVStore implements Iterable<string>, Disposable {
   backUp(backupDirectory: string | MMKVDirectory): void {
     throwIfNotOk(
       this.#raw,
-      this.#raw.swiftmmkv_store_back_up(this.#handle, resolveDirectoryPath(backupDirectory)),
+      this.#raw.mhkv_store_back_up(this.#handle, resolveDirectoryPath(backupDirectory)),
     );
   }
   restore(backupDirectory: string | MMKVDirectory): boolean {
-    const { status, restored } = this.#raw.swiftmmkv_store_restore(
+    const { status, restored } = this.#raw.mhkv_store_restore(
       this.#handle,
       resolveDirectoryPath(backupDirectory),
     );

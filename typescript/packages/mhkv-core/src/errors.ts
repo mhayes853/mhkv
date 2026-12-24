@@ -1,51 +1,51 @@
 import {
-  SWIFTMMKV_APP_GROUP_CONTAINER_UNAVAILABLE,
-  SWIFTMMKV_BACKUP_FAILED,
-  SWIFTMMKV_BACKUP_INVALID,
-  SWIFTMMKV_BACKUP_IS_STORE_DIRECTORY,
-  SWIFTMMKV_DIRECTORY_UNREADABLE,
-  SWIFTMMKV_DISABLE_EXPIRY_FAILED,
-  SWIFTMMKV_INVALID_ARGUMENT,
-  SWIFTMMKV_INVALID_ENCRYPTION_KEY,
-  SWIFTMMKV_OK,
-  SWIFTMMKV_OPEN_FAILED,
-  SWIFTMMKV_REKEY_FAILED,
-  SWIFTMMKV_RESTORE_FAILED,
-  SWIFTMMKV_STORES_ARE_OPEN,
-  SWIFTMMKV_STORES_NOT_BACKED_UP,
-  SWIFTMMKV_STORES_NOT_RESTORED,
-  SWIFTMMKV_STORE_IS_CLOSED,
-  SWIFTMMKV_STORE_IS_OPEN,
-  SWIFTMMKV_STORE_IS_SUSPENDED,
-  SWIFTMMKV_SYNC_FAILED,
-  SWIFTMMKV_UNKNOWN_ERROR,
-  SWIFTMMKV_WRITE_FAILED,
-  SWIFTMMKV_WRONG_ENCRYPTION_KEY,
+  MHKV_APP_GROUP_CONTAINER_UNAVAILABLE,
+  MHKV_BACKUP_FAILED,
+  MHKV_BACKUP_INVALID,
+  MHKV_BACKUP_IS_STORE_DIRECTORY,
+  MHKV_DIRECTORY_UNREADABLE,
+  MHKV_DISABLE_EXPIRY_FAILED,
+  MHKV_INVALID_ARGUMENT,
+  MHKV_INVALID_ENCRYPTION_KEY,
+  MHKV_OK,
+  MHKV_OPEN_FAILED,
+  MHKV_REKEY_FAILED,
+  MHKV_RESTORE_FAILED,
+  MHKV_STORES_ARE_OPEN,
+  MHKV_STORES_NOT_BACKED_UP,
+  MHKV_STORES_NOT_RESTORED,
+  MHKV_STORE_IS_CLOSED,
+  MHKV_STORE_IS_OPEN,
+  MHKV_STORE_IS_SUSPENDED,
+  MHKV_SYNC_FAILED,
+  MHKV_UNKNOWN_ERROR,
+  MHKV_WRITE_FAILED,
+  MHKV_WRONG_ENCRYPTION_KEY,
   type MHKVRaw,
 } from './raw.js';
 
 const STATUS_TO_RAW = {
-  'open-failed': SWIFTMMKV_OPEN_FAILED,
-  'invalid-encryption-key': SWIFTMMKV_INVALID_ENCRYPTION_KEY,
-  'rekey-failed': SWIFTMMKV_REKEY_FAILED,
-  'store-is-open': SWIFTMMKV_STORE_IS_OPEN,
-  'stores-are-open': SWIFTMMKV_STORES_ARE_OPEN,
-  'directory-unreadable': SWIFTMMKV_DIRECTORY_UNREADABLE,
-  'store-is-suspended': SWIFTMMKV_STORE_IS_SUSPENDED,
-  'invalid-argument': SWIFTMMKV_INVALID_ARGUMENT,
-  'backup-failed': SWIFTMMKV_BACKUP_FAILED,
-  'restore-failed': SWIFTMMKV_RESTORE_FAILED,
-  'stores-not-backed-up': SWIFTMMKV_STORES_NOT_BACKED_UP,
-  'stores-not-restored': SWIFTMMKV_STORES_NOT_RESTORED,
-  'backup-invalid': SWIFTMMKV_BACKUP_INVALID,
-  'backup-is-store-directory': SWIFTMMKV_BACKUP_IS_STORE_DIRECTORY,
-  'write-failed': SWIFTMMKV_WRITE_FAILED,
-  'app-group-container-unavailable': SWIFTMMKV_APP_GROUP_CONTAINER_UNAVAILABLE,
-  'disable-expiry-failed': SWIFTMMKV_DISABLE_EXPIRY_FAILED,
-  'unknown-error': SWIFTMMKV_UNKNOWN_ERROR,
-  'store-is-closed': SWIFTMMKV_STORE_IS_CLOSED,
-  'wrong-encryption-key': SWIFTMMKV_WRONG_ENCRYPTION_KEY,
-  'sync-failed': SWIFTMMKV_SYNC_FAILED,
+  'open-failed': MHKV_OPEN_FAILED,
+  'invalid-encryption-key': MHKV_INVALID_ENCRYPTION_KEY,
+  'rekey-failed': MHKV_REKEY_FAILED,
+  'store-is-open': MHKV_STORE_IS_OPEN,
+  'stores-are-open': MHKV_STORES_ARE_OPEN,
+  'directory-unreadable': MHKV_DIRECTORY_UNREADABLE,
+  'store-is-suspended': MHKV_STORE_IS_SUSPENDED,
+  'invalid-argument': MHKV_INVALID_ARGUMENT,
+  'backup-failed': MHKV_BACKUP_FAILED,
+  'restore-failed': MHKV_RESTORE_FAILED,
+  'stores-not-backed-up': MHKV_STORES_NOT_BACKED_UP,
+  'stores-not-restored': MHKV_STORES_NOT_RESTORED,
+  'backup-invalid': MHKV_BACKUP_INVALID,
+  'backup-is-store-directory': MHKV_BACKUP_IS_STORE_DIRECTORY,
+  'write-failed': MHKV_WRITE_FAILED,
+  'app-group-container-unavailable': MHKV_APP_GROUP_CONTAINER_UNAVAILABLE,
+  'disable-expiry-failed': MHKV_DISABLE_EXPIRY_FAILED,
+  'unknown-error': MHKV_UNKNOWN_ERROR,
+  'store-is-closed': MHKV_STORE_IS_CLOSED,
+  'wrong-encryption-key': MHKV_WRONG_ENCRYPTION_KEY,
+  'sync-failed': MHKV_SYNC_FAILED,
 } as const;
 
 export type MMKVStatus = keyof typeof STATUS_TO_RAW;
@@ -62,7 +62,7 @@ export function rawFromStatus(status: MMKVStatus): number {
   return STATUS_TO_RAW[status];
 }
 
-/** Error thrown for any non-`SWIFTMMKV_OK` status returned by the native library. */
+/** Error thrown for any non-`MHKV_OK` status returned by the native library. */
 export class MMKVError extends Error {
   readonly code: MMKVStatus;
   readonly rawStatus: number;
@@ -77,7 +77,7 @@ export class MMKVError extends Error {
 }
 
 export function throwIfNotOk(raw: MHKVRaw, status: number): void {
-  if (status === SWIFTMMKV_OK) return;
+  if (status === MHKV_OK) return;
   const code = statusFromRaw(status);
-  throw new MMKVError(code, raw.swiftmmkv_status_message(status) || `MHKV error (${status})`, status);
+  throw new MMKVError(code, raw.mhkv_status_message(status) || `MHKV error (${status})`, status);
 }

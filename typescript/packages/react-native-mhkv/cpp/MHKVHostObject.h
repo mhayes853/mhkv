@@ -8,7 +8,7 @@ namespace mhkv::rn {
 
 /**
  * Installs `global.__MHKVRaw` on the given JSI runtime, exposing every function
- * declared in `swiftmmkv.h`. Verifies `swiftmmkv_abi_version() == SWIFTMMKV_ABI_VERSION`
+ * declared in `mhkv.h`. Verifies `mhkv_abi_version() == MHKV_ABI_VERSION`
  * and throws a `jsi::JSError` on mismatch.
  */
 void installMHKVBindings(

@@ -10,13 +10,13 @@ import {
 } from './logging.js';
 import {
   assertBackendCompatible,
-  SWIFTMMKV_FILE_PROTECTION_COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION,
-  SWIFTMMKV_FILE_PROTECTION_NONE,
-  SWIFTMMKV_FILE_PROTECTION_UNCHANGED,
-  SWIFTMMKV_MODE_MULTI_PROCESS,
-  SWIFTMMKV_MODE_SINGLE_PROCESS,
-  SWIFTMMKV_RECOVERY_DISCARD,
-  SWIFTMMKV_RECOVERY_RECOVER,
+  MHKV_FILE_PROTECTION_COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION,
+  MHKV_FILE_PROTECTION_NONE,
+  MHKV_FILE_PROTECTION_UNCHANGED,
+  MHKV_MODE_MULTI_PROCESS,
+  MHKV_MODE_SINGLE_PROCESS,
+  MHKV_RECOVERY_DISCARD,
+  MHKV_RECOVERY_RECOVER,
   type ConfigurationHandle,
   type MHKVRaw,
 } from './raw.js';
@@ -78,20 +78,20 @@ export interface MHKVClient {
 }
 
 const MODE_RAW: Record<Mode, number> = {
-  'single-process': SWIFTMMKV_MODE_SINGLE_PROCESS,
-  'multi-process': SWIFTMMKV_MODE_MULTI_PROCESS,
+  'single-process': MHKV_MODE_SINGLE_PROCESS,
+  'multi-process': MHKV_MODE_MULTI_PROCESS,
 };
 
 const RECOVERY_RAW: Record<Recovery, number> = {
-  discard: SWIFTMMKV_RECOVERY_DISCARD,
-  recover: SWIFTMMKV_RECOVERY_RECOVER,
+  discard: MHKV_RECOVERY_DISCARD,
+  recover: MHKV_RECOVERY_RECOVER,
 };
 
 const FILE_PROTECTION_RAW: Record<FileProtection, number> = {
   'complete-until-first-user-authentication':
-    SWIFTMMKV_FILE_PROTECTION_COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION,
-  none: SWIFTMMKV_FILE_PROTECTION_NONE,
-  unchanged: SWIFTMMKV_FILE_PROTECTION_UNCHANGED,
+    MHKV_FILE_PROTECTION_COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION,
+  none: MHKV_FILE_PROTECTION_NONE,
+  unchanged: MHKV_FILE_PROTECTION_UNCHANGED,
 };
 
 function applyOptionalConfig(
@@ -99,32 +99,32 @@ function applyOptionalConfig(
   config: ConfigurationHandle,
   options: Omit<OpenOptions, 'directory' | 'mode'>,
 ): void {
-  if (options.id !== undefined) raw.swiftmmkv_configuration_set_id(config, options.id);
-  if (options.readOnly !== undefined) raw.swiftmmkv_configuration_set_read_only(config, options.readOnly);
+  if (options.id !== undefined) raw.mhkv_configuration_set_id(config, options.id);
+  if (options.readOnly !== undefined) raw.mhkv_configuration_set_read_only(config, options.readOnly);
   if (options.encryption !== undefined) {
     const { cipher, keyBytes } = encodeEncryption(options.encryption);
-    raw.swiftmmkv_configuration_set_encryption(config, cipher, keyBytes);
+    raw.mhkv_configuration_set_encryption(config, cipher, keyBytes);
   }
   if (options.expectedCapacity !== undefined) {
-    raw.swiftmmkv_configuration_set_expected_capacity(config, options.expectedCapacity);
+    raw.mhkv_configuration_set_expected_capacity(config, options.expectedCapacity);
   }
   if (options.recovery !== undefined) {
-    raw.swiftmmkv_configuration_set_recovery(config, RECOVERY_RAW[options.recovery] ?? -1);
+    raw.mhkv_configuration_set_recovery(config, RECOVERY_RAW[options.recovery] ?? -1);
   }
   if (options.fileProtection !== undefined) {
-    raw.swiftmmkv_configuration_set_file_protection(
+    raw.mhkv_configuration_set_file_protection(
       config,
       FILE_PROTECTION_RAW[options.fileProtection] ?? -1,
     );
   }
   if (options.compareBeforeSet !== undefined) {
-    raw.swiftmmkv_configuration_set_compare_before_set(config, options.compareBeforeSet);
+    raw.mhkv_configuration_set_compare_before_set(config, options.compareBeforeSet);
   }
   if (options.itemSizeLimit !== undefined) {
-    raw.swiftmmkv_configuration_set_item_size_limit(config, options.itemSizeLimit);
+    raw.mhkv_configuration_set_item_size_limit(config, options.itemSizeLimit);
   }
   if (options.defaultExpiry !== undefined) {
-    raw.swiftmmkv_configuration_set_default_expiry(config, encodeExpiry(raw, options.defaultExpiry));
+    raw.mhkv_configuration_set_default_expiry(config, encodeExpiry(raw, options.defaultExpiry));
   }
 }
 
@@ -151,9 +151,9 @@ export function createMHKV(
     const { config, directory } = createConfig();
     try {
       applyOptionalConfig(raw, config, options);
-      const { status, store } = raw.swiftmmkv_store_open(config);
+      const { status, store } = raw.mhkv_store_open(config);
       throwIfNotOk(raw, status);
-      if (store === null) throw new MMKVError('open-failed', raw.swiftmmkv_status_message(1));
+      if (store === null) throw new MMKVError('open-failed', raw.mhkv_status_message(1));
       return new MMKVStore(raw, store, {
         id: options.id ?? 'mmkv.default',
         directory,
@@ -161,14 +161,14 @@ export function createMHKV(
         isEncrypted: options.encryption !== undefined && options.encryption.cipher !== 'none',
       });
     } finally {
-      raw.swiftmmkv_configuration_destroy(config);
+      raw.mhkv_configuration_destroy(config);
     }
   };
 
   const open = (options: OpenOptions): MMKVStore =>
     openWithConfig(
       () => ({
-        config: raw.swiftmmkv_configuration_create(options.directory, MODE_RAW[options.mode] ?? -1),
+        config: raw.mhkv_configuration_create(options.directory, MODE_RAW[options.mode] ?? -1),
         directory: options.directory,
       }),
       options,
@@ -176,11 +176,11 @@ export function createMHKV(
 
   const openTemporary = (options: TemporaryOpenOptions = {}): MMKVStore =>
     openWithConfig(() => {
-      const config = raw.swiftmmkv_configuration_create_temporary();
+      const config = raw.mhkv_configuration_create_temporary();
       if (options.mode !== undefined) {
-        raw.swiftmmkv_configuration_set_mode(config, MODE_RAW[options.mode] ?? -1);
+        raw.mhkv_configuration_set_mode(config, MODE_RAW[options.mode] ?? -1);
       }
-      return { config, directory: raw.swiftmmkv_configuration_directory(config) };
+      return { config, directory: raw.mhkv_configuration_directory(config) };
     }, options);
 
   const createMMKV = (configuration?: MMKVConfiguration): MMKVStore => {

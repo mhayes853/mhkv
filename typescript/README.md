@@ -4,12 +4,12 @@ TypeScript bindings for [mhkv](https://github.com/mhayes853/mhkv), split into a
 shared zero-dependency core and pluggable runtime backends:
 
 - [`packages/mhkv-core`](packages/mhkv-core) — shared idiomatic API, raw backend contract (`MHKVRaw`), typed keys & JSON/Standard Schema codecs, and optional React hooks (`mhkv-core/react`).
-- [`packages/node-mhkv`](packages/node-mhkv) — Node.js, Bun, and Deno backend using a Node-API (N-API v8) C bridge over `libswiftmmkv.{so,dylib}` built by [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh).
-- [`packages/react-native-mhkv`](packages/react-native-mhkv) — React Native (iOS & Android) backend using a pure C++ JSI TurboModule linking `SwiftMMKVC`, drop-in compatible with `react-native-mmkv` v4.
+- [`packages/node-mhkv`](packages/node-mhkv) — Node.js, Bun, and Deno backend using a Node-API (N-API v8) C bridge over `libmhkv.{so,dylib}` built by [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh).
+- [`packages/react-native-mhkv`](packages/react-native-mhkv) — React Native (iOS & Android) backend using a pure C++ JSI TurboModule linking `MHKVC`, drop-in compatible with `react-native-mmkv` v4.
 - [`e2e/react-native`](e2e/react-native) — dedicated Expo/React Native E2E test app.
 
-All backends reach MMKV solely through [`swiftmmkv.h`](../swift/Sources/CSwiftMMKV/include/swiftmmkv.h)
-and verify `swiftmmkv_abi_version()` on load.
+All backends reach MMKV solely through [`mhkv.h`](../swift/Sources/CMHKV/include/mhkv.h)
+and verify `mhkv_abi_version()` on load.
 
 ## Installation & building
 
@@ -21,8 +21,8 @@ npm test
 ```
 
 Building `node-mhkv` invokes [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh)
-(requiring Swift 6.3+, a C11 compiler, and `zlib1g-dev` on Linux). Set `SWIFTMMKV_LIB_DIR` to a
-directory holding a prebuilt `libswiftmmkv.{so,dylib}` and `swiftmmkv.h` to build without Swift.
+(requiring Swift 6.3+, a C11 compiler, and `zlib1g-dev` on Linux). Set `MHKV_LIB_DIR` to a
+directory holding a prebuilt `libmhkv.{so,dylib}` and `mhkv.h` to build without Swift.
 
 ## Quick start
 
@@ -57,15 +57,15 @@ return `undefined`, writes return `false`, and status operations throw `MMKVErro
 The underlying C handle is freed via `FinalizationRegistry` once the last JS reference is collected.
 
 ### Values & writes
-Every wire type in `swiftmmkv.h` has explicit getters and setters (`Boolean`, `Int32`, `Uint32`,
+Every wire type in `mhkv.h` has explicit getters and setters (`Boolean`, `Int32`, `Uint32`,
 `Int64`/`Uint64` as `bigint`, `Float`, `Double`, `String`, `Bytes` as `Uint8Array`, `Strings` as
 `string[]`). Missing keys return `undefined`, distinct from `0`, `false`, or `""`. Writes return a
 `boolean` and do not throw on store rejection (empty key, read-only, suspended, closed, item size
 limit, or invalid expiry).
 
 ### Errors
-Every non-`SWIFTMMKV_OK` status becomes an `MMKVError` carrying both `code` (a string literal union
-of every status) and `rawStatus` (the C `swiftmmkv_status` integer). That includes `store.sync()`,
+Every non-`MHKV_OK` status becomes an `MMKVError` carrying both `code` (a string literal union
+of every status) and `rawStatus` (the C `mhkv_status` integer). That includes `store.sync()`,
 which throws when the contents did not reach the disk or the store is suspended or closed. Opening
 an encrypted store with another key throws `wrong-encryption-key` and leaves its files alone. The key
 is found to be wrong because the data does not decode with it, which misses about one store in a
