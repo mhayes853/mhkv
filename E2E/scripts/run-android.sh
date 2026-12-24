@@ -9,7 +9,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-package="dev.swiftmmkv.e2e"
+package="dev.mhkv.e2e"
 results="/sdcard/Android/data/$package/files/e2e-results.json"
 
 abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')

@@ -61,7 +61,7 @@ jobs:
       - name: Check loaded Foundation modules
         if: matrix.forbidden-modules
         run: |
-          loaded=$(cat .build/debug/SwiftMMKV.build/*.d .build/debug/SwiftMMKVC.build/*.d \
+          loaded=$(cat .build/debug/MHKV.build/*.d .build/debug/MHKVC.build/*.d \
             | tr ' ' '\n' \
             | grep -oE '[A-Za-z_]+\.swiftmodule' | sed 's/\.swiftmodule$//' | sort -u)
           if echo "$loaded" | grep -xE '${{ matrix.forbidden-modules }}'; then
@@ -165,7 +165,7 @@ jobs:
       - name: Test
         run: |
           xcodebuild test \
-            -scheme swift-mmkv-Package \
+            -scheme mhkv-Package \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest'
 
   build-android:

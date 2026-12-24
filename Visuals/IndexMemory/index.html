@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>SwiftMMKV · How the index halves a store's memory</title>
+<title>MHKV · How the index halves a store's memory</title>
 <style>
 :root{
   --bg:#0a0d13; --bg2:#0e131c; --panel:#121925; --panel2:#182133; --line:#232f45; --line2:#31415f;
@@ -129,7 +129,7 @@ footer code{color:var(--muted)}
 </style>
 <body>
 <header class="hero">
-  <div class="eyebrow">SwiftMMKV · Memory</div>
+  <div class="eyebrow">MHKV · Memory</div>
   <h1>How the Swift core keeps a store's index in <span class="t">half</span> the memory</h1>
   <p>An MMKV store keeps every key's latest record in a memory-mapped file, plus an index in memory that says where each key's record is. In the C++ core, that index holds its own copy of every key, and each entry costs a heap allocation or two. The Swift core uses a hash table of fixed-size slots in one allocation. A plain store's slots hold no keys at all and compare against the keys already in the file. An encrypted store's slots point into a single arena of keys and small values. A plain store of 100,000 keys now takes 4.1 MB instead of the C++ core's 8.0 MB, and writes make no heap allocations.</p>
   <div class="facts">

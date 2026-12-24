@@ -8,7 +8,7 @@ binding may differ for a reason it states in its own README.
 
 ## Read first
 
-1. [`swiftmmkv.h`](swift/Sources/CSwiftMMKV/include/swiftmmkv.h), all of it. It is the contract, and
+1. [`mhkv.h`](swift/Sources/CMHKV/include/mhkv.h), all of it. It is the contract, and
    its comments define every behaviour below.
 2. The sections of the [README](README.md) on values, typed keys, change listeners, and the
    exclusive lock. They show the shape the idiomatic layer follows.
@@ -16,10 +16,10 @@ binding may differ for a reason it states in its own README.
 
 ## Foundations
 
-- A binding **must** reach the store only through the functions of `swiftmmkv.h`, which the
-  `SwiftMMKVC` product implements. It **must not** read or write a store's files itself, or
+- A binding **must** reach the store only through the functions of `mhkv.h`, which the
+  `MHKVC` product implements. It **must not** read or write a store's files itself, or
   link any other implementation of MMKV.
-- It **must** compare `swiftmmkv_abi_version()` with the `SWIFTMMKV_ABI_VERSION` it was built
+- It **must** compare `mhkv_abi_version()` with the `MHKV_ABI_VERSION` it was built
   against when it loads, and refuse to load on a mismatch.
 - It **must** ship the Swift runtime wherever the platform does not provide it, so that
   installing the binding is all a user does. The libraries of "Building the library" carry it.
@@ -34,8 +34,8 @@ with flags of its own, so that every binding ships the same one.
 
 | Library | Built by | For a language that |
 |---|---|---|
-| `libswiftmmkv.so`, `libswiftmmkv.dylib` | `Scripts/build-c-library.sh` | Loads a library at run time, such as Python, Kotlin and Java, C#, and JavaScript |
-| `libswiftmmkv.a` | `Scripts/build-c-library.sh --static` | Links into its own binary, such as Rust and Go |
+| `libmhkv.so`, `libmhkv.dylib` | `Scripts/build-c-library.sh` | Loads a library at run time, such as Python, Kotlin and Java, C#, and JavaScript |
+| `libmhkv.a` | `Scripts/build-c-library.sh --static` | Links into its own binary, such as Rust and Go |
 
 A static library leaves the system's libraries to whoever links it. The script's comment
 lists them for each platform, and [`Scripts/test-c-library.sh`](Scripts/test-c-library.sh)
@@ -57,6 +57,9 @@ A binding has a raw layer and an idiomatic layer.
 **The idiomatic layer** is what users are expected to write against.
 
 - Everything the raw layer can do **must** be possible from it.
+- What the Swift interface also offers **should** keep its Swift name, in the language's own
+  spelling. For example, `hasChangeCandidate(forKey:)` is `has_change_candidate` in Python and
+  Rust, and `HasChangeCandidate` in Go.
 - It **should** read as though it were written for the language, and follow the language's
   naming, its standard interfaces, and its usual way to release a resource.
 
@@ -68,11 +71,11 @@ A binding has a raw layer and an idiomatic layer.
 | Store lifetime | Closing is explicit, and a closed store stays usable: reads find nothing and writes do nothing. Releasing the last reference frees the handle. | `with`, `AutoCloseable`, `Drop`, `using` |
 | Values | Every type the header reads and writes is supported, and a value is read by naming its type. A missing key is distinct from a stored zero or empty value. | Typed getters, generics, overloads |
 | Writes | A write reports failure as a value, and does not throw or raise. | `bool`, `Boolean`, `Result` |
-| Errors | A status other than `SWIFTMMKV_OK` becomes one error type that carries the status code. | Exception with a code, sealed class, error enum |
+| Errors | A status other than `MHKV_OK` becomes one error type that carries the status code. | Exception with a code, sealed class, error enum |
 | Keys | String keys always work. Typed keys, which pair a name with a type and optionally a default, sit beside them. | Key objects, descriptors, property delegates |
 | Coding | Values of the user's own types go through the language's serialization, chosen by the caller. No list of supported types is built in. | `serde`, `kotlinx.serialization`, dataclasses |
 | Exclusive lock | It is scoped to a block. No bare lock and unlock pair is exposed. A block that took nothing, because the store is suspended or closed, is told apart from one that did. | Closure, context manager, lambda, guard |
-| Changes | A listener receives one batch per operation, with its keys and whether the change was external. A batch reads values from the store. | Callback, plus `Flow`, async iterator, `Stream` |
+| Changes | A listener receives one batch per operation, with its kind, its keys, the reason for a whole-store change, and whether the change was external. A batch says whether it has a change candidate for a key or under a prefix, and reads values from the store. | Callback, plus `Flow`, async iterator, `Stream` |
 | Subscriptions | Each returns a handle that cancels it, and cancelling twice is harmless. | Handle object, context manager, RAII |
 | Expiry | It is an explicit argument of a write, and never a default. | Optional parameter |
 | Directories, backup, maintenance | They are exposed as the header groups them. | Methods on a directory or store object |
@@ -123,7 +126,7 @@ but not stand in for one.
   its tasks between threads, as goroutines and coroutines are, a binding **must** keep a
   locked block on one thread: by pinning the task to its thread for the length of the block,
   by a guard that cannot be sent to another thread, or by a block that cannot suspend.
-- `swiftmmkv_store_unlock_exclusive` returns false when it gave nothing up. After a lock that
+- `mhkv_store_unlock_exclusive` returns false when it gave nothing up. After a lock that
   returned true, that means the block changed threads, and a binding **must** report it as an
   error and not ignore it.
 

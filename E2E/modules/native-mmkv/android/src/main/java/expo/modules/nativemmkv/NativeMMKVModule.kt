@@ -15,7 +15,7 @@ class StoreOptions : Record {
 }
 
 /**
- * Exposes swift-mmkv to JavaScript, so the test app can compare what Swift sees in a store with
+ * Exposes mhkv to JavaScript, so the test app can compare what Swift sees in a store with
  * what react-native-mmkv sees in the same files.
  */
 class NativeMMKVModule : Module() {

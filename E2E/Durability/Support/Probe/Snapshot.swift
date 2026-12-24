@@ -1,6 +1,6 @@
 import Foundation
+import MHKV
 import MMKVReference
-import SwiftMMKV
 
 // Unless recovering, the store has completed its writes. Reject a broken checkpoint even if a
 // writable open would have recovered it. The parent gives C++ only a copy of the validated pair.
