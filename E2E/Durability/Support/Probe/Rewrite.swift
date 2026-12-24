@@ -3,8 +3,17 @@ import Foundation
 
 let rowCount = 5_000
 
-func rewrite(_ root: URL, work: URL, generation: Int) throws {
-  let store = try openSwift(root, shared: true)
+enum RewriteScenario: String {
+  case rewrite
+  case compact = "compact-on-write"
+  case partial = "partial-rewrite"
+  case interruptedRecovery = "interrupted-recovery"
+
+  var shared: Bool { self != .compact }
+}
+
+func rewrite(_ root: URL, work: URL, generation: Int, scenario: RewriteScenario) throws {
+  let store = try openSwift(root, shared: scenario.shared)
   if generation == 1 {
     for index in 0..<rowCount {
       let key = "row-\(index)"
@@ -25,17 +34,37 @@ func rewrite(_ root: URL, work: URL, generation: Int) throws {
     )
   }
 
-  // Don't return to the writer to publish the replacement checksum. The process alarm
-  // still applies if the parent disappears.
+  pauseAfterFlush(store, marker: work.appendingPathComponent("flushed"))
+  if scenario == .compact {
+    // Leave the logical contents unchanged. Each append takes at least one byte, so
+    // the file size bounds the number of overwrites before we must run out of space.
+    let key = "row-\(generation - 1)"
+    for _ in 0...store.byteSize {
+      try check(store.set(Int32(generation), forKey: key), "overwrite failed for \(key)")
+    }
+    throw Failure("missed the data flush during compaction")
+  }
+  store.removeValues(forKeys: ["row-0", "row-1"])
+  throw Failure("missed the data flush during removal")
+}
+
+func interruptRecovery(_ root: URL, work: URL) throws {
+  let store = try openSwift(root, shared: true)
+  // Plain stores load lazily. Arm the hook before the first read starts recovery.
+  pauseAfterFlush(store, marker: work.appendingPathComponent("restored"))
+  _ = store.count
+  throw Failure("missed the data flush during recovery")
+}
+
+private func pauseAfterFlush(_ store: MMKVStore, marker: URL) {
+  // Keep the store locked until the parent kills us. The probe alarm bounds the wait.
   store.interruptAfterNextDataFlush {
     do {
-      try Data().write(to: work.appendingPathComponent("flushed"))
+      try Data().write(to: marker)
     } catch {
       FileHandle.standardError.write(Data("Could not mark the data flush: \(error)\n".utf8))
       exit(1)
     }
     while true { pause() }
   }
-  store.removeValues(forKeys: ["row-0", "row-1"])
-  throw Failure("missed the data flush during removal")
 }

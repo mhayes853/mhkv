@@ -36,11 +36,12 @@ private func fixture(_ arguments: [String]) throws -> (expected: [String: Int32]
   switch (arguments.first, arguments.count) {
   case ("single", 1): return (["first": 1], false)
   case ("pair", 1): return (["first": 1, "second": 2], false)
-  case ("rows", 2):
+  case (let name?, 2):
+    guard let scenario = RewriteScenario(rawValue: name) else { throw Failure("unknown rewrite") }
     var expected = [String: Int32]()
     for index in 0..<rowCount { expected["row-\(index)"] = Int32(index + 1) }
     expected["row-\(rowCount - 1)"] = Int32(rowCount + (try generation(arguments[1])) - 1)
-    return (expected, true)
+    return (expected, scenario.shared)
   case ("shared", 1):
     var expected = [String: Int32]()
     for index in 0..<keysPerWriter {
@@ -80,11 +81,20 @@ func run(_ arguments: [String]) throws {
   case "lock": try Round(root, extra).lockDeath()
   case "checkpoint": try checkpoint(root, extra)
   case "validate": try validate(root)
-  case "rewrite":
-    guard extra.count == 2 else { throw Failure("expected checkpoint directory and generation") }
+  case "rewrite", "check-rewrite":
+    let writing = operation == "rewrite"
+    guard extra.count == (writing ? 3 : 2), let scenario = RewriteScenario(rawValue: extra[1])
+    else {
+      throw Failure("expected checkpoint directory, rewrite scenario and generation for writes")
+    }
     let work = URL(fileURLWithPath: extra[0], isDirectory: true)
-    try rewrite(root, work: work, generation: generation(extra[1]))
-  case "check-rewrite": try checkRewrite(root, work: directory())
+    if writing {
+      try rewrite(root, work: work, generation: generation(extra[2]), scenario: scenario)
+    } else {
+      try checkRewrite(root, work: work, scenario: scenario)
+    }
+  case "interrupt-recovery": try interruptRecovery(root, work: directory())
+  case "stale-journal": try staleJournal(root, directory())
   case "overwrite": try overwrite(root, directory())
   case "lost-append": try lostAppend(root, directory(), releaseBeforeSync: false)
   case "release-sync": try lostAppend(root, directory(), releaseBeforeSync: true)
