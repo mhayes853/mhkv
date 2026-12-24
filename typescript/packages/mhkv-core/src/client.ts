@@ -10,6 +10,7 @@ import {
 } from './logging.js';
 import {
   assertBackendCompatible,
+  MHKV_EXTERNAL_CHANGES_DEFAULT,
   MHKV_FILE_PROTECTION_COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION,
   MHKV_FILE_PROTECTION_NONE,
   MHKV_FILE_PROTECTION_UNCHANGED,
@@ -19,6 +20,7 @@ import {
   MHKV_RECOVERY_RECOVER,
   type ConfigurationHandle,
   type MHKVRaw,
+  type RawExternalChanges,
 } from './raw.js';
 import { encodeEncryption, MMKVStore, type Encryption } from './store.js';
 
@@ -35,6 +37,40 @@ export type FileProtection =
   | 'none'
   | 'unchanged';
 
+/**
+ * How a multi-process store watches for changes made by another process, or another copy of MMKV in
+ * this one, while it has a listener. A single-process store ignores it.
+ *
+ * - `'default'`: notifications between processes that use this library, and polling every 250 ms for
+ *   other writers.
+ * - `'notifications-only'`: notifications, with no polling.
+ * - `{ pollingEveryMs }`: polling at an interval, which is at least 1 ms, together with
+ *   notifications unless `notifications` is `false`.
+ * - `'manual'`: only on reads, writes, and `MMKVStore.checkForExternalChanges()`.
+ */
+export type ExternalChanges =
+  | 'default'
+  | 'notifications-only'
+  | 'manual'
+  | { readonly pollingEveryMs: number; readonly notifications?: boolean };
+
+/**
+ * When a store reclaims the space left by overwritten or removed values. Every store does so when a
+ * write runs out of room.
+ *
+ * - `'on-demand'`: only then.
+ * - `'opportunistic'`: also once a nearly full store has been idle for 500 ms.
+ * - `{ opportunisticAfterMs }`: the same, after another interval, which is at least 1 ms.
+ *
+ * Reads and writes that arrive while an idle store is rewritten wait for it, so this can move stalls
+ * out of a burst of writes, at the cost of more disk writes. A read-only or multi-process store
+ * ignores it, and the first open of a store selects its policy.
+ */
+export type Compaction =
+  | 'on-demand'
+  | 'opportunistic'
+  | { readonly opportunisticAfterMs: number };
+
 export interface OpenOptions {
   readonly directory: string;
   readonly mode: Mode;
@@ -42,11 +78,15 @@ export interface OpenOptions {
   readonly readOnly?: boolean;
   readonly encryption?: Encryption;
   readonly expectedCapacity?: number;
+  /** Defaults to `'on-demand'`. */
+  readonly compaction?: Compaction;
   readonly recovery?: Recovery;
   readonly fileProtection?: FileProtection;
   readonly compareBeforeSet?: boolean;
   readonly itemSizeLimit?: number;
   readonly defaultExpiry?: Expiry;
+  /** Defaults to `'default'`. */
+  readonly externalChanges?: ExternalChanges;
 }
 
 export type TemporaryOpenOptions = Omit<OpenOptions, 'directory' | 'mode'> & {
@@ -94,6 +134,26 @@ const FILE_PROTECTION_RAW: Record<FileProtection, number> = {
   unchanged: MHKV_FILE_PROTECTION_UNCHANGED,
 };
 
+/** An interval in seconds, or `NaN` for what is not a number, which fails the open. */
+const intervalSeconds = (milliseconds: unknown): number =>
+  typeof milliseconds === 'number' ? milliseconds / 1000 : NaN;
+
+function encodeExternalChanges(raw: MHKVRaw, externalChanges: ExternalChanges): RawExternalChanges {
+  switch (externalChanges) {
+    case 'default':
+      return MHKV_EXTERNAL_CHANGES_DEFAULT;
+    case 'notifications-only':
+      return raw.mhkv_external_changes_notifications_only();
+    case 'manual':
+      return raw.mhkv_external_changes_manual();
+    default:
+      return raw.mhkv_external_changes_polling(
+        intervalSeconds(externalChanges?.pollingEveryMs),
+        externalChanges?.notifications ?? true,
+      );
+  }
+}
+
 function applyOptionalConfig(
   raw: MHKVRaw,
   config: ConfigurationHandle,
@@ -107,6 +167,14 @@ function applyOptionalConfig(
   }
   if (options.expectedCapacity !== undefined) {
     raw.mhkv_configuration_set_expected_capacity(config, options.expectedCapacity);
+  }
+  if (options.compaction !== undefined && options.compaction !== 'on-demand') {
+    raw.mhkv_configuration_set_opportunistic_compaction(
+      config,
+      options.compaction === 'opportunistic'
+        ? 0.5
+        : intervalSeconds(options.compaction?.opportunisticAfterMs),
+    );
   }
   if (options.recovery !== undefined) {
     raw.mhkv_configuration_set_recovery(config, RECOVERY_RAW[options.recovery] ?? -1);
@@ -125,6 +193,12 @@ function applyOptionalConfig(
   }
   if (options.defaultExpiry !== undefined) {
     raw.mhkv_configuration_set_default_expiry(config, encodeExpiry(raw, options.defaultExpiry));
+  }
+  if (options.externalChanges !== undefined) {
+    raw.mhkv_configuration_set_external_changes(
+      config,
+      encodeExternalChanges(raw, options.externalChanges),
+    );
   }
 }
 

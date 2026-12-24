@@ -36,6 +36,7 @@ typedef struct MHKVApi {
   void (*configuration_set_read_only)(mhkv_configuration *, bool);
   void (*configuration_set_encryption)(mhkv_configuration *, mhkv_encryption, const void *, size_t);
   void (*configuration_set_expected_capacity)(mhkv_configuration *, size_t);
+  void (*configuration_set_opportunistic_compaction)(mhkv_configuration *, double);
   void (*configuration_set_recovery)(mhkv_configuration *, mhkv_recovery);
   void (*configuration_set_file_protection)(mhkv_configuration *, mhkv_file_protection);
   void (*configuration_set_compare_before_set)(mhkv_configuration *, bool);
@@ -131,7 +132,9 @@ typedef struct MHKVApi {
 } MHKVApi;
 
 typedef struct HandleBox { void *ptr; } HandleBox;
-typedef struct SubNode { HandleBox *box; struct SubNode *prev, *next; } SubNode;
+// It holds the subscription and not its box, which is freed once JavaScript drops the handle, while the
+// subscription goes on until it is cancelled.
+typedef struct SubNode { mhkv_subscription *sub; struct SubNode *prev, *next; } SubNode;
 
 typedef struct EnvApi {
   MHKVApi api;
@@ -406,14 +409,13 @@ static napi_value read_list_retry(napi_env env, ReadListFn fn, void *ctx) {
 
 static void box_finalize(napi_env env, void *data, void *hint) { (void)env; (void)hint; free(data); }
 
-static napi_value wrap_handle(napi_env env, void *ptr, const napi_type_tag *tag, HandleBox **out_box) {
+static napi_value wrap_handle(napi_env env, void *ptr, const napi_type_tag *tag) {
   HandleBox *box = (HandleBox *)malloc(sizeof(HandleBox));
   if (!box) return throw_err(env, "Out of memory");
   box->ptr = ptr;
   napi_value obj;
   if (napi_create_external(env, box, box_finalize, NULL, &obj) != napi_ok) { free(box); return NULL; }
   if (napi_type_tag_object(env, obj, tag) != napi_ok) return NULL;
-  if (out_box) *out_box = box;
   return obj;
 }
 
@@ -439,12 +441,11 @@ static bool unwrap_handle(
 }
 
 static napi_value wrap_tracked_sub(napi_env env, EnvApi *ea, mhkv_subscription *sub) {
-  HandleBox *box = NULL;
-  napi_value wrapped = wrap_handle(env, sub, &TAG_SUB, &box);
+  napi_value wrapped = wrap_handle(env, sub, &TAG_SUB);
   if (!wrapped) { ea->api.subscription_cancel(sub); return NULL; }
   SubNode *node = (SubNode *)malloc(sizeof(SubNode));
   if (node) {
-    node->box = box;
+    node->sub = sub;
     node->prev = NULL;
     node->next = ea->active_subs;
     if (ea->active_subs) ea->active_subs->prev = node;
@@ -453,9 +454,9 @@ static napi_value wrap_tracked_sub(napi_env env, EnvApi *ea, mhkv_subscription *
   return wrapped;
 }
 
-static void untrack_sub(EnvApi *ea, HandleBox *box) {
+static void untrack_sub(EnvApi *ea, const mhkv_subscription *sub) {
   for (SubNode *n = ea->active_subs; n; n = n->next) {
-    if (n->box == box) {
+    if (n->sub == sub) {
       if (n->prev) n->prev->next = n->next; else ea->active_subs = n->next;
       if (n->next) n->next->prev = n->prev;
       free(n);
@@ -805,10 +806,10 @@ static napi_value fn_config_create(napi_env env, napi_callback_info info) {
   GET_ARGS(2); char *dir = dup_str(env, args[0]); if (!dir) return NULL;
   int32_t mode = 0; if (!arg_i32(env, args[1], &mode)) { free(dir); return NULL; }
   mhkv_configuration *cfg = ea->api.configuration_create(dir, mode);
-  free(dir); return wrap_handle(env, cfg, &TAG_CONFIG, NULL);
+  free(dir); return wrap_handle(env, cfg, &TAG_CONFIG);
 }
 static napi_value fn_config_create_temporary(napi_env env, napi_callback_info info) {
-  GET_ARGS_0(); return wrap_handle(env, ea->api.configuration_create_temporary(), &TAG_CONFIG, NULL);
+  GET_ARGS_0(); return wrap_handle(env, ea->api.configuration_create_temporary(), &TAG_CONFIG);
 }
 static napi_value fn_config_destroy(napi_env env, napi_callback_info info) {
   GET_ARGS(1); HandleBox *b = NULL;
@@ -835,6 +836,7 @@ DEF_CFG_STR_SETTER(config_set_directory, configuration_set_directory)
 DEF_CFG_SETTER(config_set_mode, int32_t, arg_i32, configuration_set_mode)
 DEF_CFG_SETTER(config_set_read_only, bool, arg_bool, configuration_set_read_only)
 DEF_CFG_SETTER(config_set_expected_capacity, size_t, arg_size, configuration_set_expected_capacity)
+DEF_CFG_SETTER(config_set_opportunistic_compaction, double, arg_f64, configuration_set_opportunistic_compaction)
 DEF_CFG_SETTER(config_set_recovery, int32_t, arg_i32, configuration_set_recovery)
 DEF_CFG_SETTER(config_set_file_protection, int32_t, arg_i32, configuration_set_file_protection)
 DEF_CFG_SETTER(config_set_compare_before_set, bool, arg_bool, configuration_set_compare_before_set)
@@ -858,7 +860,7 @@ static napi_value fn_store_open(napi_env env, napi_callback_info info) {
   mhkv_status st = ea->api.store_open((const mhkv_configuration *)cfg->ptr, &store);
   napi_value store_v = NULL;
   if (st == MHKV_OK && store) {
-    store_v = wrap_handle(env, store, &TAG_STORE, NULL);
+    store_v = wrap_handle(env, store, &TAG_STORE);
     if (!store_v) { ea->api.store_destroy(store); return NULL; }
   } else {
     napi_get_null(env, &store_v);
@@ -1112,8 +1114,8 @@ static napi_value fn_subscription_cancel(napi_env env, napi_callback_info info) 
   GET_ARGS(1); HandleBox *b = NULL;
   if (!unwrap_handle(env, args[0], &TAG_SUB, true, &b)) return NULL;
   if (b && b->ptr) {
-    untrack_sub(ea, b);
     mhkv_subscription *sub = (mhkv_subscription *)b->ptr;
+    untrack_sub(ea, sub);
     b->ptr = NULL;
     ea->api.subscription_cancel(sub);
   }
@@ -1246,11 +1248,7 @@ static void env_api_cleanup(void *arg) {
   while (ea->active_subs) {
     SubNode *n = ea->active_subs;
     ea->active_subs = n->next;
-    if (n->box && n->box->ptr) {
-      mhkv_subscription *sub = (mhkv_subscription *)n->box->ptr;
-      n->box->ptr = NULL;
-      ea->api.subscription_cancel(sub);
-    }
+    ea->api.subscription_cancel(n->sub);
     free(n);
   }
   if (ea->owns_log_handler) {
@@ -1260,7 +1258,7 @@ static void env_api_cleanup(void *arg) {
   free(ea);
 }
 
-// Single table driving both dlsym loading and JS property export for all 87 functions.
+// Single table driving both dlsym loading and JS property export for every function.
 #define BIND_FN(field, sym_name, wrapper)                                                          \
   do {                                                                                             \
     void *sym = dlsym(dl, #sym_name);                                                              \
@@ -1319,6 +1317,7 @@ static napi_value fn_load_library(napi_env env, napi_callback_info info) {
   BIND_FN(configuration_set_read_only, mhkv_configuration_set_read_only, fn_config_set_read_only);
   BIND_FN(configuration_set_encryption, mhkv_configuration_set_encryption, fn_config_set_encryption);
   BIND_FN(configuration_set_expected_capacity, mhkv_configuration_set_expected_capacity, fn_config_set_expected_capacity);
+  BIND_FN(configuration_set_opportunistic_compaction, mhkv_configuration_set_opportunistic_compaction, fn_config_set_opportunistic_compaction);
   BIND_FN(configuration_set_recovery, mhkv_configuration_set_recovery, fn_config_set_recovery);
   BIND_FN(configuration_set_file_protection, mhkv_configuration_set_file_protection, fn_config_set_file_protection);
   BIND_FN(configuration_set_compare_before_set, mhkv_configuration_set_compare_before_set, fn_config_set_compare_before_set);

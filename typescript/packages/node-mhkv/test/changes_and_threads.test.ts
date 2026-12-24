@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import { Key, Mode, open, openTemporary } from '../src/index.js';
+import { Key, Mode, open, openTemporary, type ChangeBatch } from '../src/index.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const indexUrl = new URL('../src/index.js', import.meta.url).href;
@@ -14,6 +14,24 @@ const indexUrl = new URL('../src/index.js', import.meta.url).href;
 function makeTempDir(prefix = 'mhkv-mt-'): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
+
+/** Sets `key` to "2" in the store "shared" from a process of its own, which is done on return. */
+function writeFromAnotherProcess(directory: string, key: string): void {
+  execFileSync(process.execPath, [
+    '--input-type=module',
+    '-e',
+    `import { open, Mode } from ${JSON.stringify(indexUrl)};
+     const store = open({ directory: ${JSON.stringify(directory)}, mode: Mode.MULTI_PROCESS, id: 'shared' });
+     store.setString(${JSON.stringify(key)}, '2');
+     store.close();`,
+  ]);
+}
+
+/** What a batch says changed, as one value to compare. */
+const summary = (batch: ChangeBatch): string =>
+  batch.kind === 'whole-store' ? batch.reason : `${batch.kind}:${batch.keys.join(',')}`;
+
+const sleep = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 test('two handles on the same files share changes and listeners', () => {
   const dir = makeTempDir();
@@ -82,10 +100,15 @@ test('changes() keeps a restore that waits with other changes', async () => {
     const iter = store.changes()[Symbol.asyncIterator]();
     store.setString('a', 'later');
     assert.equal(store.restore(backup), true);
-    const merged = await iter.next();
-    assert.deepEqual(merged.value.keys, []);
-    assert.equal(merged.value.isExternal, false);
-    assert.equal(merged.value.getString('a'), 'backed up');
+    const local = await iter.next();
+    assert.equal(local.value.kind, 'local-keys');
+    assert.deepEqual(local.value.keys, ['a']);
+    const restored = await iter.next();
+    assert.equal(restored.value.kind, 'whole-store');
+    assert.equal(restored.value.reason, 'restored-from-backup');
+    assert.deepEqual(restored.value.keys, []);
+    assert.equal(restored.value.isExternal, false);
+    assert.equal(restored.value.getString('a'), 'backed up');
   } finally {
     fs.rmSync(backup, { recursive: true, force: true });
   }
@@ -103,19 +126,124 @@ test('a change by another process names its keys without checking for one', asyn
         resolve({ keys: batch.keys, isExternal: batch.isExternal });
       });
     });
-    execFileSync(process.execPath, [
-      '--input-type=module',
-      '-e',
-      `import { open, Mode } from ${JSON.stringify(indexUrl)};
-       const store = open({ directory: ${JSON.stringify(dir)}, mode: Mode.MULTI_PROCESS, id: 'shared' });
-       store.setString('theirs', '2');
-       store.close();`,
-    ]);
+    writeFromAnotherProcess(dir, 'theirs');
     assert.deepEqual(await heard, { keys: ['theirs'], isExternal: true });
     assert.equal(store.getString('theirs'), '2');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a manual store hears of an external change only when it checks', async () => {
+  const dir = makeTempDir('mhkv-manual-');
+  try {
+    using store = open({
+      directory: dir,
+      mode: Mode.MULTI_PROCESS,
+      id: 'shared',
+      externalChanges: 'manual',
+    });
+    const heard: string[] = [];
+    using _sub = store.subscribe((batch) => heard.push(summary(batch)));
+    writeFromAnotherProcess(dir, 'theirs');
+    await sleep(750); // The default interval, three times over.
+    assert.deepEqual(heard, []);
+    store.checkForExternalChanges();
+    assert.deepEqual(heard, ['external-keys:theirs']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a store hears of external changes by polling alone, and by notifications', async () => {
+  for (const externalChanges of [
+    { pollingEveryMs: 20, notifications: false },
+    'notifications-only',
+  ] as const) {
+    const dir = makeTempDir('mhkv-watch-');
+    try {
+      using store = open({
+        directory: dir,
+        mode: Mode.MULTI_PROCESS,
+        id: 'shared',
+        externalChanges,
+      });
+      const heard: string[] = [];
+      using _sub = store.subscribe((batch) => heard.push(summary(batch)));
+      writeFromAnotherProcess(dir, 'theirs');
+      const limit = Date.now() + 10_000;
+      while (heard.length === 0 && Date.now() < limit) await sleep(10);
+      assert.deepEqual(heard, ['external-keys:theirs'], JSON.stringify(externalChanges));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('changes() keeps local and external keys apart, and says why any key may differ', async () => {
+  const dir = makeTempDir('mhkv-kinds-');
+  try {
+    using store = open({
+      directory: dir,
+      mode: Mode.MULTI_PROCESS,
+      id: 'shared',
+      externalChanges: 'manual',
+    });
+    const iter = store.changes()[Symbol.asyncIterator]();
+    store.setString('b', '1');
+    writeFromAnotherProcess(dir, 'theirs.name');
+    store.setString('a', '1');
+    store.setString('b', '2');
+
+    const local = (await iter.next()).value;
+    assert.equal(summary(local), 'local-keys:b,a');
+    assert.equal(local.isExternal, false);
+    const external = (await iter.next()).value;
+    assert.equal(summary(external), 'external-keys:theirs.name');
+    assert.equal(external.isExternal, true);
+    assert.equal(external.hasChangeCandidate('theirs.name'), true);
+    assert.equal(external.hasChangeCandidate('theirs'), false);
+    assert.equal(external.hasChangeCandidatesUnder('theirs'), true);
+    assert.equal(external.hasChangeCandidatesUnder('theirs', { separator: '/' }), false);
+
+    store.suspend();
+    store.resume();
+    const resumed = (await iter.next()).value;
+    assert.equal(summary(resumed), 'resumed');
+    assert.equal(resumed.isExternal, true);
+    assert.equal(resumed.hasChangeCandidate('anything'), true);
+
+    store.close();
+    const closed = (await iter.next()).value;
+    assert.equal(summary(closed), 'closed');
+    assert.equal(closed.isExternal, false);
+    assert.equal((await iter.next()).done, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a store closed with a subscription nobody cancelled does not crash the exit', () => {
+  // Closing the store lets go of its listeners, after which their handles can be collected. The
+  // process fails the test by ending with a signal or an error.
+  execFileSync(process.execPath, [
+    '--expose-gc',
+    '--input-type=module',
+    '-e',
+    `import assert from 'node:assert/strict';
+     import { openTemporary, raw } from ${JSON.stringify(indexUrl)};
+     const store = openTemporary();
+     let calls = 0;
+     for (let i = 0; i < 200; i++) store.subscribe(() => { calls += 1; });
+     store.close();
+     assert.equal(calls, 200);
+     for (let i = 0; i < 5; i++) {
+       globalThis.gc();
+       await new Promise((resolve) => setTimeout(resolve, 5));
+     }
+     // Take up the memory the handles gave back.
+     globalThis.others = Array.from({ length: 400 }, () => raw.mhkv_configuration_create_temporary());`,
+  ]);
 });
 
 test('concurrent worker_threads access and cross-thread change callbacks', async () => {

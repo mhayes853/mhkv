@@ -2,6 +2,8 @@ export {
   createMHKV,
   Mode,
   type ClientBackendOptions,
+  type Compaction,
+  type ExternalChanges,
   type FileProtection,
   type MMKVConfiguration,
   type OpenOptions,
@@ -47,7 +49,11 @@ export {
 export {
   type ChangeBatch,
   type ChangesOptions,
+  type ExternalKeysBatch,
+  type LocalKeysBatch,
   type Subscription,
+  type WholeStoreBatch,
+  type WholeStoreReason,
 } from './changes.js';
 
 export {

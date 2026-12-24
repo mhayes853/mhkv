@@ -580,6 +580,13 @@ private:
         static_cast<size_t>(requireNumber(rt, args[1], "bytes")));
       return jsi::Value::undefined();
     });
+    add("mhkv_configuration_set_opportunistic_compaction", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+      requireArgs(rt, count, 2);
+      mhkv_configuration_set_opportunistic_compaction(
+        unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration")->ptr(),
+        requireNumber(rt, args[1], "idleSeconds"));
+      return jsi::Value::undefined();
+    });
     add("mhkv_configuration_set_recovery", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
       requireArgs(rt, count, 2);
       mhkv_configuration_set_recovery(

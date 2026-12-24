@@ -8,6 +8,9 @@ import {
   Mode,
   MHKV_ABI_VERSION,
   type StandardSchemaV1,
+  type ChangeBatch,
+  type Compaction,
+  type ExternalChanges,
   type StoreHandle,
   type SubscriptionHandle,
   type MHKVRaw,
@@ -15,10 +18,12 @@ import {
   type RawChangeBatch,
 } from '../src/index.js';
 import {
+  MHKV_CHANGE_EXTERNAL_KEYS,
   MHKV_CHANGE_LOCAL_KEYS,
   MHKV_CHANGE_WHOLE_STORE,
   MHKV_SYNC_FAILED,
   MHKV_WHOLE_STORE_REASON_CLOSED,
+  MHKV_WHOLE_STORE_REASON_EXTERNAL_CHANGE,
   MHKV_WHOLE_STORE_REASON_NONE,
   MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP,
   MHKV_WHOLE_STORE_REASON_RESUMED,
@@ -78,6 +83,7 @@ function createMockRaw(overrides?: Partial<MHKVRaw>): MHKVRaw {
     mhkv_configuration_set_read_only: () => {},
     mhkv_configuration_set_encryption: () => {},
     mhkv_configuration_set_expected_capacity: () => {},
+    mhkv_configuration_set_opportunistic_compaction: () => {},
     mhkv_configuration_set_recovery: () => {},
     mhkv_configuration_set_file_protection: () => {},
     mhkv_configuration_set_compare_before_set: () => {},
@@ -466,22 +472,177 @@ test('changes() coalesces backpressure and ends on store close', async () => {
   assert.equal(ended.done, true);
 });
 
-test('changes() yields no keys once a batch that may have changed any key is merged in', async () => {
-  const client = createMHKV(createMockRaw());
-  const store = client.open({ directory: '/tmp/test', mode: Mode.SINGLE_PROCESS });
+/** A store whose changes the test makes up, and the function that reports one. */
+function openScripted(isClosed = () => false) {
+  let report: ((batch: RawChangeBatch) => void) | undefined;
+  const store = createMHKV(
+    createMockRaw({
+      mhkv_store_is_closed: isClosed,
+      mhkv_store_subscribe: (_s, onChange) => {
+        report = onChange;
+        return {} as SubscriptionHandle;
+      },
+    }),
+  ).open({ directory: '/tmp/test', mode: Mode.MULTI_PROCESS });
+  const batch = (kind: number, keys: string[], wholeStoreReason: number, isExternal: boolean) =>
+    report!({ kind, keys, wholeStoreReason, isExternal });
+  return {
+    store,
+    local: (...keys: string[]) =>
+      batch(MHKV_CHANGE_LOCAL_KEYS, keys, MHKV_WHOLE_STORE_REASON_NONE, false),
+    external: (...keys: string[]) =>
+      batch(MHKV_CHANGE_EXTERNAL_KEYS, keys, MHKV_WHOLE_STORE_REASON_NONE, true),
+    wholeStore: (reason: number) => batch(MHKV_CHANGE_WHOLE_STORE, [], reason, reason <= 1),
+  };
+}
+
+/** What a batch says changed, as one value to compare. */
+const summary = (batch: ChangeBatch): string =>
+  batch.kind === 'whole-store'
+    ? batch.reason
+    : `${batch.isExternal ? 'external' : 'local'}:${batch.keys.join(',')}`;
+
+test('a batch has a kind, a reason, and change candidates', () => {
+  const { store, local, external, wholeStore } = openScripted();
+  const heard: ChangeBatch[] = [];
+  store.subscribe((batch) => heard.push(batch));
+
+  local('user.name', 'other');
+  external('user/name');
+  const reasons = [
+    MHKV_WHOLE_STORE_REASON_EXTERNAL_CHANGE,
+    MHKV_WHOLE_STORE_REASON_RESUMED,
+    MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP,
+    MHKV_WHOLE_STORE_REASON_CLOSED,
+    99, // One that a later version of the library may add.
+  ];
+  reasons.forEach(wholeStore);
+
+  assert.deepEqual(
+    heard.map(({ kind, reason, keys, isExternal }) => ({ kind, reason, keys, isExternal })),
+    [
+      { kind: 'local-keys', reason: undefined, keys: ['user.name', 'other'], isExternal: false },
+      { kind: 'external-keys', reason: undefined, keys: ['user/name'], isExternal: true },
+      { kind: 'whole-store', reason: 'external-change', keys: [], isExternal: true },
+      { kind: 'whole-store', reason: 'resumed', keys: [], isExternal: true },
+      { kind: 'whole-store', reason: 'restored-from-backup', keys: [], isExternal: false },
+      { kind: 'whole-store', reason: 'closed', keys: [], isExternal: false },
+      { kind: 'whole-store', reason: 'external-change', keys: [], isExternal: true },
+    ],
+  );
+
+  const [mine, theirs, whole] = heard as [ChangeBatch, ChangeBatch, ChangeBatch];
+  assert.equal(mine.hasChangeCandidate('user.name'), true);
+  assert.equal(mine.hasChangeCandidate(Key.string('user.name')), true);
+  assert.equal(mine.hasChangeCandidate('user'), false);
+  assert.equal(mine.hasChangeCandidatesUnder('user'), true);
+  assert.equal(mine.hasChangeCandidatesUnder('user', { separator: '/' }), false);
+  assert.equal(theirs.hasChangeCandidatesUnder('user', { separator: '/' }), true);
+  assert.equal(whole.hasChangeCandidate('anything'), true);
+  assert.equal(whole.hasChangeCandidatesUnder('anything'), true);
+});
+
+test('changes() merges waiting batches by kind, in the order the first of each came', async () => {
+  const { store, local, external, wholeStore } = openScripted();
+  const iter = store.changes()[Symbol.asyncIterator]();
+  const take = async (count: number) => {
+    const batches: string[] = [];
+    for (let i = 0; i < count; i++) batches.push(summary((await iter.next()).value));
+    return batches;
+  };
+
+  external('x');
+  local('b', 'a');
+  external('y', 'x');
+  local('a', 'c');
+  assert.deepEqual(await take(2), ['external:x,y', 'local:b,a,c']);
+
+  // A whole-store change replaces the external keys before it and covers those after it. Local
+  // keys are always delivered, and each reason waits once.
+  external('x');
+  local('a');
+  wholeStore(MHKV_WHOLE_STORE_REASON_RESUMED);
+  external('y');
+  wholeStore(MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP);
+  wholeStore(MHKV_WHOLE_STORE_REASON_RESUMED);
+  local('b');
+  assert.deepEqual(await take(3), ['local:a,b', 'resumed', 'restored-from-backup']);
+
+  // Nothing of what was delivered is left to merge with.
+  external('x');
+  assert.deepEqual(await take(1), ['external:x']);
+  local('a');
+  assert.deepEqual(await take(1), ['local:a']);
+
+  // A batch that is taken is no longer merged with, while the others that wait still are.
+  local('a');
+  external('x');
+  assert.deepEqual(await take(1), ['local:a']);
+  local('b');
+  external('z');
+  assert.deepEqual(await take(2), ['external:x,z', 'local:b']);
+  await iter.return!();
+});
+
+test('changes() delivers all that waits, and the close last, once the store is closed', async () => {
+  let closed = false;
+  const { store, local, external, wholeStore } = openScripted(() => closed);
   const iter = store.changes()[Symbol.asyncIterator]();
 
-  store.setString('a', '1');
-  store.restore('/tmp/backup');
-  store.setString('b', '2');
-  const merged = await iter.next();
-  assert.deepEqual(merged.value.keys, []);
-  assert.equal(merged.value.isExternal, false);
+  // Another thread can close the store before a batch it caused earlier is delivered here.
+  closed = true;
+  local('a');
+  external('x');
+  wholeStore(MHKV_WHOLE_STORE_REASON_CLOSED);
 
-  // The next batch starts afresh and names its keys again.
-  store.setString('c', '3');
-  assert.deepEqual((await iter.next()).value.keys, ['c']);
-  store.close();
+  assert.equal(summary((await iter.next()).value), 'local:a');
+  assert.equal(summary((await iter.next()).value), 'closed');
+  assert.equal((await iter.next()).done, true);
+});
+
+test('externalChanges and compaction reach the configuration', () => {
+  const calls: string[] = [];
+  const client = createMHKV(
+    createMockRaw({
+      mhkv_external_changes_notifications_only: () => 1n,
+      mhkv_external_changes_manual: () => 3n,
+      mhkv_external_changes_polling: (seconds, notifications) => {
+        calls.push(`polling ${seconds} ${notifications}`);
+        return 2n;
+      },
+      mhkv_configuration_set_external_changes: (_c, value) => calls.push(`external ${value}`),
+      mhkv_configuration_set_opportunistic_compaction: (_c, seconds) =>
+        calls.push(`compact ${seconds}`),
+    }),
+  );
+  const callsFor = (options: { externalChanges?: unknown; compaction?: unknown }): string[] => {
+    calls.length = 0;
+    client.openTemporary(options as { externalChanges?: ExternalChanges; compaction?: Compaction });
+    return [...calls];
+  };
+
+  assert.deepEqual(callsFor({}), []);
+  assert.deepEqual(callsFor({ externalChanges: 'default' }), ['external 0']);
+  assert.deepEqual(callsFor({ externalChanges: 'notifications-only' }), ['external 1']);
+  assert.deepEqual(callsFor({ externalChanges: 'manual' }), ['external 3']);
+  assert.deepEqual(callsFor({ externalChanges: { pollingEveryMs: 100 } }), [
+    'polling 0.1 true',
+    'external 2',
+  ]);
+  assert.deepEqual(callsFor({ externalChanges: { pollingEveryMs: 50, notifications: false } }), [
+    'polling 0.05 false',
+    'external 2',
+  ]);
+
+  assert.deepEqual(callsFor({ compaction: 'on-demand' }), []);
+  assert.deepEqual(callsFor({ compaction: 'opportunistic' }), ['compact 0.5']);
+  assert.deepEqual(callsFor({ compaction: { opportunisticAfterMs: 20 } }), ['compact 0.02']);
+
+  // What the types rule out is passed on as an interval that fails the open.
+  assert.deepEqual(callsFor({ externalChanges: 'sometimes' }), ['polling NaN true', 'external 2']);
+  assert.deepEqual(callsFor({ externalChanges: null }), ['polling NaN true', 'external 2']);
+  assert.deepEqual(callsFor({ compaction: 'sometimes' }), ['compact NaN']);
+  assert.deepEqual(callsFor({ compaction: { opportunisticAfterMs: '20' } }), ['compact NaN']);
 });
 
 test('sync() and integrity failures map the statuses and kinds of version 3', () => {

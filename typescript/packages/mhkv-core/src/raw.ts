@@ -148,6 +148,10 @@ export interface MHKVRaw {
     configuration: ConfigurationHandle,
     bytes: number,
   ): void;
+  mhkv_configuration_set_opportunistic_compaction(
+    configuration: ConfigurationHandle,
+    idleSeconds: number,
+  ): void;
   mhkv_configuration_set_recovery(configuration: ConfigurationHandle, recovery: number): void;
   mhkv_configuration_set_file_protection(
     configuration: ConfigurationHandle,
@@ -387,6 +391,7 @@ export const MHKV_RAW_FUNCTIONS: readonly (keyof MHKVRaw)[] = [
   'mhkv_configuration_set_read_only',
   'mhkv_configuration_set_encryption',
   'mhkv_configuration_set_expected_capacity',
+  'mhkv_configuration_set_opportunistic_compaction',
   'mhkv_configuration_set_recovery',
   'mhkv_configuration_set_file_protection',
   'mhkv_configuration_set_compare_before_set',

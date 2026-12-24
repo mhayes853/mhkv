@@ -50,6 +50,16 @@ Pass all configuration as an options object to `open({ directory, mode, ... })` 
 `openTemporary(options?)`. There is no global store configuration. `mode` is required on `open()`
 (`Mode.SINGLE_PROCESS` or `Mode.MULTI_PROCESS`).
 
+Two options say what a store does while it is otherwise idle:
+
+| Option | Values |
+|---|---|
+| `externalChanges`: how a multi-process store watches for changes by another process, while it has a listener | `'default'` (notifications between processes that use this library, and polling every 250 ms), `'notifications-only'`, `{ pollingEveryMs: 100, notifications: false }` (`notifications` is `true` if left out), or `'manual'`, which looks only on reads, writes, and `checkForExternalChanges()` |
+| `compaction`: when a writable single-process store reclaims the space left by overwritten or removed values | `'on-demand'` (the default: when a write runs out of room), `'opportunistic'` (also after 500 ms idle), or `{ opportunisticAfterMs: 2000 }` |
+
+An interval that is not a finite positive number, or a value that is not one of these, throws
+`MMKVError('invalid-argument')`.
+
 ### Store lifetime
 Call `store.close()` (or use `using store = open(...)` via `Symbol.dispose`) to release the
 store's files so they can be removed or restored over. A closed store remains safe to call: reads
@@ -67,9 +77,13 @@ limit, or invalid expiry).
 Every non-`MHKV_OK` status becomes an `MMKVError` carrying both `code` (a string literal union
 of every status) and `rawStatus` (the C `mhkv_status` integer). That includes `store.sync()`,
 which throws when the contents did not reach the disk or the store is suspended or closed. Opening
-an encrypted store with another key throws `wrong-encryption-key` and leaves its files alone. The key
-is found to be wrong because the data does not decode with it, which misses about one store in a
-thousand, so do not use it to check a key that somebody typed.
+an encrypted store with another key throws `wrong-encryption-key` and leaves its files alone. A store
+that this library has rewritten since it was encrypted holds a check of its key, so a wrong one is
+always noticed. One last rewritten by another copy of MMKV, such as `react-native-mmkv`, or by a
+version of this library from before the check, has none. Its key is found to be wrong only because the
+data does not decode with it, which misses about one wrong key in 1,400 for a small store, so do not
+rely on it to check a key that somebody typed. See
+[Docs/swift-core-migration.md](../Docs/swift-core-migration.md).
 
 ### Typed keys & caller-chosen coding
 `Key.*` constructs typed keys (with optional `{ default }`), `Key.json` adds JSON serialization
@@ -86,10 +100,30 @@ in an exclusive lock.
 ### Changes, subscriptions & expiry
 - `store.subscribe`, `store.subscribeKey`, `store.subscribeUnder`, and `store.subscribeValue`
   return a `Subscription` with idempotent `.cancel()` / `.remove()` / `[Symbol.dispose]()`.
-- `store.changes()` and `store.values(key)` expose changes as coalescing `AsyncIterable`s.
-- A `ChangeBatch` names its `keys`, including those another process changed (`isExternal`). A batch
-  without keys means any key may have changed: after a close, a resume, a restore, or a change by
-  another process that could not be narrowed to keys.
+- A `ChangeBatch` is one kind of change. Its `kind` tells them apart, and TypeScript narrows on it:
+
+  ```ts
+  store.subscribe((batch) => {
+    switch (batch.kind) {
+      case 'local-keys': return upload(batch.keys); // One operation here.
+      case 'external-keys': return refresh(batch.keys); // Another process.
+      case 'whole-store': // Any key may read differently, so `keys` is empty.
+        return batch.reason === 'closed' ? stopObserving() : reloadEverything();
+    }
+  });
+  ```
+
+  `reason` is `'external-change'` (another process changed keys that could not be identified),
+  `'resumed'`, `'restored-from-backup'`, or `'closed'`. `isExternal` says whether another process
+  made the change, or may have.
+- `batch.hasChangeCandidate(key)` says whether the batch may have changed `key`, and
+  `batch.hasChangeCandidatesUnder(prefix, { separator })` whether it may have changed `prefix` or a
+  key under it. Both are true for every whole-store batch.
+- `store.changes()` is an `AsyncIterable` of batches that misses no key. When the loop falls behind,
+  the waiting batches are merged by kind: one of local keys, one of external keys, and one for each
+  whole-store reason, in the order the first of each came. A waiting whole-store batch replaces
+  waiting external keys, and local keys are always delivered. It ends after the `'closed'` batch.
+- `store.values(key)` is an `AsyncIterable` of a key's latest value.
 - Expiry is always an explicit write option (`{ expiry: Expiry.after(60) }`, `Expiry.at(date)`,
   `Expiry.never()`), never an implicit default.
 

@@ -135,7 +135,9 @@ export class MMKVStore implements Iterable<string>, Disposable {
     register: (onChange: (rawBatch: RawChangeBatch) => void) => SubscriptionHandle,
     listener: (batch: ChangeBatch) => void,
   ): Subscription {
-    const handle = register((rawBatch) => listener(createChangeBatch(this, rawBatch)));
+    const handle = register((rawBatch) =>
+      listener(createChangeBatch(this.#raw, this, rawBatch)),
+    );
     return createSubscription(() => this.#raw.mhkv_subscription_cancel(handle));
   }
 
@@ -456,8 +458,23 @@ export class MMKVStore implements Iterable<string>, Disposable {
     });
   }
 
+  /**
+   * The changes made to the store from when iteration begins, until the store is closed, the
+   * `signal` is aborted, or the loop ends.
+   *
+   * A consumer that falls behind misses no key, but receives the batches that are waiting merged by
+   * kind: one `'local-keys'` batch, one `'external-keys'` batch, each with its keys once in the order
+   * they first changed, and one `'whole-store'` batch for each reason. A waiting whole-store batch
+   * takes the place of waiting external keys. The merged batches arrive in the order the first of
+   * each did.
+   */
   changes(options?: ChangesOptions): AsyncIterable<ChangeBatch> {
-    return createChangesAsyncIterable(this, (listener) => this.subscribe(listener), options);
+    return createChangesAsyncIterable(
+      this.#raw,
+      this,
+      (listener) => this.subscribe(listener),
+      options,
+    );
   }
   values<T>(key: MMKVKey<T, true, boolean>, options?: ChangesOptions): AsyncIterable<T>;
   values<T>(
