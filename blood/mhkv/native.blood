@@ -1,0 +1,172 @@
+/// The raw layer: `mhkv.h`, one operation for each function, plus the queue in `callbacks.c`.
+///
+/// Every operation is `priv`, so other packages reach the library only through this package's
+/// checked API. The library calls back on threads of its own, so the functions of the header that
+/// take a callback are called from `callbacks.c`, which queues what they are told.
+namespace mhkv
+
+// The constants of the header, without its prefix. `ABI_VERSION` is the one this package was
+// written against.
+priv const ABI_VERSION: u32 = 3
+priv const OK: i32 = 0
+priv const OPEN_FAILED: i32 = 1
+priv const INVALID_ENCRYPTION_KEY: i32 = 2
+priv const REKEY_FAILED: i32 = 3
+priv const STORE_IS_OPEN: i32 = 4
+priv const STORES_ARE_OPEN: i32 = 5
+priv const DIRECTORY_UNREADABLE: i32 = 6
+priv const STORE_IS_SUSPENDED: i32 = 7
+priv const INVALID_ARGUMENT: i32 = 8
+priv const BACKUP_FAILED: i32 = 9
+priv const RESTORE_FAILED: i32 = 10
+priv const STORES_NOT_BACKED_UP: i32 = 11
+priv const STORES_NOT_RESTORED: i32 = 12
+priv const BACKUP_INVALID: i32 = 13
+priv const BACKUP_IS_STORE_DIRECTORY: i32 = 14
+priv const WRITE_FAILED: i32 = 15
+priv const APP_GROUP_CONTAINER_UNAVAILABLE: i32 = 16
+priv const DISABLE_EXPIRY_FAILED: i32 = 17
+priv const UNKNOWN_ERROR: i32 = 18
+priv const STORE_IS_CLOSED: i32 = 19
+priv const WRONG_ENCRYPTION_KEY: i32 = 20
+priv const SYNC_FAILED: i32 = 21
+priv const EXPIRY_DEFAULT: u64 = 0
+priv const EXTERNAL_CHANGES_DEFAULT: u64 = 0
+priv const MODE_SINGLE_PROCESS: i32 = 0
+priv const MODE_MULTI_PROCESS: i32 = 1
+priv const ENCRYPTION_NONE: i32 = 0
+priv const ENCRYPTION_AES128: i32 = 1
+priv const ENCRYPTION_AES256: i32 = 2
+priv const RECOVERY_DISCARD: i32 = 0
+priv const RECOVERY_RECOVER: i32 = 1
+priv const FILE_PROTECTION_COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION: i32 = 0
+priv const FILE_PROTECTION_NONE: i32 = 1
+priv const FILE_PROTECTION_UNCHANGED: i32 = 2
+priv const CHANGE_LOCAL_KEYS: i32 = 0
+priv const CHANGE_EXTERNAL_KEYS: i32 = 1
+priv const CHANGE_WHOLE_STORE: i32 = 2
+priv const WHOLE_STORE_REASON_NONE: i32 = -1
+priv const WHOLE_STORE_REASON_EXTERNAL_CHANGE: i32 = 0
+priv const WHOLE_STORE_REASON_RESUMED: i32 = 1
+priv const WHOLE_STORE_REASON_RESTORED_FROM_BACKUP: i32 = 2
+priv const WHOLE_STORE_REASON_CLOSED: i32 = 3
+priv const LOG_INFO: i32 = 1
+priv const LOG_WARNING: i32 = 2
+priv const LOG_ERROR: i32 = 3
+priv const LOG_NONE: i32 = 4
+priv const INTEGRITY_FAILURE_CHECKSUM: i32 = 0
+priv const INTEGRITY_FAILURE_FILE_LENGTH: i32 = 1
+priv const INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY: i32 = 2
+
+/// `mhkv_store *`.
+@repr(transparent) @derive(Copy)
+priv struct Handle { priv raw: u64 }
+/// `mhkv_store **`.
+@repr(C) @derive(Copy)
+priv struct StoreSlot { priv raw: u64 }
+/// `mhkv_configuration *`.
+@repr(transparent)
+priv linear struct Configuration { priv raw: u64 }
+/// `mhkv_blood_queue *`.
+@repr(transparent) @derive(Copy)
+priv struct QueueHandle { priv raw: u64 }
+
+pub shareable extern service Native {
+    priv fn abi_version() -> u32 = "mhkv_abi_version";
+    priv fn status_message(status: i32) -> std.ffi.CStr = "mhkv_status_message";
+    priv fn expiry_never() -> u64 = "mhkv_expiry_never";
+    priv fn expiry_after(seconds: f64) -> u64 = "mhkv_expiry_after";
+    priv fn expiry_at(seconds_since_1970: f64) -> u64 = "mhkv_expiry_at";
+    priv fn external_changes_notifications_only() -> u64 = "mhkv_external_changes_notifications_only";
+    priv fn external_changes_polling(interval_seconds: f64, notifications: bool) -> u64 = "mhkv_external_changes_polling";
+    priv fn external_changes_manual() -> u64 = "mhkv_external_changes_manual";
+    priv fn configuration_create(directory: std.ffi.CStr, mode: i32) -> Configuration = "mhkv_configuration_create";
+    priv fn configuration_create_temporary() -> Configuration = "mhkv_configuration_create_temporary";
+    priv fn configuration_destroy(configuration: Configuration) = "mhkv_configuration_destroy";
+    priv fn configuration_set_id(configuration: Configuration, id: std.ffi.CStr) = "mhkv_configuration_set_id";
+    priv fn configuration_set_directory(configuration: Configuration, directory: std.ffi.CStr) = "mhkv_configuration_set_directory";
+    priv fn configuration_directory(configuration: Configuration, mut buffer: [u8], mut out_length: std.ffi.CSize) = "mhkv_configuration_directory";
+    priv fn configuration_set_mode(configuration: Configuration, mode: i32) = "mhkv_configuration_set_mode";
+    priv fn configuration_set_read_only(configuration: Configuration, read_only: bool) = "mhkv_configuration_set_read_only";
+    priv fn configuration_set_encryption(configuration: Configuration, encryption: i32, key: [u8]) = "mhkv_configuration_set_encryption";
+    priv fn configuration_set_expected_capacity(configuration: Configuration, bytes: std.ffi.CSize) = "mhkv_configuration_set_expected_capacity";
+    priv fn configuration_set_opportunistic_compaction(configuration: Configuration, idle_seconds: f64) = "mhkv_configuration_set_opportunistic_compaction";
+    priv fn configuration_set_recovery(configuration: Configuration, recovery: i32) = "mhkv_configuration_set_recovery";
+    priv fn configuration_set_file_protection(configuration: Configuration, protection: i32) = "mhkv_configuration_set_file_protection";
+    priv fn configuration_set_compare_before_set(configuration: Configuration, enabled: bool) = "mhkv_configuration_set_compare_before_set";
+    priv fn configuration_set_item_size_limit(configuration: Configuration, bytes: std.ffi.CSize) = "mhkv_configuration_set_item_size_limit";
+    priv fn configuration_set_default_expiry(configuration: Configuration, expiry: u64) = "mhkv_configuration_set_default_expiry";
+    priv fn configuration_set_external_changes(configuration: Configuration, external_changes: u64) = "mhkv_configuration_set_external_changes";
+    priv fn store_open(configuration: Configuration, mut out_store: StoreSlot) -> i32 = "mhkv_store_open";
+    priv fn store_destroy(store: Handle) = "mhkv_store_destroy";
+    priv fn store_set_bool(store: Handle, key: std.ffi.CStr, value: bool, expiry: u64) -> bool = "mhkv_store_set_bool";
+    priv fn store_set_int32(store: Handle, key: std.ffi.CStr, value: i32, expiry: u64) -> bool = "mhkv_store_set_int32";
+    priv fn store_set_uint32(store: Handle, key: std.ffi.CStr, value: u32, expiry: u64) -> bool = "mhkv_store_set_uint32";
+    priv fn store_set_int64(store: Handle, key: std.ffi.CStr, value: i64, expiry: u64) -> bool = "mhkv_store_set_int64";
+    priv fn store_set_uint64(store: Handle, key: std.ffi.CStr, value: u64, expiry: u64) -> bool = "mhkv_store_set_uint64";
+    priv fn store_set_float(store: Handle, key: std.ffi.CStr, value: f32, expiry: u64) -> bool = "mhkv_store_set_float";
+    priv fn store_set_double(store: Handle, key: std.ffi.CStr, value: f64, expiry: u64) -> bool = "mhkv_store_set_double";
+    priv fn store_set_string(store: Handle, key: std.ffi.CStr, value: std.ffi.CStr, expiry: u64) -> bool = "mhkv_store_set_string";
+    priv fn store_set_bytes(store: Handle, key: std.ffi.CStr, bytes: [u8], expiry: u64) -> bool = "mhkv_store_set_bytes";
+    priv fn store_set_strings(store: Handle, key: std.ffi.CStr, values: [u8], expiry: u64) -> bool = "mhkv_store_set_strings";
+    priv fn store_get_bool(store: Handle, key: std.ffi.CStr, mut out_value: bool) -> bool = "mhkv_store_get_bool";
+    priv fn store_get_int32(store: Handle, key: std.ffi.CStr, mut out_value: i32) -> bool = "mhkv_store_get_int32";
+    priv fn store_get_uint32(store: Handle, key: std.ffi.CStr, mut out_value: u32) -> bool = "mhkv_store_get_uint32";
+    priv fn store_get_int64(store: Handle, key: std.ffi.CStr, mut out_value: i64) -> bool = "mhkv_store_get_int64";
+    priv fn store_get_uint64(store: Handle, key: std.ffi.CStr, mut out_value: u64) -> bool = "mhkv_store_get_uint64";
+    priv fn store_get_float(store: Handle, key: std.ffi.CStr, mut out_value: f32) -> bool = "mhkv_store_get_float";
+    priv fn store_get_double(store: Handle, key: std.ffi.CStr, mut out_value: f64) -> bool = "mhkv_store_get_double";
+    priv fn store_value_size(store: Handle, key: std.ffi.CStr, mut out_size: std.ffi.CSize) -> bool = "mhkv_store_value_size";
+    priv fn store_get_string(store: Handle, key: std.ffi.CStr, mut buffer: [u8], mut out_length: std.ffi.CSize) -> bool = "mhkv_store_get_string";
+    priv fn store_get_bytes(store: Handle, key: std.ffi.CStr, mut buffer: [u8], mut out_count: std.ffi.CSize) -> bool = "mhkv_store_get_bytes";
+    priv fn store_get_strings(store: Handle, key: std.ffi.CStr, mut buffer: [u8], mut out_size: std.ffi.CSize, mut out_count: std.ffi.CSize) -> bool = "mhkv_store_get_strings";
+    priv fn store_contains(store: Handle, key: std.ffi.CStr) -> bool = "mhkv_store_contains";
+    priv fn store_count(store: Handle) -> std.ffi.CSize = "mhkv_store_count";
+    priv fn store_keys(store: Handle, mut buffer: [u8], mut out_size: std.ffi.CSize, mut out_count: std.ffi.CSize) = "mhkv_store_keys";
+    priv fn store_keys_under(store: Handle, prefix: std.ffi.CStr, separator: std.ffi.CStr, mut buffer: [u8], mut out_size: std.ffi.CSize, mut out_count: std.ffi.CSize) = "mhkv_store_keys_under";
+    priv fn store_remove(store: Handle, key: std.ffi.CStr) -> bool = "mhkv_store_remove";
+    priv fn store_remove_many(store: Handle, keys: [u8]) = "mhkv_store_remove_many";
+    priv fn store_remove_under(store: Handle, prefix: std.ffi.CStr, separator: std.ffi.CStr) = "mhkv_store_remove_under";
+    priv fn store_remove_all(store: Handle, keeping_capacity: bool) = "mhkv_store_remove_all";
+    priv fn store_import_all(store: Handle, source: Handle) -> std.ffi.CSize = "mhkv_store_import_all";
+    priv fn store_lock_exclusive(store: Handle) -> bool = "mhkv_store_lock_exclusive";
+    priv fn store_unlock_exclusive(store: Handle) -> bool = "mhkv_store_unlock_exclusive";
+    priv fn store_check_for_external_changes(store: Handle) = "mhkv_store_check_for_external_changes";
+    priv fn store_is_suspended(store: Handle) -> bool = "mhkv_store_is_suspended";
+    priv fn store_suspend(store: Handle) = "mhkv_store_suspend";
+    priv fn store_resume(store: Handle) = "mhkv_store_resume";
+    priv fn store_is_closed(store: Handle) -> bool = "mhkv_store_is_closed";
+    priv fn store_close(store: Handle) = "mhkv_store_close";
+    priv fn store_byte_size(store: Handle) -> std.ffi.CSize = "mhkv_store_byte_size";
+    priv fn store_used_byte_size(store: Handle) -> std.ffi.CSize = "mhkv_store_used_byte_size";
+    priv fn store_trim(store: Handle) = "mhkv_store_trim";
+    priv fn store_release_memory(store: Handle) = "mhkv_store_release_memory";
+    priv fn store_sync(store: Handle) -> i32 = "mhkv_store_sync";
+    priv fn store_is_expiry_enabled(store: Handle) -> bool = "mhkv_store_is_expiry_enabled";
+    priv fn store_disable_expiry(store: Handle) -> i32 = "mhkv_store_disable_expiry";
+    priv fn store_rekey(store: Handle, encryption: i32, key: [u8]) -> i32 = "mhkv_store_rekey";
+    priv fn store_back_up(store: Handle, backup: std.ffi.CStr) -> i32 = "mhkv_store_back_up";
+    priv fn store_restore(store: Handle, backup: std.ffi.CStr, mut out_restored: bool) -> i32 = "mhkv_store_restore";
+    priv fn directory_contains_store(directory: std.ffi.CStr, id: std.ffi.CStr) -> bool = "mhkv_directory_contains_store";
+    priv fn directory_is_store_valid(directory: std.ffi.CStr, id: std.ffi.CStr) -> bool = "mhkv_directory_is_store_valid";
+    priv fn directory_remove_store(directory: std.ffi.CStr, id: std.ffi.CStr, mut out_removed: bool) -> i32 = "mhkv_directory_remove_store";
+    priv fn directory_remove_all_stores(directory: std.ffi.CStr, mut out_count: std.ffi.CSize) -> i32 = "mhkv_directory_remove_all_stores";
+    priv fn directory_back_up_store(directory: std.ffi.CStr, id: std.ffi.CStr, backup: std.ffi.CStr, mut out_backed_up: bool) -> i32 = "mhkv_directory_back_up_store";
+    priv fn directory_back_up_all_stores(directory: std.ffi.CStr, backup: std.ffi.CStr, mut out_count: std.ffi.CSize) -> i32 = "mhkv_directory_back_up_all_stores";
+    priv fn directory_restore_store(directory: std.ffi.CStr, id: std.ffi.CStr, backup: std.ffi.CStr, mut out_restored: bool) -> i32 = "mhkv_directory_restore_store";
+    priv fn directory_restore_all_stores(directory: std.ffi.CStr, backup: std.ffi.CStr, mut out_count: std.ffi.CSize) -> i32 = "mhkv_directory_restore_all_stores";
+    priv fn log_minimum_level() -> i32 = "mhkv_log_minimum_level";
+    priv fn log_set_minimum_level(level: i32) = "mhkv_log_set_minimum_level";
+
+    priv fn identity(directory: std.ffi.CStr, id: std.ffi.CStr) -> u64 = "mhkv_blood_identity";
+    priv fn lock_entered(identity: u64) = "mhkv_blood_lock_entered";
+    priv fn lock_left(identity: u64) = "mhkv_blood_lock_left";
+    priv fn lock_is_held(identity: u64) -> bool = "mhkv_blood_lock_is_held";
+    priv fn queue_changes(store: Handle, key: Option<std.ffi.CStr>, separator: Option<std.ffi.CStr>) -> QueueHandle = "mhkv_blood_queue_changes";
+    priv fn queue_logs() -> QueueHandle = "mhkv_blood_queue_logs";
+    priv fn queue_integrity_failures() -> QueueHandle = "mhkv_blood_queue_integrity_failures";
+    priv fn queue_descriptor(queue: QueueHandle) -> i32 = "mhkv_blood_queue_descriptor";
+    priv fn queue_ended(queue: QueueHandle) -> bool = "mhkv_blood_queue_ended";
+    priv fn queue_next(queue: QueueHandle, mut kind: i32, mut detail: i32, mut buffer: [u8], mut out_size: std.ffi.CSize) -> bool = "mhkv_blood_queue_next";
+    priv fn queue_destroy(queue: QueueHandle) = "mhkv_blood_queue_destroy";
+}
