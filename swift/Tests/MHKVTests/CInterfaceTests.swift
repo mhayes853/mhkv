@@ -163,6 +163,50 @@ import Testing
     }
   }
 
+  @Test func `An Idle Store Reclaims Space Only When It Was Asked To`() throws {
+    let idle = try CStore { mhkv_configuration_set_opportunistic_compaction($0, 0.01) }
+    defer { idle.destroy() }
+    let onDemand = try CStore()
+    defer { onDemand.destroy() }
+
+    // Overwriting one value fills most of the file with space that can be reclaimed.
+    let size = mhkv_store_byte_size(idle.handle)
+    for store in [idle, onDemand] {
+      for byte in UInt8(0)..<5 {
+        let value = [UInt8](repeating: byte, count: size / 6)
+        #expect(mhkv_store_set_bytes(store.handle, "key", value, value.count, 0) == true)
+      }
+      #expect(mhkv_store_used_byte_size(store.handle) > size / 2)
+    }
+
+    let limit = ContinuousClock.now + .seconds(10)
+    while mhkv_store_used_byte_size(idle.handle) > size / 2, ContinuousClock.now < limit {
+      usleep(50_000)
+    }
+    #expect(mhkv_store_used_byte_size(idle.handle) < size / 2)
+    #expect(mhkv_store_byte_size(idle.handle) == size)
+    #expect(idle.bytes(forKey: "key") == [UInt8](repeating: 4, count: size / 6))
+    #expect(mhkv_store_used_byte_size(onDemand.handle) > size / 2)
+  }
+
+  @Test func `An Idle Interval That Is Not Finite And Positive Fails The Open`() throws {
+    for seconds in [0, -0.5, .nan, .infinity, -.infinity] {
+      #expect(throws: CStatusError(status: MHKV_INVALID_ARGUMENT)) {
+        try CStore { mhkv_configuration_set_opportunistic_compaction($0, seconds) }
+      }
+    }
+    for seconds in [1e-9, 0.5, 1e300] {
+      let store = try CStore {
+        mhkv_configuration_set_opportunistic_compaction($0, .nan)
+        mhkv_configuration_set_opportunistic_compaction($0, seconds)
+      }
+      defer { store.destroy() }
+
+      #expect(mhkv_store_set_string(store.handle, "name", "blob", 0) == true)
+      #expect(store.string(forKey: "name") == "blob")
+    }
+  }
+
   @Test(
     arguments: [
       MHKV_FILE_PROTECTION_COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION,
