@@ -2,9 +2,11 @@ package mhkv
 
 import (
 	"context"
+	"fmt"
 	"iter"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -17,17 +19,94 @@ import (
 // subscription; listeners stay active until cancelled or the store is closed.
 type CancelFunc func()
 
-// ChangeBatch describes one change to a store: what one operation set or removed here, what
-// another process set or removed, or a change that may have touched any key.
+// ChangeKind identifies what a ChangeBatch changed.
+type ChangeKind int32
+
+const (
+	// ChangeLocalKeys means one operation set or removed the batch's Keys through this
+	// package, in this process. An operation is one call, or everything the function given to
+	// Store.Exclusive does.
+	ChangeLocalKeys ChangeKind = ChangeKind(raw.ChangeLocalKeys)
+	// ChangeExternalKeys means another process, or another copy of MMKV in this process,
+	// set or removed the batch's Keys.
+	ChangeExternalKeys ChangeKind = ChangeKind(raw.ChangeExternalKeys)
+	// ChangeWholeStore means any key may read differently, and the store cannot say which.
+	// The batch's Reason says why.
+	ChangeWholeStore ChangeKind = ChangeKind(raw.ChangeWholeStore)
+)
+
+// String returns the name of the kind.
+func (k ChangeKind) String() string {
+	switch k {
+	case ChangeLocalKeys:
+		return "local-keys"
+	case ChangeExternalKeys:
+		return "external-keys"
+	case ChangeWholeStore:
+		return "whole-store"
+	default:
+		return fmt.Sprintf("ChangeKind(%d)", int32(k))
+	}
+}
+
+// WholeStoreReason is why any key of a store may read differently.
+type WholeStoreReason int32
+
+const (
+	// ReasonNone is the reason of every batch that is not a ChangeWholeStore.
+	ReasonNone WholeStoreReason = iota
+	// ReasonExternalChange means another process, or another copy of MMKV in this process,
+	// changed keys the store could not identify.
+	ReasonExternalChange
+	// ReasonResumed means the store was resumed. It found nothing while it was suspended,
+	// and another process may have changed it in the meantime.
+	ReasonResumed
+	// ReasonRestoredFromBackup means the store was overwritten with its copy in a backup.
+	ReasonRestoredFromBackup
+	// ReasonClosed means the store was closed, so every value now reads as missing. It is
+	// the reason of the last batch a listener is given.
+	ReasonClosed
+)
+
+// String returns the name of the reason, as the Swift interface spells it.
+func (r WholeStoreReason) String() string {
+	switch r {
+	case ReasonNone:
+		return "none"
+	case ReasonExternalChange:
+		return "external-change"
+	case ReasonResumed:
+		return "resumed"
+	case ReasonRestoredFromBackup:
+		return "restored-from-backup"
+	case ReasonClosed:
+		return "closed"
+	default:
+		return fmt.Sprintf("WholeStoreReason(%d)", int32(r))
+	}
+}
+
+func (r WholeStoreReason) isExternal() bool {
+	return r == ReasonExternalChange || r == ReasonResumed
+}
+
+// ChangeBatch describes one change to a store: the keys one operation set or removed here, the
+// keys another process set or removed, or a change that may have touched any key.
+//
+// A batch is only ever one kind of change. An operation that notices another process's changes
+// before making its own is reported as two batches: the external one first, and then its own.
 //
 // A ChangeBatch and its Keys are copied before the underlying C callback
 // returns, so it may be retained freely. Its typed read methods read the
 // current values from the store.
 type ChangeBatch struct {
-	// Keys lists each key that was written or removed, here or by another process, each
-	// once. It is empty when any key may have changed: when the store was closed, resumed,
-	// or restored from a backup, or when another process changed keys the store could not
-	// identify.
+	// Kind says what changed.
+	Kind ChangeKind
+	// Reason says why any key may have changed. It is ReasonNone unless Kind is
+	// ChangeWholeStore.
+	Reason WholeStoreReason
+	// Keys lists each key that was set or removed, each once, in the order they first
+	// changed. It is empty when Kind is ChangeWholeStore.
 	Keys []string
 	// IsExternal reports whether the change came from another process or another copy
 	// of MMKV in this process. Resuming a store counts, since another process may have
@@ -37,7 +116,57 @@ type ChangeBatch struct {
 	store *Store
 }
 
-// Contains reports whether key is in b.Keys.
+func makeChangeBatch(rb raw.ChangeBatch, s *Store) ChangeBatch {
+	switch rb.Kind {
+	case raw.ChangeLocalKeys, raw.ChangeExternalKeys:
+		return ChangeBatch{Kind: ChangeKind(rb.Kind), Keys: rb.Keys, IsExternal: rb.IsExternal, store: s}
+	}
+	reason := ReasonExternalChange // A reason this version does not know counts as one.
+	switch rb.WholeStoreReason {
+	case raw.WholeStoreReasonResumed:
+		reason = ReasonResumed
+	case raw.WholeStoreReasonRestoredFromBackup:
+		reason = ReasonRestoredFromBackup
+	case raw.WholeStoreReasonClosed:
+		reason = ReasonClosed
+	}
+	return wholeStoreBatch(reason, s)
+}
+
+func wholeStoreBatch(reason WholeStoreReason, s *Store) ChangeBatch {
+	return ChangeBatch{
+		Kind:       ChangeWholeStore,
+		Reason:     reason,
+		Keys:       []string{},
+		IsExternal: reason.isExternal(),
+		store:      s,
+	}
+}
+
+// HasChangeCandidate reports whether the batch may have changed the value of key: it names
+// key, or its Kind is ChangeWholeStore.
+func (b ChangeBatch) HasChangeCandidate(key string) bool {
+	return b.Kind == ChangeWholeStore || slices.Contains(b.Keys, key)
+}
+
+// HasChangeCandidatesUnder reports whether the batch may have changed the value of prefix or of
+// any key under it: it names such a key, or its Kind is ChangeWholeStore. Which keys are under
+// prefix is as for Store.KeysUnder.
+func (b ChangeBatch) HasChangeCandidatesUnder(prefix string, opts ...PrefixOption) bool {
+	if b.Kind == ChangeWholeStore {
+		return true
+	}
+	separator := "."
+	if sep := resolvePrefixOptions(opts); sep != nil {
+		separator = *sep
+	}
+	return slices.ContainsFunc(b.Keys, func(key string) bool {
+		return key == prefix || prefix == "" || strings.HasPrefix(key, prefix+separator)
+	})
+}
+
+// Contains reports whether key is in b.Keys. A ChangeWholeStore batch names no keys though any
+// of them may have changed, so prefer HasChangeCandidate to decide what to read again.
 func (b ChangeBatch) Contains(key string) bool { return slices.Contains(b.Keys, key) }
 
 // Store returns the Store that emitted this batch.
@@ -89,11 +218,7 @@ func makeSubscription(
 			if cancelled.Load() {
 				return
 			}
-			fn(ChangeBatch{
-				Keys:       rb.Keys,
-				IsExternal: rb.IsExternal,
-				store:      s,
-			})
+			fn(makeChangeBatch(rb, s))
 		},
 		func() {
 			// Called by the C library once no callback can run again (either after
@@ -135,7 +260,7 @@ func (s *Store) Subscribe(fn func(ChangeBatch)) CancelFunc {
 }
 
 // SubscribeKey calls fn once for each change that may have changed key (a write or
-// removal of key, here or in another process, or a batch with no Keys), until
+// removal of key, here or in another process, or a ChangeWholeStore), until
 // cancelled or closed.
 func (s *Store) SubscribeKey(key string, fn func(ChangeBatch)) CancelFunc {
 	if fn == nil {
@@ -184,10 +309,16 @@ func ObserveConverted[T any](s *Store, key string, c Converter[T], fn func(value
 // Changes yields one ChangeBatch for each operation that changes the store.
 //
 // The subscription begins when Changes is called, so changes made before the
-// first iteration step are not missed. A slow consumer receives coalesced
-// batches with each changed key listed once, or with no Keys if any of them had
-// none. Iteration ends when ctx is
-// cancelled, the caller breaks out of the loop, or the store is closed.
+// first iteration step are not missed. Iteration ends when ctx is cancelled, the
+// caller breaks out of the loop, or the store is closed, after a last batch for
+// ReasonClosed.
+//
+// A consumer that falls behind misses no key, but receives the batches that are waiting merged by
+// kind: one ChangeLocalKeys batch with every local key and one ChangeExternalKeys batch with
+// every external key, each key once and in the order it first changed, and one ChangeWholeStore
+// batch for each reason. A waiting ChangeWholeStore batch takes the place of waiting external
+// keys, since it already says any key may have changed. Local keys are always delivered. The
+// merged batches arrive in the order the first of each did.
 func (s *Store) Changes(ctx context.Context) iter.Seq[ChangeBatch] {
 	return s.changesSeq(ctx, func(cb raw.ChangeCallback, rel raw.ContextRelease) raw.Subscription {
 		return raw.StoreSubscribe(s.handle, cb, rel)
@@ -219,16 +350,10 @@ func (s *Store) changesSeq(
 	}
 
 	var (
-		mu              sync.Mutex
-		pendingKeys     []string
-		pendingKeySet   = map[string]struct{}{}
-		pendingExternal bool
-		// Whether a waiting batch had no keys. Naming some keys would then say that the
-		// others have not changed.
-		pendingWholeStore bool
-		hasPending        bool
-		done              bool
-		wake              = make(chan struct{}, 1)
+		mu      sync.Mutex
+		pending changeQueue
+		done    bool
+		wake    = make(chan struct{}, 1)
 	)
 	signal := func() {
 		select {
@@ -236,36 +361,30 @@ func (s *Store) changesSeq(
 		default:
 		}
 	}
+	finish := func() {
+		mu.Lock()
+		done = true
+		mu.Unlock()
+		signal()
+	}
 
 	cancel := makeSubscription(
 		s,
 		register,
 		func(b ChangeBatch) {
-			if s.Closed() {
-				return
-			}
 			mu.Lock()
-			if !done {
-				for _, k := range b.Keys {
-					if _, exists := pendingKeySet[k]; !exists {
-						pendingKeySet[k] = struct{}{}
-						pendingKeys = append(pendingKeys, k)
-					}
-				}
-				pendingExternal = pendingExternal || b.IsExternal
-				pendingWholeStore = pendingWholeStore || len(b.Keys) == 0
-				hasPending = true
-			}
+			pending.add(b)
 			mu.Unlock()
 			signal()
 		},
-		func() {
-			mu.Lock()
-			done = true
-			mu.Unlock()
-			signal()
-		},
+		// The library lets go of a listener once it has been given its last batch, which
+		// for a closed store is the one that says so.
+		finish,
 	)
+	if s.Closed() {
+		// The store may have been closed before it had this listener to tell.
+		finish()
+	}
 
 	stopAfter := context.AfterFunc(ctx, cancel)
 
@@ -274,30 +393,19 @@ func (s *Store) changesSeq(
 			stopAfter()
 			cancel()
 		}()
-		for {
+		for ctx.Err() == nil {
 			mu.Lock()
-			if hasPending {
-				keys := pendingKeys
-				if keys == nil || pendingWholeStore {
-					keys = []string{}
-				}
-				batch := ChangeBatch{Keys: keys, IsExternal: pendingExternal, store: s}
-				pendingKeys = nil
-				pendingKeySet = map[string]struct{}{}
-				pendingExternal = false
-				pendingWholeStore = false
-				hasPending = false
-				mu.Unlock()
+			batch, ok := pending.removeFirst(s)
+			isDone := done
+			mu.Unlock()
 
+			if ok {
 				if !yield(batch) {
 					return
 				}
 				continue
 			}
-			isDone := done
-			mu.Unlock()
-
-			if isDone || s.Closed() {
+			if isDone {
 				return
 			}
 			select {

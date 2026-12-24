@@ -65,7 +65,7 @@ type prefixOptions struct {
 }
 
 // PrefixOption configures prefix-based key operations (KeysUnder, RemoveUnder,
-// SubscribeUnder, ChangesUnder).
+// SubscribeUnder, ChangesUnder, HasChangeCandidatesUnder).
 type PrefixOption interface {
 	applyPrefix(*prefixOptions)
 }

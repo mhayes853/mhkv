@@ -201,6 +201,10 @@ func ConfigurationSetExpectedCapacity(configuration Configuration, numBytes uint
 	C.mhkv_configuration_set_expected_capacity(configuration.ptr, C.size_t(numBytes))
 }
 
+func ConfigurationSetOpportunisticCompaction(configuration Configuration, idleSeconds float64) {
+	C.mhkv_configuration_set_opportunistic_compaction(configuration.ptr, C.double(idleSeconds))
+}
+
 func ConfigurationSetRecovery(configuration Configuration, recovery Recovery) {
 	C.mhkv_configuration_set_recovery(configuration.ptr, C.mhkv_recovery(recovery))
 }

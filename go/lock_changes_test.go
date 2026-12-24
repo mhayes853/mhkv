@@ -252,10 +252,10 @@ func TestTwoHandlesAndSubscriptions(t *testing.T) {
 		t.Fatalf("expected recovered callback panic, got %v", panics)
 	}
 
-	// Closing store while listeners are attached delivers a final batch with no keys and stops.
+	// Closing store while listeners are attached delivers a final batch that says so and stops.
 	var closeBatches atomic.Int32
 	_ = s1.Subscribe(func(b mhkv.ChangeBatch) {
-		if len(b.Keys) == 0 && !b.IsExternal {
+		if b.Kind == mhkv.ChangeWholeStore && b.Reason == mhkv.ReasonClosed && !b.IsExternal {
 			closeBatches.Add(1)
 		}
 	})
@@ -263,7 +263,7 @@ func TestTwoHandlesAndSubscriptions(t *testing.T) {
 		t.Fatalf("Close with active listeners: %v", err)
 	}
 	if closeBatches.Load() != 1 {
-		t.Fatalf("batches with no keys on Close = %d, want 1", closeBatches.Load())
+		t.Fatalf("batches of a Close = %d, want 1", closeBatches.Load())
 	}
 }
 
@@ -297,13 +297,11 @@ func TestObserveAndIterSequences(t *testing.T) {
 		gotBatch = b
 		break
 	}
-	sorted := slices.Clone(gotBatch.Keys)
-	slices.Sort(sorted)
-	if !slices.Equal(sorted, []string{"k1", "k2"}) {
-		t.Fatalf("coalesced Changes keys = %v, want [k1 k2]", sorted)
+	if gotBatch.Kind != mhkv.ChangeLocalKeys || !slices.Equal(gotBatch.Keys, []string{"k1", "k2"}) {
+		t.Fatalf("coalesced Changes batch = %+v, want the local keys [k1 k2]", gotBatch)
 	}
 
-	// A batch with no keys, such as a restore's, leaves the coalesced batch with none.
+	// The local keys that wait are kept beside the whole-store batch of a restore.
 	backup := t.TempDir()
 	if err := store.BackUp(backup); err != nil {
 		t.Fatalf("BackUp: %v", err)
@@ -313,16 +311,17 @@ func TestObserveAndIterSequences(t *testing.T) {
 	if restored, err := store.Restore(backup); !restored || err != nil {
 		t.Fatalf("Restore = (%v, %v)", restored, err)
 	}
-	batches := 0
+	var batches []mhkv.ChangeBatch
 	for b := range seq {
-		batches++
-		if len(b.Keys) != 0 || b.IsExternal {
-			t.Fatalf("coalesced batch after a restore = %+v, want no keys", b)
+		if batches = append(batches, b); len(batches) == 2 {
+			break
 		}
-		break
 	}
-	if batches != 1 {
-		t.Fatal("Changes dropped the batch of a restore")
+	if len(batches) != 2 || batches[0].Kind != mhkv.ChangeLocalKeys || !slices.Equal(batches[0].Keys, []string{"k3"}) {
+		t.Fatalf("batches after a write and a restore = %+v, want the local key k3 first", batches)
+	}
+	if b := batches[1]; b.Kind != mhkv.ChangeWholeStore || b.Reason != mhkv.ReasonRestoredFromBackup || len(b.Keys) != 0 || b.IsExternal {
+		t.Fatalf("batch of a restore = %+v", b)
 	}
 
 	// Key.Values(ctx, store) yields initial value, subsequent updates, and ends on store.Close().

@@ -89,8 +89,31 @@ store, err := mhkv.Open(mhkv.Config{
 	CompareBeforeSet: true,
 	ItemSizeLimit:    64 * 1024,
 	DefaultExpiry:    mhkv.ExpireAfter(time.Hour),
+	ExternalChanges:  mhkv.ExternalChangesPolling(time.Second),
 })
 ```
+
+`ExternalChanges` decides how a multi-process store watches for changes made by other processes
+while it has listeners:
+
+| Value | Hears from other mhkv processes as they write | Polls |
+| --- | --- | --- |
+| `ExternalChangesDefault` (the zero value) | Yes | Every 250 ms, for writers such as `react-native-mmkv` |
+| `ExternalChangesPolling(every)` | Yes | At that interval |
+| `ExternalChangesPolling(every, WithoutNotifications())` | No, nor tells them of its writes | At that interval |
+| `ExternalChangesNotificationsOnly` | Yes | No |
+| `ExternalChangesManual` | No, nor tells them of its writes | No: only reads, writes, and `store.CheckForExternalChanges()` notice changes |
+
+`Compaction` decides when a single-process store reclaims the space left by overwritten or removed
+values:
+
+- `CompactionOnDemand` (the zero value) does so only when a write runs out of room.
+- `CompactionOpportunistic` also does so in a nearly full file once the store has been idle for
+  500 ms, and `CompactionOpportunisticAfter(d)` once it has been idle for `d`. This can move stalls
+  out of a burst of writes at the cost of more disk writes.
+
+An interval that is not positive fails `Open` with `StatusInvalidArgument`, and one shorter than a
+millisecond is raised to one.
 
 Opening the same files twice in one process returns two `*Store` handles over one underlying
 store: they share their contents and listeners, and the first configuration wins.
@@ -283,21 +306,41 @@ read current values from the store:
 
 ```go
 cancel := store.Subscribe(func(b mhkv.ChangeBatch) {
-	for _, k := range b.Keys {
-		v, _ := b.String(k)
-		fmt.Println("changed:", k, v)
+	switch b.Kind {
+	case mhkv.ChangeLocalKeys:
+		upload(b.Keys)
+	case mhkv.ChangeExternalKeys:
+		refresh(b.Keys)
+	case mhkv.ChangeWholeStore:
+		if b.Reason != mhkv.ReasonClosed {
+			reloadEverything()
+		}
 	}
-	if b.IsExternal {
-		fmt.Println("changed by another process")
+	if b.HasChangeCandidate("username") {
+		name, _ := b.String("username")
+		fmt.Println("username may have changed:", name)
 	}
 })
 defer cancel()
 ```
 
-`b.Keys` names the keys that were set or removed, here or by another process. A batch with no keys
-says any key may have changed: the store was closed, resumed or restored, or another process
-changed keys the store could not identify. While it has listeners, a multi-process store watches
-for changes made by other processes by itself, and tells of them on a thread of its own.
+A batch is only ever one kind of change:
+
+| `b.Kind` | What changed |
+| --- | --- |
+| `ChangeLocalKeys` | One operation in this process set or removed `b.Keys` |
+| `ChangeExternalKeys` | Another process, or another copy of MMKV in this one, set or removed `b.Keys` |
+| `ChangeWholeStore` | Any key may read differently, `b.Keys` is empty, and `b.Reason` says why: `ReasonExternalChange`, `ReasonResumed`, `ReasonRestoredFromBackup`, or `ReasonClosed` |
+
+- `b.HasChangeCandidate(key)` reports whether `key` may have changed: the batch names it, or is a
+  whole-store change.
+- `b.HasChangeCandidatesUnder(prefix)` asks the same of a prefix and every key under it, and takes
+  `WithSeparator` as `KeysUnder` does.
+- `b.IsExternal` reports whether the change came from outside this package: external keys, and a
+  whole-store change for `ReasonExternalChange` or `ReasonResumed`.
+
+While it has listeners, a multi-process store watches for changes made by other processes by
+itself, unless its `Config.ExternalChanges` says otherwise, and tells of them on a thread of its own.
 
 Narrow listeners with `store.SubscribeKey(key, fn)` and `store.SubscribeUnder(prefix, fn)`, or
 observe a typed key directly with `Key.Observe(store, fn)` / `mhkv.Observe`. Every
@@ -308,7 +351,7 @@ For Go 1.23+ range-over-func iteration driven by `context.Context`:
 
 ```go
 for batch := range store.Changes(ctx) {
-	fmt.Println("changed:", batch.Keys)
+	fmt.Println("changed:", batch.Kind, batch.Keys)
 }
 
 for val, ok := range KeyUsername.Values(ctx, store) {
@@ -316,10 +359,14 @@ for val, ok := range KeyUsername.Values(ctx, store) {
 }
 ```
 
-`Changes` coalesces pending keys when a consumer falls behind, into a batch with no keys if any
-waiting batch had none; `Values` skips to the newest value.
+A consumer of `Changes` that falls behind misses no key, but receives the waiting batches merged by
+kind, as in Swift: one `ChangeLocalKeys` batch and one `ChangeExternalKeys` batch, each with its keys
+once in the order they first changed, and one `ChangeWholeStore` batch for each reason. A waiting
+whole-store batch takes the place of waiting external keys, and local keys are always delivered.
+`Values` skips to the newest value.
+
 Breaking out of the loop, cancelling `ctx`, or closing the store automatically cancels the
-subscription and ends iteration.
+subscription and ends iteration. Closing the store delivers a last batch for `ReasonClosed` first.
 
 ## Directories, backups, and maintenance
 
@@ -370,10 +417,11 @@ not read or write a store.
 
 ## Threads and concurrency
 
-`*Store`, `Directory`, `Expiry`, `Encryption`, `Key`, `ConvertedKey`, `ChangeBatch`, and
-`CancelFunc` are all safe to use concurrently from multiple goroutines. Callbacks run on the OS
-thread that made or noticed the change; panics inside callbacks are recovered before returning to
-C and passed to `SetCallbackPanicHandler` (defaulting to `slog.Error`).
+`*Store`, `Directory`, `Expiry`, `Encryption`, `ExternalChanges`, `Compaction`, `Key`,
+`ConvertedKey`, `ChangeBatch`, and `CancelFunc` are all safe to use concurrently from multiple
+goroutines. Callbacks run on the OS thread that made or noticed the change; panics inside callbacks
+are recovered before returning to C and passed to `SetCallbackPanicHandler` (defaulting to
+`slog.Error`).
 
 ## Departures from `BINDINGS.md`
 

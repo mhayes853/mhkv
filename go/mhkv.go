@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/mhayes853/mhkv/go/internal/raw"
 )
@@ -69,6 +70,92 @@ const (
 	FileProtectionUnchanged FileProtection = FileProtection(raw.FileProtectionUnchanged)
 )
 
+// ExternalChanges decides how a multi-process store watches for changes made by another
+// process, or by another copy of MMKV in this process.
+//
+// A store watches only while it has a listener, not while it is suspended, and never once it
+// is closed. Single-process stores ignore this option. The zero value is
+// ExternalChangesDefault.
+type ExternalChanges struct {
+	raw raw.ExternalChanges
+}
+
+var (
+	// ExternalChangesDefault hears from other processes using mhkv as they write, and also
+	// polls every 250 ms for writers that send no notifications, such as react-native-mmkv.
+	// It is the zero value of ExternalChanges.
+	ExternalChangesDefault ExternalChanges
+	// ExternalChangesNotificationsOnly hears from other processes using mhkv as they
+	// write, and never polls.
+	ExternalChangesNotificationsOnly = ExternalChanges{raw: raw.ExternalChangesNotificationsOnly()}
+	// ExternalChangesManual notices changes only when the store is read or written, or when
+	// Store.CheckForExternalChanges is called.
+	ExternalChangesManual = ExternalChanges{raw: raw.ExternalChangesManual()}
+)
+
+type pollingOptions struct {
+	withoutNotifications bool
+}
+
+// PollingOption configures ExternalChangesPolling.
+type PollingOption interface {
+	applyPolling(*pollingOptions)
+}
+
+type withoutNotificationsOption struct{}
+
+func (withoutNotificationsOption) applyPolling(po *pollingOptions) { po.withoutNotifications = true }
+
+// WithoutNotifications makes ExternalChangesPolling rely on polling alone: the store neither
+// hears from other processes as they write, nor tells them of its own writes.
+func WithoutNotifications() PollingOption { return withoutNotificationsOption{} }
+
+// ExternalChangesPolling checks for changes every interval, and also hears from other
+// processes using mhkv as they write unless WithoutNotifications is given.
+//
+// Intervals shorter than a millisecond are raised to one. Open returns an error matching
+// StatusInvalidArgument if every is not positive.
+func ExternalChangesPolling(every time.Duration, opts ...PollingOption) ExternalChanges {
+	var po pollingOptions
+	for _, opt := range opts {
+		if opt != nil {
+			opt.applyPolling(&po)
+		}
+	}
+	return ExternalChanges{raw: raw.ExternalChangesPolling(every.Seconds(), !po.withoutNotifications)}
+}
+
+// Compaction decides when a store reclaims the space left by overwritten or removed values.
+// Under every policy, a write that runs out of room reclaims it first. The zero value is
+// CompactionOnDemand.
+type Compaction struct {
+	opportunistic bool
+	after         time.Duration
+}
+
+var (
+	// CompactionOnDemand reclaims space only when a write runs out of room. It is the zero
+	// value of Compaction.
+	CompactionOnDemand Compaction
+	// CompactionOpportunistic also reclaims space in a nearly full file once the store has
+	// been idle for 500 ms: see CompactionOpportunisticAfter.
+	CompactionOpportunistic = CompactionOpportunisticAfter(500 * time.Millisecond)
+)
+
+// CompactionOpportunisticAfter also reclaims space in a nearly full file once the store has
+// been idle for the given time, without shrinking the file. Any use of the store, reads and
+// UsedByteSize included, starts that time over.
+//
+// Reads and writes that arrive in the meantime wait for it to finish. This can move stalls out
+// of a burst of writes at the cost of more disk writes. Read-only and multi-process stores
+// ignore this option.
+//
+// Times shorter than a millisecond are raised to one. Open returns an error matching
+// StatusInvalidArgument if idle is not positive.
+func CompactionOpportunisticAfter(idle time.Duration) Compaction {
+	return Compaction{opportunistic: true, after: idle}
+}
+
 // Encryption configures the cipher and key for a store.
 // Its zero value (NoEncryption) leaves the store unencrypted.
 type Encryption struct {
@@ -113,6 +200,9 @@ type Config struct {
 	Encryption Encryption
 	// ExpectedCapacity is the initial file size in bytes. Zero uses one memory page.
 	ExpectedCapacity int
+	// Compaction controls when space left by overwritten or removed values is reclaimed.
+	// Defaults to CompactionOnDemand.
+	Compaction Compaction
 	// Recovery controls behavior on integrity check failure. Defaults to RecoveryDiscard.
 	Recovery Recovery
 	// FileProtection controls Apple data protection. Defaults to FileProtectionCompleteUntilFirstUserAuth.
@@ -124,6 +214,9 @@ type Config struct {
 	// DefaultExpiry sets the expiry applied to writes without an explicit Expiry.
 	// Zero value keeps values until removed.
 	DefaultExpiry Expiry
+	// ExternalChanges controls how a multi-process store watches for changes made by other
+	// processes. Defaults to ExternalChangesDefault.
+	ExternalChanges ExternalChanges
 }
 
 // Open opens a store with the given configuration.
@@ -159,6 +252,9 @@ func Open(cfg Config) (*Store, error) {
 	if cfg.ExpectedCapacity > 0 {
 		raw.ConfigurationSetExpectedCapacity(cCfg, uint(cfg.ExpectedCapacity))
 	}
+	if cfg.Compaction.opportunistic {
+		raw.ConfigurationSetOpportunisticCompaction(cCfg, cfg.Compaction.after.Seconds())
+	}
 	raw.ConfigurationSetRecovery(cCfg, raw.Recovery(cfg.Recovery))
 	raw.ConfigurationSetFileProtection(cCfg, raw.FileProtection(cfg.FileProtection))
 	raw.ConfigurationSetCompareBeforeSet(cCfg, cfg.CompareBeforeSet)
@@ -168,6 +264,7 @@ func Open(cfg Config) (*Store, error) {
 	if cfg.DefaultExpiry.raw != raw.ExpiryDefault {
 		raw.ConfigurationSetDefaultExpiry(cCfg, cfg.DefaultExpiry.raw)
 	}
+	raw.ConfigurationSetExternalChanges(cCfg, cfg.ExternalChanges.raw)
 
 	handle, status := raw.StoreOpen(cCfg)
 	if status != raw.StatusOK {
