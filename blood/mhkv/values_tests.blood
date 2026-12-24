@@ -28,7 +28,7 @@ test "a value of any size is read whole" {
         let store = Store.open_temporary()?
         defer Store.release(move store)
         // Either side of the size that is tried first, with and without room for a terminator.
-        for size in [0u64, 1, 254, 255, 256, 257, 5000] {
+        for size in [0u64, 1, 254, 255, 256, 257, 2046, 2047, 5000] {
             let text = "x".repeat(size)
             assert store.set("text", text) && store.get<str>("text") == .Some(text.clone())
             assert store.value_size("text") == .Some(size)
@@ -75,7 +75,7 @@ test "a number is a double, for JavaScript" {
         assert Number.from_i64(9007199254740993) is .None && Number.from_i64(-9007199254740993) is .None
         assert Number.from_i64(-42) is .Some(number) && store.set("number", number) && number.to_i64() == -42
         assert store.get<f64>("number") == .Some(-42.0) && store.get<Number>("number") == Number.from_i64(-42)
-        assert store.set("number", 1.5f64) && store.get<Number>("number") is .None
+        for other in [1.5f64, 1e18, 1e300, -1e300, 0.0 / 0.0] { assert store.set("number", other) && store.get<Number>("number") is .None }
     }
 }
 

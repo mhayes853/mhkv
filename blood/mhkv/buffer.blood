@@ -9,41 +9,33 @@ priv fn c_path(text: str) -> std.ffi.CStr needs { std.mem.Arena } fails { Error 
     std.ffi.CStr.from_str(text) catch { _ => fail Error.InvalidArgument }
 }
 
-/// Reads until the size that is reported fits. `spare` counts a terminator that is not.
-priv fn read_buffer(spare: u64, read: (mut [u8], mut std.ffi.CSize) -> bool fails E) -> Option<std.bytes.Bytes> fails E {
-    let buffer = std.bytes.Bytes.zeroed(256)
+/// Reads into `buffer` until the size that is reported fits, and returns whether there was anything
+/// to read. `spare` counts a terminator that the size does not.
+priv fn fill(mut buffer: std.bytes.Bytes, spare: u64, read: (mut [u8], mut std.ffi.CSize) -> bool) -> bool {
     loop {
         let capacity = buffer.len()
         let reported = std.ffi.CSize.from_u64(0)
-        if !read(mut buffer.slice_mut(0, capacity), mut reported)? { return .None }
+        if !read(mut buffer.slice_mut(0, capacity), mut reported) { return false }
         let size = reported.to_u64()
-        if size + spare <= capacity {
-            buffer.truncate(size)
-            return .Some(move buffer)
-        }
+        if size + spare <= capacity { buffer.truncate(size); return true }
         buffer.resize(size + spare, 0)
     }
 }
 
-priv fn read_text(read: (mut [u8], mut std.ffi.CSize) -> bool fails E) -> Option<str> fails E {
-    let bytes = (read_buffer(1, read)?)?
-    .Some(std.bytes.Bytes.into_str(move bytes) catch { _ => return .None })
+priv fn read_text(read: (mut [u8], mut std.ffi.CSize) -> bool) -> Option<str> {
+    let buffer = std.bytes.Bytes.zeroed(256)
+    if !fill(mut buffer, 1, read) { return .None }
+    .Some(std.bytes.Bytes.into_str(move buffer) catch { _ => return .None })
 }
 
-priv fn read_list(read: (mut [u8], mut std.ffi.CSize) -> bool fails E) -> Option<Vec<str>> fails E {
-    let bytes = (read_buffer(0, read)?)?
-    unpack(bytes.view_of())
-}
-
-priv fn unpack(packed: [u8]) -> Option<Vec<str>> {
-    let list: Vec<str> = []
-    let next = std.bytes.Bytes.new()
-    for byte in packed {
-        if byte != 0 { next.push_byte(byte); continue }
-        let text = std.bytes.Bytes.into_str(move next) catch { _ => return .None }
-        list.push(move text)
-        next = std.bytes.Bytes.new()
-    }
+/// Reads a packed list. It starts with more room, since the library may go through a whole store to
+/// make one.
+priv fn read_list(read: (mut [u8], mut std.ffi.CSize) -> bool) -> Option<Vec<str>> {
+    let buffer = std.bytes.Bytes.zeroed(4096)
+    if !fill(mut buffer, 0, read) { return .None }
+    let list = (std.bytes.Bytes.into_str(move buffer) catch { _ => return .None }).split("\0")
+    // What follows the last terminator, which is nothing.
+    let _ = list.try_pop()
     .Some(move list)
 }
 

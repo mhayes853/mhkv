@@ -15,10 +15,8 @@ pub trait Format<T> {
 }
 
 priv fn get_formatted<T, F: Format<T>>(store: Store, name: str, format: F) -> Option<T> needs { Native } fails { BadValue } {
-    let found = provide { std.mem.Arena } { read(raw_store(store), c_text(name)?, Format.kind<F>(format)) }
-    match move found { .Some(stored) => .Some(Format.decode<F>(format, move stored)?), .None => .None }
+    match read(store, name, Format.kind<F>(format)) { .Some(stored) => .Some(Format.decode<F>(format, move stored)?), .None => .None }
 }
 priv fn set_formatted<T, F: Format<T>>(store: Store, name: str, format: F, value: T, expiry: Expiry) -> bool needs { Native } {
-    let stored = Format.encode<F>(format, value) ?? return false
-    provide { std.mem.Arena } { if c_text(name) is .Some(key) { write(raw_store(store), key, stored, raw_expiry(expiry)) } else { false } }
+    write(store, name, Format.encode<F>(format, value) ?? return false, expiry)
 }

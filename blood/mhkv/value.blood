@@ -85,10 +85,7 @@ impl Value for Number {
     fn kind() -> Kind { .F64 }
     fn from_stored(move stored: Stored) -> Option<Number> {
         match move stored {
-            .F64(x) => {
-                let whole = x >= -JS_LIMIT.to_f64() && x <= JS_LIMIT.to_f64() && x.to_i64().to_f64() == x
-                if whole { .Some(Number { value: x.to_i64() }) } else { .None }
-            }
+            .F64(x) => if x.to_i64().to_f64() == x { Number.from_i64(x.to_i64()) } else { .None }
             _ => .None
         }
     }
@@ -103,11 +100,8 @@ impl Value for std.time.Timestamp {
         match stored { .Text(text) => .Some(std.time.parse_rfc3339(text) catch { _ => return .None }), _ => .None }
     }
     fn to_stored(moment: std.time.Timestamp) -> Stored {
-        let second = std.i64.div_floor(moment.ns, 1000000000)
-        let millis = (moment.ns - second * 1000000000) / 1000000
-        let whole = std.time.format_rfc3339(std.time.Timestamp { ns: second * 1000000000 })
-        let padding = if millis < 10 { "00" } else if millis < 100 { "0" } else { "" }
-        .Text("${whole.replace("Z", "")}.$padding${millis}Z")
+        let nanos = std.time.format_civil(std.time.utc(moment), "%FT%T.%N")
+        .Text("${nanos[0..nanos.len - 6]}Z")
     }
 }
 
@@ -120,35 +114,48 @@ impl Value for std.Uuid {
     fn to_stored(id: std.Uuid) -> Stored { .Text(std.text.ascii_upper_str("$id")) }
 }
 
-priv fn read(handle: Handle, key: std.ffi.CStr, kind: Kind) -> Option<Stored> needs { Native } {
-    match kind {
-        .Bool => { let out = false; if Native.store_get_bool(handle, key, mut out) { .Some(.Bool(out)) } else { .None } }
-        .I32 => { let out = 0i32; if Native.store_get_int32(handle, key, mut out) { .Some(.I32(out)) } else { .None } }
-        .U32 => { let out = 0u32; if Native.store_get_uint32(handle, key, mut out) { .Some(.U32(out)) } else { .None } }
-        .I64 => { let out = 0i64; if Native.store_get_int64(handle, key, mut out) { .Some(.I64(out)) } else { .None } }
-        .U64 => { let out = 0u64; if Native.store_get_uint64(handle, key, mut out) { .Some(.U64(out)) } else { .None } }
-        .F32 => { let out = 0.0f32; if Native.store_get_float(handle, key, mut out) { .Some(.F32(out)) } else { .None } }
-        .F64 => { let out = 0.0f64; if Native.store_get_double(handle, key, mut out) { .Some(.F64(out)) } else { .None } }
-        .Text => .Some(.Text(read_text() { mut buffer, mut size => Native.store_get_string(handle, key, mut buffer, mut size) }?))
-        .Bytes => .Some(.Bytes(std.bytes.Bytes.into_vec(read_buffer(0) { mut buffer, mut size => Native.store_get_bytes(handle, key, mut buffer, mut size) }?)))
-        .Texts => {
-            let count = std.ffi.CSize.from_u64(0)
-            .Some(.Texts(read_list() { mut buffer, mut size => Native.store_get_strings(handle, key, mut buffer, mut size, mut count) }?))
+priv fn read(store: Store, key: str, kind: Kind) -> Option<Stored> needs { Native } {
+    let handle = raw_store(store)
+    provide { std.mem.Arena } {
+        let name = c_text(key)?
+        match kind {
+            .Bool => { let out = false; if Native.store_get_bool(handle, name, mut out) { .Some(.Bool(out)) } else { .None } }
+            .I32 => { let out = 0i32; if Native.store_get_int32(handle, name, mut out) { .Some(.I32(out)) } else { .None } }
+            .U32 => { let out = 0u32; if Native.store_get_uint32(handle, name, mut out) { .Some(.U32(out)) } else { .None } }
+            .I64 => { let out = 0i64; if Native.store_get_int64(handle, name, mut out) { .Some(.I64(out)) } else { .None } }
+            .U64 => { let out = 0u64; if Native.store_get_uint64(handle, name, mut out) { .Some(.U64(out)) } else { .None } }
+            .F32 => { let out = 0.0f32; if Native.store_get_float(handle, name, mut out) { .Some(.F32(out)) } else { .None } }
+            .F64 => { let out = 0.0f64; if Native.store_get_double(handle, name, mut out) { .Some(.F64(out)) } else { .None } }
+            .Text => .Some(.Text(read_text() { mut buffer, mut size => Native.store_get_string(handle, name, mut buffer, mut size) }?))
+            .Bytes => {
+                let bytes = std.bytes.Bytes.zeroed(256)
+                let found = fill(mut bytes, 0) { mut buffer, mut size => Native.store_get_bytes(handle, name, mut buffer, mut size) }
+                if found { .Some(.Bytes(std.bytes.Bytes.into_vec(move bytes))) } else { .None }
+            }
+            .Texts => {
+                let count = std.ffi.CSize.from_u64(0)
+                .Some(.Texts(read_list() { mut buffer, mut size => Native.store_get_strings(handle, name, mut buffer, mut size, mut count) }?))
+            }
         }
     }
 }
 
-priv fn write(handle: Handle, key: std.ffi.CStr, stored: Stored, expiry: u64) -> bool needs { Native, std.mem.Arena } {
-    match stored {
-        .Bool(value) => Native.store_set_bool(handle, key, value, expiry)
-        .I32(value) => Native.store_set_int32(handle, key, value, expiry)
-        .U32(value) => Native.store_set_uint32(handle, key, value, expiry)
-        .I64(value) => Native.store_set_int64(handle, key, value, expiry)
-        .U64(value) => Native.store_set_uint64(handle, key, value, expiry)
-        .F32(value) => Native.store_set_float(handle, key, value, expiry)
-        .F64(value) => Native.store_set_double(handle, key, value, expiry)
-        .Text(text) => if c_text(text) is .Some(value) { Native.store_set_string(handle, key, value, expiry) } else { false }
-        .Bytes(bytes) => Native.store_set_bytes(handle, key, bytes, expiry)
-        .Texts(list) => if pack(list) is .Some(packed) { Native.store_set_strings(handle, key, packed.view_of(), expiry) } else { false }
+priv fn write(store: Store, key: str, stored: Stored, expiry: Expiry) -> bool needs { Native } {
+    let handle = raw_store(store)
+    let until = raw_expiry(expiry)
+    provide { std.mem.Arena } {
+        let name = c_text(key) ?? return false
+        match stored {
+            .Bool(value) => Native.store_set_bool(handle, name, value, until)
+            .I32(value) => Native.store_set_int32(handle, name, value, until)
+            .U32(value) => Native.store_set_uint32(handle, name, value, until)
+            .I64(value) => Native.store_set_int64(handle, name, value, until)
+            .U64(value) => Native.store_set_uint64(handle, name, value, until)
+            .F32(value) => Native.store_set_float(handle, name, value, until)
+            .F64(value) => Native.store_set_double(handle, name, value, until)
+            .Text(text) => Native.store_set_string(handle, name, c_text(text) ?? return false, until)
+            .Bytes(bytes) => Native.store_set_bytes(handle, name, bytes, until)
+            .Texts(list) => { let packed = pack(list) ?? return false; Native.store_set_strings(handle, name, packed.view_of(), until) }
+        }
     }
 }

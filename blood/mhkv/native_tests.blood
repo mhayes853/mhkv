@@ -16,7 +16,7 @@ test "the library that is linked was built from this checkout's header" {
 test "every function of the header is reachable" {
     provide { std.sys.Host } {
         let raw = "${std.sys.Fs.read_text("mhkv/native.blood")?}${std.sys.Fs.read_text("mhkv/callbacks.c")?}"
-        // Blood has no function to give C to call, and no batch outlives the callback it is given
+        // Blood has no closure to give C to call, and no batch outlives the callback it is given
         // to. `Store.with_lock` holds the lock with the pair of functions, and `Change` answers
         // what the batch would.
         let elsewhere: Vec<str> = ["mhkv_store_with_exclusive_lock", "mhkv_change_batch_has_change_candidate", "mhkv_change_batch_has_change_candidates_under"]

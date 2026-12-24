@@ -7,7 +7,7 @@ pub struct Key<T> { pub name: str }
 pub fn Key.get<T: Value>(key: Key<T>, store: Store) -> Option<T> needs { Native } { store.get<T>(key.name) }
 pub fn Key.set<T: Value>(key: Key<T>, store: Store, value: T, expiry: Expiry = .StoreDefault) -> bool needs { Native } { store.set(key.name, value, expiry) }
 pub fn Key.update<T: Value>(key: Key<T>, store: Store, expiry: Expiry = .StoreDefault, change: (Option<T>) -> T fails E) -> bool needs { Native } fails E {
-    store.with_lock() { let old = key.get(store); key.set(store, change(old)?, expiry) }? ?? false
+    store.update<T>(key.name, expiry, change)?
 }
 pub fn Key.contains<T>(key: Key<T>, store: Store) -> bool needs { Native } { store.contains(key.name) }
 pub fn Key.remove<T>(key: Key<T>, store: Store) -> bool needs { Native } { store.remove(key.name) }
@@ -19,7 +19,7 @@ pub struct DefaultedKey<T> { pub name: str, pub default: T }
 pub fn DefaultedKey.get<T: Value + Clone>(key: DefaultedKey<T>, store: Store) -> T needs { Native } { store.get<T>(key.name) ?? key.default.clone() }
 pub fn DefaultedKey.set<T: Value>(key: DefaultedKey<T>, store: Store, value: T, expiry: Expiry = .StoreDefault) -> bool needs { Native } { store.set(key.name, value, expiry) }
 pub fn DefaultedKey.update<T: Value + Clone>(key: DefaultedKey<T>, store: Store, expiry: Expiry = .StoreDefault, change: (T) -> T fails E) -> bool needs { Native } fails E {
-    store.with_lock() { let old = key.get(store); key.set(store, change(old)?, expiry) }? ?? false
+    store.update<T>(key.name, expiry) { old => change(old ?? key.default.clone())? }?
 }
 pub fn DefaultedKey.contains<T>(key: DefaultedKey<T>, store: Store) -> bool needs { Native } { store.contains(key.name) }
 pub fn DefaultedKey.remove<T>(key: DefaultedKey<T>, store: Store) -> bool needs { Native } { store.remove(key.name) }

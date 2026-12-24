@@ -27,10 +27,7 @@ pub fn Change.has_change_candidate(change: Change, key: str) -> bool {
 /// Whether the value of `prefix`, or of a key under it, may read differently.
 pub fn Change.has_change_candidates_under(change: Change, prefix: str, separator: str = ".") -> bool {
     match change {
-        .LocalKeys(keys) | .ExternalKeys(keys) => {
-            for key in keys { if key == prefix || prefix == "" || key.starts_with("$prefix$separator") { return true } }
-            false
-        }
+        .LocalKeys(keys) | .ExternalKeys(keys) => keys.any() { key => key == prefix || prefix == "" || key.starts_with("$prefix$separator") }
         .WholeStore(_) => true
     }
 }
@@ -57,12 +54,14 @@ pub fn Store.check_for_external_changes(store: Store) needs { Native } { Native.
 
 /// Waits for the next change. `.None` follows `.WholeStore(.Closed)`, the last one.
 pub fn Changes.next(mut changes: Changes) -> Option<Change> needs { Native, std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled } {
-    .Some(change_from((wait(changes.queue)?)?))
+    .Some(change_from((wait(changes.queue, .None)?)?))
 }
 /// [[Changes.next]], for no longer than `limit`.
 pub fn Changes.next_timeout(mut changes: Changes, limit: std.time.Duration) -> Option<Change> needs { Native, std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled, std.tasks.Timeout } {
     let deadline = std.sync.wait_clock_ns() + (if limit.ns > 0 { limit.ns.to_u64() } else { 0 })
-    .Some(change_from((wait_until(changes.queue, deadline)?)?))
+    if wait(changes.queue, .Some(deadline))? is .Some(event) { return .Some(change_from(move event)) }
+    if !Native.queue_ended(changes.queue.handle) { fail std.tasks.Timeout {} }
+    .None
 }
 /// The next change, if there is one already.
 pub fn Changes.try_next(mut changes: Changes) -> Option<Change> needs { Native } { .Some(change_from(take(changes.queue)?)) }
@@ -93,7 +92,7 @@ pub struct Message { pub level: std.log.Level, pub text: str, pub file: str, pub
 /// again ends the first.
 pub linear struct Logs { priv queue: Queue }
 pub fn Logs.open() -> Logs needs { Native } { require_abi(); Logs { queue: own(Native.queue_logs()) } }
-pub fn Logs.next(mut logs: Logs) -> Option<Message> needs { Native, std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled } { .Some(message_from((wait(logs.queue)?)?)) }
+pub fn Logs.next(mut logs: Logs) -> Option<Message> needs { Native, std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled } { .Some(message_from((wait(logs.queue, .None)?)?)) }
 pub fn Logs.try_next(mut logs: Logs) -> Option<Message> needs { Native } { .Some(message_from(take(logs.queue)?)) }
 pub fn Logs.borrow_fd(logs: Logs) -> std.os.BorrowedFd from { logs } { logs.queue.fd.borrow() }
 pub fn Logs.close(move logs: Logs) needs { Native } { let Logs { queue } = move logs; disown(move queue) }
@@ -130,7 +129,7 @@ pub struct IntegrityFailure { pub id: str, pub kind: IntegrityFailureKind }
 /// The integrity failures of every store in the process.
 pub linear struct IntegrityFailures { priv queue: Queue }
 pub fn IntegrityFailures.open() -> IntegrityFailures needs { Native } { require_abi(); IntegrityFailures { queue: own(Native.queue_integrity_failures()) } }
-pub fn IntegrityFailures.next(mut failures: IntegrityFailures) -> Option<IntegrityFailure> needs { Native, std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled } { .Some(failure_from((wait(failures.queue)?)?)) }
+pub fn IntegrityFailures.next(mut failures: IntegrityFailures) -> Option<IntegrityFailure> needs { Native, std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled } { .Some(failure_from((wait(failures.queue, .None)?)?)) }
 pub fn IntegrityFailures.try_next(mut failures: IntegrityFailures) -> Option<IntegrityFailure> needs { Native } { .Some(failure_from(take(failures.queue)?)) }
 pub fn IntegrityFailures.borrow_fd(failures: IntegrityFailures) -> std.os.BorrowedFd from { failures } { failures.queue.fd.borrow() }
 pub fn IntegrityFailures.close(move failures: IntegrityFailures) needs { Native } { let IntegrityFailures { queue } = move failures; disown(move queue) }
@@ -158,18 +157,11 @@ priv fn take(queue: Queue) -> Option<Event> needs { Native } {
     let texts = read_list() { mut buffer, mut size => Native.queue_next(queue.handle, mut kind, mut detail, mut buffer, mut size) }?
     .Some(Event { kind, detail, texts })
 }
-priv fn wait(queue: Queue) -> Option<Event> needs { Native, std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled } {
+/// `.None` once the queue has ended, or `deadline` has passed.
+priv fn wait(queue: Queue, deadline: Option<u64>) -> Option<Event> needs { Native, std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled } {
     loop {
         if take(queue) is .Some(event) { return .Some(move event) }
-        if Native.queue_ended(queue.handle) { return .None }
-        let _ = wait_readable(queue.fd.borrow(), .None)?
-    }
-}
-priv fn wait_until(queue: Queue, deadline: u64) -> Option<Event> needs { Native, std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled, std.tasks.Timeout } {
-    loop {
-        if take(queue) is .Some(event) { return .Some(move event) }
-        if Native.queue_ended(queue.handle) { return .None }
-        if !wait_readable(queue.fd.borrow(), .Some(deadline))? { fail std.tasks.Timeout {} }
+        if Native.queue_ended(queue.handle) || !wait_readable(queue.fd.borrow(), deadline)? { return .None }
     }
 }
 priv fn wait_readable(fd: std.os.BorrowedFd, deadline: Option<u64>) -> bool needs { std.sys.Poll } fails { std.sys.IoError, std.tasks.Cancelled } {

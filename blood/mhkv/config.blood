@@ -89,9 +89,12 @@ priv fn destroy(move raw: Configuration) needs { Native } {
 
 priv fn seconds(d: std.time.Duration) -> f64 { d.ns.to_f64() / 1000000000.0 }
 
-priv fn cipher(encryption: Encryption) -> i32 { match encryption { .None => ENCRYPTION_NONE, .Aes128(_) => ENCRYPTION_AES128, .Aes256(_) => ENCRYPTION_AES256 } }
-priv fn cipher_key(encryption: Encryption) -> Vec<u8> {
-    match encryption { .None => [], .Aes128(key) | .Aes256(key) => key.clone() }
+priv fn raw_cipher(encryption: Encryption) -> (i32, Vec<u8>) {
+    match encryption {
+        .None => (ENCRYPTION_NONE, [])
+        .Aes128(key) => (ENCRYPTION_AES128, key.clone())
+        .Aes256(key) => (ENCRYPTION_AES256, key.clone())
+    }
 }
 
 priv fn raw_expiry(expiry: Expiry) -> u64 needs { Native } {
@@ -119,8 +122,8 @@ priv fn raw_config(config: Config) -> Configuration needs { Native, std.mem.Aren
     let raw = Native.configuration_create(directory, match config.mode { .SingleProcess => MODE_SINGLE_PROCESS, .MultiProcess => MODE_MULTI_PROCESS })
     Native.configuration_set_id(raw, id)
     Native.configuration_set_read_only(raw, config.read_only)
-    let key = cipher_key(config.encryption)
-    Native.configuration_set_encryption(raw, cipher(config.encryption), key)
+    let (cipher, key) = raw_cipher(config.encryption)
+    Native.configuration_set_encryption(raw, cipher, key)
     Native.configuration_set_expected_capacity(raw, std.ffi.CSize.from_u64(config.expected_capacity))
     if config.compaction is .Opportunistic(idle) { Native.configuration_set_opportunistic_compaction(raw, seconds(idle)) }
     Native.configuration_set_recovery(raw, match config.recovery { .Discard => RECOVERY_DISCARD, .Recover => RECOVERY_RECOVER })

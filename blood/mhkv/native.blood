@@ -61,7 +61,7 @@ priv const INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY: i32 = 2
 /// `mhkv_store *`.
 @repr(transparent) @derive(Copy)
 priv struct Handle { priv raw: u64 }
-/// `mhkv_store **`.
+/// `mhkv_store **`. A [[Handle]] is never null, and what C leaves here when it fails is.
 @repr(C) @derive(Copy)
 priv struct StoreSlot { priv raw: u64 }
 /// `mhkv_configuration *`.

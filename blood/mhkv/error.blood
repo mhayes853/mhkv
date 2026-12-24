@@ -71,32 +71,16 @@ pub fn Error.message(error: Error) -> str needs { Native } {
     }
 }
 
+priv const STATUSES: [Error; 21] = [
+    .OpenFailed, .InvalidEncryptionKey, .RekeyFailed, .StoreIsOpen, .StoresAreOpen, .DirectoryUnreadable, .StoreIsSuspended
+    .InvalidArgument, .BackupFailed, .RestoreFailed, .StoresNotBackedUp, .StoresNotRestored, .BackupInvalid
+    .BackupIsStoreDirectory, .WriteFailed, .AppGroupContainerUnavailable, .DisableExpiryFailed, .UnknownError
+    .StoreIsClosed, .WrongEncryptionKey, .SyncFailed
+]
 priv fn check(status: i32) fails { Error } {
-    match status {
-        OK => {}
-        OPEN_FAILED => fail Error.OpenFailed
-        INVALID_ENCRYPTION_KEY => fail Error.InvalidEncryptionKey
-        REKEY_FAILED => fail Error.RekeyFailed
-        STORE_IS_OPEN => fail Error.StoreIsOpen
-        STORES_ARE_OPEN => fail Error.StoresAreOpen
-        DIRECTORY_UNREADABLE => fail Error.DirectoryUnreadable
-        STORE_IS_SUSPENDED => fail Error.StoreIsSuspended
-        INVALID_ARGUMENT => fail Error.InvalidArgument
-        BACKUP_FAILED => fail Error.BackupFailed
-        RESTORE_FAILED => fail Error.RestoreFailed
-        STORES_NOT_BACKED_UP => fail Error.StoresNotBackedUp
-        STORES_NOT_RESTORED => fail Error.StoresNotRestored
-        BACKUP_INVALID => fail Error.BackupInvalid
-        BACKUP_IS_STORE_DIRECTORY => fail Error.BackupIsStoreDirectory
-        WRITE_FAILED => fail Error.WriteFailed
-        APP_GROUP_CONTAINER_UNAVAILABLE => fail Error.AppGroupContainerUnavailable
-        DISABLE_EXPIRY_FAILED => fail Error.DisableExpiryFailed
-        UNKNOWN_ERROR => fail Error.UnknownError
-        STORE_IS_CLOSED => fail Error.StoreIsClosed
-        WRONG_ENCRYPTION_KEY => fail Error.WrongEncryptionKey
-        SYNC_FAILED => fail Error.SyncFailed
-        _ => fail Error.Unknown { status }
-    }
+    if status == OK { return }
+    for error in STATUSES { if error.status() == .Some(status) { fail error } }
+    fail Error.Unknown { status }
 }
 
 /// Every way into the package compares the library's ABI version first, with this or with

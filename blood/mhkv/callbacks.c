@@ -16,26 +16,23 @@ typedef struct event {
   size_t size, capacity;
   size_t *slots, slot_count, key_count;  // A hash table of the keys: 1 + the offset of each.
 } event;
-typedef enum { CHANGES, LOGS, FAILURES } source;
 typedef struct mhkv_blood_queue {
   pthread_mutex_t lock;
   event *head, **end;
   int references, descriptors[2];
   bool ended, readable;
-  source source;
   mhkv_subscription *subscription;
 } mhkv_blood_queue;
 
 static pthread_mutex_t logs_lock = PTHREAD_MUTEX_INITIALIZER;
 static mhkv_blood_queue *logs;
 
-static mhkv_blood_queue *queue_create(source source) {
+static mhkv_blood_queue *queue_create(void) {
   mhkv_blood_queue *q = calloc(1, sizeof *q);
   if (!q || pipe(q->descriptors)) abort();
   for (int i = 0; i < 2; i++) fcntl(q->descriptors[i], F_SETFD, FD_CLOEXEC);
   pthread_mutex_init(&q->lock, NULL);
   q->references = 2;  // The reader's, and the callback's until its context is released.
-  q->source = source;
   q->end = &q->head;
   return q;
 }
@@ -61,11 +58,16 @@ static void event_add(event *e, const char *string) {
   e->size += size;
 }
 
+// FNV-1a, which goes on from `hash`.
+#define HASH_START 14695981039346656037u
+static uint64_t hash_string(uint64_t hash, const char *string) {
+  for (; *string; string++) hash = (hash ^ (unsigned char)*string) * 1099511628211u;
+  return hash;
+}
+
 // The slot that holds `key`, or the empty one it belongs in.
 static size_t *event_slot(event *e, const char *key) {
-  uint64_t hash = 14695981039346656037u;
-  for (const char *c = key; *c; c++) hash = (hash ^ (unsigned char)*c) * 1099511628211u;
-  size_t i = hash & (e->slot_count - 1);
+  size_t i = hash_string(HASH_START, key) & (e->slot_count - 1);
   while (e->slots[i] && strcmp(e->strings + e->slots[i] - 1, key)) i = (i + 1) & (e->slot_count - 1);
   return &e->slots[i];
 }
@@ -166,7 +168,7 @@ static void on_failure(void *context, const char *id, mhkv_integrity_failure_kin
 }
 
 mhkv_blood_queue *mhkv_blood_queue_changes(mhkv_store *store, const char *key, const char *separator) {
-  mhkv_blood_queue *q = queue_create(CHANGES);
+  mhkv_blood_queue *q = queue_create();
   q->subscription = separator ? mhkv_store_subscribe_under(store, key, separator, q, on_change, on_release)
     : key ? mhkv_store_subscribe_key(store, key, q, on_change, on_release)
     : mhkv_store_subscribe(store, q, on_change, on_release);
@@ -175,7 +177,7 @@ mhkv_blood_queue *mhkv_blood_queue_changes(mhkv_store *store, const char *key, c
   return q;
 }
 mhkv_blood_queue *mhkv_blood_queue_logs(void) {
-  mhkv_blood_queue *q = queue_create(LOGS);
+  mhkv_blood_queue *q = queue_create();
   pthread_mutex_lock(&logs_lock);
   logs = q;
   mhkv_log_set_handler(q, on_log, on_release);
@@ -183,7 +185,7 @@ mhkv_blood_queue *mhkv_blood_queue_logs(void) {
   return q;
 }
 mhkv_blood_queue *mhkv_blood_queue_integrity_failures(void) {
-  mhkv_blood_queue *q = queue_create(FAILURES);
+  mhkv_blood_queue *q = queue_create();
   q->subscription = mhkv_subscribe_to_integrity_failures(q, on_failure, on_release);
   return q;
 }
@@ -213,34 +215,40 @@ bool mhkv_blood_queue_next(mhkv_blood_queue *q, int32_t *kind, int32_t *detail, 
   return found;
 }
 void mhkv_blood_queue_destroy(mhkv_blood_queue *q) {
-  if (q->source == LOGS) {
-    pthread_mutex_lock(&logs_lock);
-    if (logs == q) { logs = NULL; mhkv_log_set_handler(NULL, NULL, NULL); }
-    pthread_mutex_unlock(&logs_lock);
-  } else {
-    mhkv_subscription_cancel(q->subscription);
-  }
+  pthread_mutex_lock(&logs_lock);
+  if (logs == q) { logs = NULL; mhkv_log_set_handler(NULL, NULL, NULL); }
+  pthread_mutex_unlock(&logs_lock);
+  mhkv_subscription_cancel(q->subscription);  // Does nothing for the log, which has none.
   queue_unreference(q);
 }
 
 // Names the files a store is over, which are what a lock belongs to.
 uint64_t mhkv_blood_identity(const char *directory, const char *id) {
   char path[PATH_MAX];
-  const char *parts[] = {realpath(directory, path) ? path : directory, "/", id};
-  uint64_t hash = 14695981039346656037u;
-  for (int i = 0; i < 3; i++) for (const char *c = parts[i]; *c; c++) hash = (hash ^ (unsigned char)*c) * 1099511628211u;
-  return hash;
+  uint64_t hash = hash_string(HASH_START, realpath(directory, path) ? path : directory);
+  return hash_string(hash_string(hash, "/"), id);
 }
-static _Thread_local struct { uint64_t identity; uint32_t depth; } held[64];
+static _Thread_local struct held { uint64_t identity; uint32_t depth; } held[64];
+// The entry of `identity`, or else an empty one, or else NULL.
+static struct held *held_find(uint64_t identity) {
+  struct held *empty = NULL;
+  for (int i = 0; i < 64; i++) {
+    if (held[i].depth && held[i].identity == identity) return &held[i];
+    if (!held[i].depth && !empty) empty = &held[i];
+  }
+  return empty;
+}
 void mhkv_blood_lock_entered(uint64_t identity) {
-  for (int i = 0; i < 64; i++) if (held[i].depth && held[i].identity == identity) { held[i].depth++; return; }
-  for (int i = 0; i < 64; i++) if (!held[i].depth) { held[i].identity = identity; held[i].depth = 1; return; }
-  abort();
-}
-void mhkv_blood_lock_left(uint64_t identity) {
-  for (int i = 0; i < 64; i++) if (held[i].depth && held[i].identity == identity) { held[i].depth--; return; }
+  struct held *entry = held_find(identity);
+  if (!entry) abort();
+  entry->identity = identity;
+  entry->depth++;
 }
 bool mhkv_blood_lock_is_held(uint64_t identity) {
-  for (int i = 0; i < 64; i++) if (held[i].depth && held[i].identity == identity) return true;
-  return false;
+  struct held *entry = held_find(identity);
+  return entry && entry->depth;
+}
+void mhkv_blood_lock_left(uint64_t identity) {
+  struct held *entry = held_find(identity);
+  if (entry && entry->depth) entry->depth--;
 }

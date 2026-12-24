@@ -167,13 +167,6 @@ priv fn open_failure(config: Config) -> Option<Error> needs { Native } {
     Store.release(move store)
     .None
 }
-priv fn directory_with_file() -> (str, str) needs { Native, std.sys.Fs } fails { std.sys.IoError } {
-    let directory = Config.temporary().directory
-    std.sys.Fs.make_dir_all(directory)?
-    let file = "$directory/file"
-    std.sys.write_text(file, "")?
-    (directory, file)
-}
 
 test "opening fails with the reason" {
     provide { Native, std.sys.Host } {
@@ -225,7 +218,10 @@ test "a store that is open is not replaced or removed" {
 
 test "files that are in the way, or damaged, are reported" {
     provide { Native, std.sys.Host } {
-        let (_, file) = directory_with_file()?
+        let elsewhere = Config.temporary().directory
+        let file = "$elsewhere/file"
+        std.sys.Fs.make_dir_all(elsewhere)?
+        std.sys.write_text(file, "")?
         let config = Config.temporary()
         let directory = Directory { path: config.directory.clone() }
         let backup = Config.temporary().directory

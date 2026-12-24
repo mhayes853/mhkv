@@ -97,9 +97,7 @@ test "a change made by another process is heard, and names its key" {
         assert store.set("here", 1i64)
         let changes = store.changes()
         defer Changes.cancel(move changes)
-        let command = std.sys.command(writer)
-        for argument in ["write", config.directory.clone(), config.id.clone(), "there"] { std.sys.arg(mut command, argument) }
-        let _ = std.sys.Process.run(command)?
+        let _ = std.sys.Process.run(std.sys.argv_command([writer, "write", config.directory.clone(), config.id.clone(), "there"]))?
         // Nothing here reads the store, so it is the store's own watch that finds the change.
         assert changes.next_timeout(std.time.seconds(20))? == .Some(.ExternalKeys(["there"]))
         assert store.get<str>("there") == .Some("elsewhere") && store.get<i64>("here") == .Some(1)

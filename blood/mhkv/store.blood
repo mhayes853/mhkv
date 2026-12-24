@@ -40,16 +40,13 @@ pub fn Store.is_closed(store: Store) -> bool needs { Native } { Native.store_is_
 
 /// `.None` when `key` has no value, or not one of this type.
 pub fn Store.get<T: Value>(store: Store, key: str) -> Option<T> needs { Native } {
-    let stored = provide { std.mem.Arena } { read(raw_store(store), c_text(key)?, T.kind()) }?
-    T.from_stored(move stored)
+    T.from_stored(read(store, key, T.kind())?)
 }
 
 /// Whether the value was stored. It is not when the key is empty, the store is read-only, suspended
 /// or closed, the value is over the size limit, or a string contains U+0000.
 pub fn Store.set<T: Value>(store: Store, key: str, value: T, expiry: Expiry = .StoreDefault) -> bool needs { Native } {
-    provide { std.mem.Arena } {
-        if c_text(key) is .Some(name) { write(raw_store(store), name, T.to_stored(value), raw_expiry(expiry)) } else { false }
-    }
+    write(store, key, T.to_stored(value), expiry)
 }
 
 /// Reads a value and writes what `change` makes of it, with nothing in between.
@@ -62,9 +59,7 @@ pub fn Store.update<T: Value>(store: Store, key: str, expiry: Expiry = .StoreDef
 
 /// [[Store.set]] for bytes that are borrowed.
 pub fn Store.set_bytes(store: Store, key: str, bytes: [u8], expiry: Expiry = .StoreDefault) -> bool needs { Native } {
-    provide { std.mem.Arena } {
-        if c_text(key) is .Some(name) { Native.store_set_bytes(raw_store(store), name, bytes, raw_expiry(expiry)) } else { false }
-    }
+    provide { std.mem.Arena } { Native.store_set_bytes(raw_store(store), c_text(key) ?? return false, bytes, raw_expiry(expiry)) }
 }
 
 /// Reads bytes into `buffer`, which keeps its memory from one read to the next, and returns whether
@@ -72,14 +67,7 @@ pub fn Store.set_bytes(store: Store, key: str, bytes: [u8], expiry: Expiry = .St
 pub fn Store.get_into(store: Store, key: str, mut buffer: std.bytes.Bytes) -> bool needs { Native } {
     provide { std.mem.Arena } {
         let name = c_text(key) ?? return false
-        loop {
-            let capacity = buffer.len()
-            let reported = std.ffi.CSize.from_u64(0)
-            if !Native.store_get_bytes(raw_store(store), name, mut buffer.slice_mut(0, capacity), mut reported) { return false }
-            let size = reported.to_u64()
-            if size <= capacity { buffer.truncate(size); return true }
-            buffer.resize(size, 0)
-        }
+        fill(mut buffer, 0) { mut bytes, mut size => Native.store_get_bytes(raw_store(store), name, mut bytes, mut size) }
     }
 }
 
@@ -103,13 +91,13 @@ pub fn Store.get_json<T: std.Json>(store: Store, key: str) -> Option<T> needs { 
     match store.get<str>(key) { .Some(text) => .Some(std.json.decode<T>(text)?), .None => .None }
 }
 pub fn Store.set_json<T: std.Json>(store: Store, key: str, value: T, expiry: Expiry = .StoreDefault) -> bool needs { Native } {
-    store.set(key, std.json.encode(value), expiry)
+    write(store, key, .Text(std.json.encode(value)), expiry)
 }
 
 // Keys
 
 pub fn Store.contains(store: Store, key: str) -> bool needs { Native } {
-    provide { std.mem.Arena } { if c_text(key) is .Some(name) { Native.store_contains(raw_store(store), name) } else { false } }
+    provide { std.mem.Arena } { Native.store_contains(raw_store(store), c_text(key) ?? return false) }
 }
 pub fn Store.len(store: Store) -> u64 needs { Native } { Native.store_count(raw_store(store)).to_u64() }
 pub fn Store.is_empty(store: Store) -> bool needs { Native } { store.len() == 0 }
@@ -131,7 +119,7 @@ pub fn Store.keys_under(store: Store, prefix: str, separator: str = ".") -> Vec<
 
 /// Whether there was a value to remove.
 pub fn Store.remove(store: Store, key: str) -> bool needs { Native } {
-    provide { std.mem.Arena } { if c_text(key) is .Some(name) { Native.store_remove(raw_store(store), name) } else { false } }
+    provide { std.mem.Arena } { Native.store_remove(raw_store(store), c_text(key) ?? return false) }
 }
 /// Removes `keys` as one change.
 pub fn Store.remove_many(store: Store, keys: [str]) needs { Native } {
@@ -204,8 +192,8 @@ pub fn Store.is_expiry_enabled(store: Store) -> bool needs { Native } { Native.s
 pub fn Store.disable_expiry(store: Store) needs { Native } fails { Error } { check(Native.store_disable_expiry(raw_store(store)))? }
 /// Encrypts the store again, or decrypts it with `.None`.
 pub fn Store.rekey(store: Store, encryption: Encryption) needs { Native } fails { Error } {
-    let key = cipher_key(encryption)
-    check(Native.store_rekey(raw_store(store), cipher(encryption), key))?
+    let (cipher, key) = raw_cipher(encryption)
+    check(Native.store_rekey(raw_store(store), cipher, key))?
 }
 /// Copies the store's files into the directory `backup`.
 pub fn Store.back_up(store: Store, backup: str) needs { Native } fails { Error } {
