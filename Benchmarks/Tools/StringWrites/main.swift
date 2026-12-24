@@ -10,6 +10,9 @@ func measure(_ name: String, batches: [Int], idle: TimeInterval) throws {
   let path = NSTemporaryDirectory() + "/" + UUID().uuidString
   defer { try? FileManager.default.removeItem(atPath: path) }
   var configuration = MMKVConfiguration(directory: MMKVDirectory(path: path), mode: .singleProcess)
+  if CommandLine.arguments.contains("--adaptive") {
+    configuration.growth = .adaptive(upTo: 4 * 1024 * 1024)
+  }
   if CommandLine.arguments.contains("--opportunistic") {
     configuration.compaction = .opportunistic(after: .milliseconds(25))
   }
@@ -57,7 +60,11 @@ func measure(_ name: String, batches: [Int], idle: TimeInterval) throws {
     "max_ns",
     latencies.last!,
     ">=1ms",
-    latencies.filter { $0 >= 1_000_000 }.count
+    latencies.filter { $0 >= 1_000_000 }.count,
+    "capacity_bytes",
+    store.byteSize,
+    "used_bytes",
+    store.usedByteSize
   )
 }
 
