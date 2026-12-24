@@ -5,7 +5,7 @@ export type StoreOptions = {
   encryptionKey?: string;
 };
 
-/** swift-mmkv, as the native side of the app sees it. */
+/** mhkv, as the native side of the app sees it. */
 export type NativeMMKV = {
   rootDirectory(): string;
   setString(store: StoreOptions, key: string, value: string): boolean;

@@ -8,8 +8,8 @@ import PackageDescription
 // symbol here is prefixed in source. `Scripts/check-symbols.sh` fails if one is not. See its
 // README.md.
 let cryptoTarget: Target = .target(
-  name: "CSwiftMMKVCrypto",
-  path: "swift/Sources/CSwiftMMKVCrypto",
+  name: "CMHKVCrypto",
+  path: "swift/Sources/CMHKVCrypto",
   exclude: ["LICENSE.TXT", "README.md"],
   linkerSettings: [
     // For `crc32`, where the CPU has no instructions for it.
@@ -20,10 +20,10 @@ let cryptoTarget: Target = .target(
 )
 
 let libraryTarget: Target = .target(
-  name: "SwiftMMKV",
+  name: "MHKV",
   dependencies: [
-    "CSwiftMMKVCrypto",
-    .target(name: "_SwiftMMKVFoundation", condition: .when(traits: ["Foundation"])),
+    "CMHKVCrypto",
+    .target(name: "_MHKVFoundation", condition: .when(traits: ["Foundation"])),
     .product(name: "Sharing", package: "swift-sharing", condition: .when(traits: ["Sharing"])),
     .product(
       name: "Dependencies",
@@ -34,7 +34,7 @@ let libraryTarget: Target = .target(
     .product(name: "UUIDV7", package: "swift-uuidv7", condition: .when(traits: ["UUIDV7"])),
     .product(name: "Tagged", package: "swift-tagged", condition: .when(traits: ["Tagged"]))
   ],
-  path: "swift/Sources/SwiftMMKV",
+  path: "swift/Sources/MHKV",
   swiftSettings: [
     .enableExperimentalFeature("Lifetimes"),
     .define("Foundation", .when(traits: ["Foundation"])),
@@ -48,32 +48,32 @@ let libraryTarget: Target = .target(
 // Imports FoundationEssentials where the toolchain has it, and all of Foundation elsewhere, so the
 // `Foundation` trait never links more than the package uses.
 let foundationTarget: Target = .target(
-  name: "_SwiftMMKVFoundation",
-  path: "swift/Sources/_SwiftMMKVFoundation"
+  name: "_MHKVFoundation",
+  path: "swift/Sources/_MHKVFoundation"
 )
 
 // The header of the package's C interface, which other languages bind to. It is a target of its
 // own because the Swift that implements it has to import it.
 let cInterfaceHeaderTarget: Target = .target(
-  name: "CSwiftMMKV",
-  path: "swift/Sources/CSwiftMMKV"
+  name: "CMHKV",
+  path: "swift/Sources/CMHKV"
 )
 
-// Implements `swiftmmkv.h` with `@c @implementation`, so the compiler checks every function here
+// Implements `mhkv.h` with `@c @implementation`, so the compiler checks every function here
 // against its declaration in the header.
 let cInterfaceTarget: Target = .target(
-  name: "SwiftMMKVC",
-  dependencies: ["CSwiftMMKV", "SwiftMMKV"],
-  path: "swift/Sources/SwiftMMKVC"
+  name: "MHKVC",
+  dependencies: ["CMHKV", "MHKV"],
+  path: "swift/Sources/MHKVC"
 )
 
 let testTarget: Target = .testTarget(
-  name: "SwiftMMKVTests",
+  name: "MHKVTests",
   dependencies: [
-    "SwiftMMKV",
-    "CSwiftMMKV",
-    "SwiftMMKVC",
-    .target(name: "_SwiftMMKVFoundation", condition: .when(traits: ["Foundation"])),
+    "MHKV",
+    "CMHKV",
+    "MHKVC",
+    .target(name: "_MHKVFoundation", condition: .when(traits: ["Foundation"])),
     .product(name: "Sharing", package: "swift-sharing", condition: .when(traits: ["Sharing"])),
     .product(
       name: "Dependencies",
@@ -84,7 +84,7 @@ let testTarget: Target = .testTarget(
     .product(name: "UUIDV7", package: "swift-uuidv7", condition: .when(traits: ["UUIDV7"])),
     .product(name: "Tagged", package: "swift-tagged", condition: .when(traits: ["Tagged"]))
   ],
-  path: "swift/Tests/SwiftMMKVTests",
+  path: "swift/Tests/MHKVTests",
   exclude: ["Upstream/MANIFEST.md"],
   swiftSettings: [
     .enableExperimentalFeature("Lifetimes"),
@@ -96,19 +96,19 @@ let testTarget: Target = .testTarget(
   ]
 )
 
-// Tests of the library's internals under `swift/Sources/SwiftMMKV/Core`: the files, their format,
+// Tests of the library's internals under `swift/Sources/MHKV/Core`: the files, their format,
 // and the locks that share them with other processes. `Fixtures` holds stores written by MMKV's
 // C++ core, which `Reference/Sources/GenerateFixtures` writes.
 let coreTestTarget: Target = .testTarget(
-  name: "SwiftMMKVCoreTests",
-  dependencies: ["CSwiftMMKVCrypto", "SwiftMMKV"],
-  path: "swift/Tests/SwiftMMKVCoreTests",
+  name: "MHKVCoreTests",
+  dependencies: ["CMHKVCrypto", "MHKV"],
+  path: "swift/Tests/MHKVCoreTests",
   resources: [.copy("Fixtures")],
   swiftSettings: [.enableExperimentalFeature("Lifetimes")]
 )
 
 let package = Package(
-  name: "swift-mmkv",
+  name: "mhkv",
   platforms: [
     .macOS(.v13),
     .iOS(.v16),
@@ -117,13 +117,13 @@ let package = Package(
     .visionOS(.v1)
   ],
   products: [
-    .library(name: "SwiftMMKV", targets: ["SwiftMMKV"]),
-    .library(name: "SwiftMMKVC", targets: ["SwiftMMKVC"]),
+    .library(name: "MHKV", targets: ["MHKV"]),
+    .library(name: "MHKVC", targets: ["MHKVC"]),
     // The same interface as libraries of a fixed kind, for a binding in another language:
     // shared to load at run time, and static to link into the binding's own binary.
     // Scripts/build-c-library.sh builds either.
-    .library(name: "SwiftMMKVCDynamic", type: .dynamic, targets: ["SwiftMMKVC"]),
-    .library(name: "SwiftMMKVCStatic", type: .static, targets: ["SwiftMMKVC"])
+    .library(name: "MHKVCDynamic", type: .dynamic, targets: ["MHKVC"]),
+    .library(name: "MHKVCStatic", type: .static, targets: ["MHKVC"])
   ],
   traits: [
     .default(enabledTraits: ["Foundation"]),

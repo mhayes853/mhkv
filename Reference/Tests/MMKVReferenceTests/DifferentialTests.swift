@@ -1,6 +1,6 @@
 import Foundation
+import MHKV
 import MMKVReference
-import SwiftMMKV
 import Testing
 
 // Holds the library to MMKV's C++ core: the same operations give the same results, each reads
@@ -185,6 +185,51 @@ import Testing
     }
   }
 
+  /// The C++ core copies the Swift core's check of the key back as it was when it rewrites the
+  /// store, so the check has to stop counting, not to refuse the store's new key.
+  @Test func `A Key Check Is Not Held Against The Key The C++ Core Changed A Store To`() throws {
+    let directory = temporaryRootDirectory()
+    let transitions: [(TestEncryption?, TestEncryption?)] = [
+      (.aes128(key: "first"), .aes128(key: "second")), (.aes128(key: "first"), nil),
+      (nil, .aes256(key: "second")), (.aes256(key: "first"), .aes128(key: "first"))
+    ]
+    for (index, (old, new)) in transitions.enumerated() {
+      let id = "store-\(index)"
+      let swift = try makeStore(id: id, rootDirectory: directory, encryption: old, core: .swift)
+      var model = [String: TestValue]()
+      for item in 0..<50 {
+        model["k\(item)"] = .string("value \(item)")
+        swift.set(.string("value \(item)"), forKey: "k\(item)")
+      }
+      swift.trim()
+      try swift.sync()
+
+      try copyStoreFiles(id: id, to: "\(id)-cxx", in: directory)
+      let cxx = try makeStore(
+        id: "\(id)-cxx",
+        rootDirectory: directory,
+        encryption: old,
+        core: .cxx
+      )
+      try expectContents(of: cxx, match: model, "the C++ core after the Swift core")
+      for step in 0..<4 {
+        // Back and forth, so that the sequence number keeps moving past the recorded one.
+        let encryption = step.isMultiple(of: 2) ? new : old
+        try cxx.rekey(encryption)
+        try cxx.sync()
+        let copyID = "\(id)-swift-\(step)"
+        try copyStoreFiles(id: "\(id)-cxx", to: copyID, in: directory)
+        let copy = try makeStore(
+          id: copyID,
+          rootDirectory: directory,
+          encryption: encryption,
+          core: .swift
+        )
+        try expectContents(of: copy, match: model, "\(id) step \(step)")
+      }
+    }
+  }
+
   // MARK: - Sharing one file
 
   /// The situation of an app that links react-native-mmkv: both cores have the same files open
@@ -321,7 +366,11 @@ import Testing
   /// asked to check, as it does of react-native-mmkv's in an app.
   @Test func `The Library Detects The C++ Core's Writes Automatically`() async throws {
     let directory = temporaryRootDirectory()
-    let cxx = try makeReferenceStore(id: "automatic", rootDirectory: directory, isMultiProcess: true)
+    let cxx = try makeReferenceStore(
+      id: "automatic",
+      rootDirectory: directory,
+      isMultiProcess: true
+    )
     let swift = try makeLibraryStore(
       id: "automatic",
       rootDirectory: directory,

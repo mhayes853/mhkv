@@ -1,6 +1,6 @@
 import Foundation
+import MHKV
 import MMKVReference
-import SwiftMMKV
 import Testing
 
 // MARK: - Cores
@@ -47,7 +47,7 @@ struct TestEncryption: Sendable, Hashable, CustomStringConvertible {
 /// A directory that is unique to one test, so that tests never share a store.
 func temporaryRootDirectory() -> String {
   let directory = FileManager.default.temporaryDirectory
-    .appendingPathComponent("swift-mmkv-reference-tests")
+    .appendingPathComponent("mhkv-reference-tests")
     .appendingPathComponent(UUID().uuidString)
   try! FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
   return directory.path

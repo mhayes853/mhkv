@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>SwiftMMKV · Which keys another process changed</title>
+<title>MHKV · Which keys another process changed</title>
 <style>
 :root{
   --bg:#0a0d13; --bg2:#0e131c; --panel:#121925; --panel2:#182133; --line:#232f45; --line2:#31415f;
@@ -214,7 +214,7 @@ footer{max-width:1140px;margin:0 auto;padding:0 20px 40px;color:var(--dim);font-
 </head>
 <body>
 <header class="hero">
-  <div class="eyebrow">SwiftMMKV · External changes</div>
+  <div class="eyebrow">MHKV · External changes</div>
   <h1>How a store tells which keys another process changed</h1>
   <p>Nothing about the change travels between the processes. The writer, which may run either core, writes the store as MMKV always has. The store that notices the change works out the keys itself, from what the file now holds. If the other process appended records, it reads those records' keys. If the other process rewrote the file, it compares a fingerprint of each key's value with the one from before: the value's bytes themselves when it is short, and a hash of them when it is long. A key is never part of its own fingerprint.</p>
   <div class="facts">

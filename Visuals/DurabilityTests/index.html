@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SwiftMMKV · Durability and reliability tests</title>
+<title>MHKV · Durability and reliability tests</title>
 <style id="standalone">
 :root {
   color-scheme:dark;
@@ -185,7 +185,7 @@ footer a {display:inline-block;margin:6px 12px 0 0}
 <body>
 <main id="durability">
 <header>
-  <div class="kicker">SwiftMMKV · End-to-end tests</div>
+  <div class="kicker">MHKV · End-to-end tests</div>
   <h1>Swift recovers the store. Can C++ read it?</h1>
   <p>Swift handles every interrupted write. Once Swift verifies and closes the store, Tencent MMKV reads a copy of the finished files. A separate test checks both engines writing to a healthy store.</p>
 </header>
@@ -353,10 +353,10 @@ footer a {display:inline-block;margin:6px 12px 0 0}
 <footer>
   <strong>Design basis</strong>
   <p>The original macOS trials used Swift <code>c6d8df7</code> and Tencent MMKV <code>v2.4.3</code>. Both engines read all 5,000 rows after Swift recovery in five targeted trials. The suite also checks a separate file pair in read-only mode. All figures above describe expected results.</p>
-  <a href="../../swift/Tests/SwiftMMKVCoreTests/StoreDurabilityTests.swift">Durability tests</a>
-  <a href="../../swift/Tests/SwiftMMKVCoreTests/RewriteJournalTests.swift">Journal tests</a>
+  <a href="../../swift/Tests/MHKVCoreTests/StoreDurabilityTests.swift">Durability tests</a>
+  <a href="../../swift/Tests/MHKVCoreTests/RewriteJournalTests.swift">Journal tests</a>
   <a href="../../Reference/Tests/MMKVReferenceTests/DifferentialTests.swift">Reference tests</a>
-  <a href="../../swift/Sources/SwiftMMKV/Core/Store/StoreInstance+Writing.swift">Rewrite implementation</a>
+  <a href="../../swift/Sources/MHKV/Core/Store/StoreInstance+Writing.swift">Rewrite implementation</a>
   <a href="../DataLossPrevention/index.html">Data loss walkthrough</a>
 </footer>
 </main>

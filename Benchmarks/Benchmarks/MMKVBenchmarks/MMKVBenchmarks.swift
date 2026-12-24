@@ -1,7 +1,7 @@
 import Benchmark
 import Foundation
+import MHKV
 import MMKVReference
-import SwiftMMKV
 
 // Every scenario that both can run is registered twice: `<scenario>/swift` measures the library
 // through its public API, and `<scenario>/cxx` measures MMKV's C++ core through its C interface.
@@ -343,7 +343,7 @@ private final class Fixture<Value>: @unchecked Sendable {
 
 private func temporaryDirectory() -> String {
   let directory = FileManager.default.temporaryDirectory
-    .appendingPathComponent("swift-mmkv-benchmarks")
+    .appendingPathComponent("mhkv-benchmarks")
     .appendingPathComponent(UUID().uuidString)
   try! FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
   return directory.path
