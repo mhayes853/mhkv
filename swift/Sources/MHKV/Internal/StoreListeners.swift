@@ -111,8 +111,8 @@ final class StoreListeners: @unchecked Sendable {
   /// changes are being deferred.
   func notify(keys: [String]) {
     guard !keys.isEmpty else { return }
-    var seen = Set<String>()
-    self.notify(.localKeys(keys.filter { seen.insert($0).inserted }))
+    var seen = KeySet()
+    self.notify(.localKeys(keys.filter { seen.insert($0) }))
   }
 
   /// Tells listeners that any key may read differently, for `reason`, or holds that back

@@ -12,9 +12,10 @@ extension MMKVStore {
   /// ```
   ///
   /// The values are read together, as ``values(forKeys:as:)`` reads them, so a key is left out
-  /// when it has no value or its value is not a valid `V`. An operation that changes several of
-  /// the keys, such as ``set(_:expiry:)`` or the body of a ``withExclusiveLock(_:)``, runs
-  /// `onChange` once, after all of them are written.
+  /// when it has no value or its value is not a valid `V`, and only the first of canonically
+  /// equivalent keys is kept. An operation that changes several of the keys, such as
+  /// ``set(_:expiry:)`` or the body of a ``withExclusiveLock(_:)``, runs `onChange` once, after
+  /// all of them are written.
   ///
   /// `onChange` may be given the values it was last given: it runs whenever one of the keys is
   /// written, here or in another process, and for every whole-store change, which does not say
@@ -29,7 +30,7 @@ extension MMKVStore {
     as type: V.Type = V.self,
     _ onChange: @escaping @Sendable ([String: V]) -> Void
   ) -> MMKVSubscription {
-    self.subscribe(toAnyOf: Set(keys)) {
+    self.subscribe(toAnyOf: keys) {
       onChange(self.values(forKeys: keys, as: V.self))
     }
   }
@@ -68,14 +69,16 @@ extension MMKVStore {
     with decoder: Decoder,
     _ onChange: @escaping @Sendable ([String: Result<T, any Error>]) -> Void
   ) -> MMKVSubscription where Decoder.Input: MMKVValue {
-    self.subscribe(toAnyOf: Set(keys)) {
+    self.subscribe(toAnyOf: keys) {
       let results = self.withExclusiveLock { store in
         var results = [String: Result<T, any Error>]()
         for key in keys {
           do {
-            results[key] = try store.decode(T.self, forKey: key, with: decoder).map(Result.success)
+            if let value = try store.decode(T.self, forKey: key, with: decoder) {
+              results.insertFirst(.success(value), forKey: key)
+            }
           } catch {
-            results[key] = .failure(error)
+            results.insertFirst(.failure(error), forKey: key)
           }
         }
         return results
@@ -119,9 +122,9 @@ extension MMKVStore {
     _ others: repeat Key<each V>,
     onChange: @escaping @Sendable (V1?, V2?, repeat (each V)?) -> Void
   ) -> MMKVSubscription {
-    var names: Set = [first.name, second.name]
+    var names = [first.name, second.name]
     for key in repeat each others {
-      names.insert(key.name)
+      names.append(key.name)
     }
     return self.subscribe(toAnyOf: names) {
       let values = self.withExclusiveLock { store in
@@ -156,9 +159,9 @@ extension MMKVStore {
     _ others: repeat DefaultedKey<each V>,
     onChange: @escaping @Sendable (V1, V2, repeat each V) -> Void
   ) -> MMKVSubscription {
-    var names: Set = [first.key.name, second.key.name]
+    var names = [first.key.name, second.key.name]
     for key in repeat each others {
-      names.insert(key.key.name)
+      names.append(key.key.name)
     }
     return self.subscribe(toAnyOf: names) {
       let values = self.withExclusiveLock { store in
@@ -197,9 +200,9 @@ extension MMKVStore {
         Result<V1?, any Error>, Result<V2?, any Error>, repeat Result<(each V)?, any Error>
       ) -> Void
   ) -> MMKVSubscription {
-    var names: Set = [first.name, second.name]
+    var names = [first.name, second.name]
     for key in repeat each others {
-      names.insert(key.name)
+      names.append(key.name)
     }
     return self.subscribe(toAnyOf: names) {
       func read<T>(_ key: CodedKey<T>, from store: MMKVStore) -> Result<T?, any Error> {
@@ -238,9 +241,9 @@ extension MMKVStore {
         Result<V1, any Error>, Result<V2, any Error>, repeat Result<each V, any Error>
       ) -> Void
   ) -> MMKVSubscription {
-    var names: Set = [first.key.name, second.key.name]
+    var names = [first.key.name, second.key.name]
     for key in repeat each others {
-      names.insert(key.key.name)
+      names.append(key.key.name)
     }
     return self.subscribe(toAnyOf: names) {
       func read<T>(_ key: DefaultedCodedKey<T>, from store: MMKVStore) -> Result<T, any Error> {
@@ -262,9 +265,10 @@ extension MMKVStore {
 extension MMKVStore {
   /// Runs `onChange` now, and again after each operation that may have changed any of `names`.
   private func subscribe(
-    toAnyOf names: Set<String>,
+    toAnyOf names: [String],
     _ onChange: @escaping @Sendable () -> Void
   ) -> MMKVSubscription {
+    let names = KeySet(names)
     let subscription = self.subscribe { batch in
       if batch.kind.hasChangeCandidate(where: names.contains) {
         onChange()

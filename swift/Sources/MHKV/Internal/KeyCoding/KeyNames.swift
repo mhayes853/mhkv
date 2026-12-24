@@ -13,7 +13,7 @@ package struct KeyNames {
 
   /// Whether `candidate` is `key` or the key of one of its parts.
   package func isAtOrUnder(_ candidate: String, _ key: String) -> Bool {
-    candidate == key || self.remainder(of: candidate, under: key) != nil
+    candidate.hasSameBytes(as: key) || self.remainder(of: candidate, under: key) != nil
   }
 
   /// The name of the part of the value at `key` that `candidate` belongs to, or `nil` if it

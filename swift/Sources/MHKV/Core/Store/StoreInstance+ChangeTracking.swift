@@ -23,8 +23,8 @@ enum ContentChange: Equatable, Sendable {
   mutating func merge(_ other: ContentChange) {
     switch (self, other) {
     case (.keys(let keys), .keys(let others)):
-      var seen = Set(keys)
-      self = .keys(keys + others.filter { seen.insert($0).inserted })
+      var seen = KeySet(keys)
+      self = .keys(keys + others.filter { seen.insert($0) })
     default:
       self = .unknown
     }
@@ -254,20 +254,17 @@ extension StoreState {
     guard let memory = self.file.memory else { return nil }
     let data = UnsafeRawBufferPointer(start: memory + fixed32Size, count: self.actualSize)
     var keys = [String]()
-    var seen: Set<String>?
+    var seen: KeySet?
     func collect(_ key: UnsafeRawBufferPointer) {
       let key = String(decoding: key, as: UTF8.self)
       if keys.isEmpty {
         keys.append(key)
       } else if seen == nil {
-        if key != keys[0] {
-          var set = Set<String>(minimumCapacity: 4)
-          set.insert(keys[0])
-          set.insert(key)
-          seen = set
+        if !key.hasSameBytes(as: keys[0]) {
+          seen = KeySet([keys[0], key])
           keys.append(key)
         }
-      } else if seen!.insert(key).inserted {
+      } else if seen!.insert(key) {
         keys.append(key)
       }
     }
@@ -313,7 +310,7 @@ extension StoreState {
           removed.append(String(decoding: key, as: UTF8.self))
         }
       }
-      removed.sort()
+      removed.sortKeys()
       keys.append(contentsOf: removed)
     }
     self.changeTracker = consume next

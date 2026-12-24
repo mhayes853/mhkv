@@ -413,6 +413,13 @@ store.withExclusiveLock { store in
 }
 ```
 
+MMKV tells keys apart by their UTF-8 bytes, and Swift's `String` by canonical equivalence. So
+`"\u{e9}"` and `"e\u{301}"`, the two forms of "é", are two keys of a store with a value each, and are
+equal as strings. The store and its listeners tell them apart, and so do typed keys, but the
+standard library's collections cannot: `keys`, `keys(underKey:)`, and the dictionaries of
+`values(forKeys:)` and `subscribe(forKeys:as:)` hold only one of them. `count` counts both, and
+`removeAll(where:)` is given both.
+
 To read or write several keys of one type at once, pass them together. The store is locked once
 for the whole batch, which for a multi-process store means taking the file lock once instead of
 once for each key, and listeners are told after every value is written:

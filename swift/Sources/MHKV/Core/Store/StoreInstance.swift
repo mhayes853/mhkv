@@ -637,7 +637,8 @@ extension StoreInstance {
     self.perform { $0.allKeys() } ?? []
   }
 
-  /// Every key as a `Set`, built directly without an intermediate array.
+  /// Every key as a `Set`, built directly without an intermediate array. It holds only one of
+  /// keys that are canonically equivalent, so anything that needs them all uses ``keys``.
   var keySet: Set<String> {
     self.perform { $0.allKeySet() } ?? []
   }
