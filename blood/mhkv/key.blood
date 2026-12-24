@@ -1,0 +1,74 @@
+/// Keys that know the type of their value. All of them have the same methods.
+namespace mhkv
+
+/// A key and the type of its value: `const USERNAME: mhkv.Key<str> = mhkv.Key { name: "username" }`.
+@derive(Eq, Show)
+pub struct Key<T> { pub name: str }
+pub fn Key.get<T: Value>(key: Key<T>, store: Store) -> Option<T> needs { Native } { store.get<T>(key.name) }
+pub fn Key.set<T: Value>(key: Key<T>, store: Store, value: T, expiry: Expiry = .StoreDefault) -> bool needs { Native } { store.set(key.name, value, expiry) }
+pub fn Key.update<T: Value>(key: Key<T>, store: Store, expiry: Expiry = .StoreDefault, change: (Option<T>) -> T fails E) -> bool needs { Native } fails E {
+    store.with_lock() { let old = key.get(store); key.set(store, change(old)?, expiry) }? ?? false
+}
+pub fn Key.contains<T>(key: Key<T>, store: Store) -> bool needs { Native } { store.contains(key.name) }
+pub fn Key.remove<T>(key: Key<T>, store: Store) -> bool needs { Native } { store.remove(key.name) }
+pub fn Key.changes<T>(key: Key<T>, store: Store) -> Changes needs { Native } fails { Error } { store.changes_to(key.name)? }
+
+/// A [[Key]] whose missing value reads as `default`.
+@derive(Eq, Show)
+pub struct DefaultedKey<T> { pub name: str, pub default: T }
+pub fn DefaultedKey.get<T: Value + Clone>(key: DefaultedKey<T>, store: Store) -> T needs { Native } { store.get<T>(key.name) ?? key.default.clone() }
+pub fn DefaultedKey.set<T: Value>(key: DefaultedKey<T>, store: Store, value: T, expiry: Expiry = .StoreDefault) -> bool needs { Native } { store.set(key.name, value, expiry) }
+pub fn DefaultedKey.update<T: Value + Clone>(key: DefaultedKey<T>, store: Store, expiry: Expiry = .StoreDefault, change: (T) -> T fails E) -> bool needs { Native } fails E {
+    store.with_lock() { let old = key.get(store); key.set(store, change(old)?, expiry) }? ?? false
+}
+pub fn DefaultedKey.contains<T>(key: DefaultedKey<T>, store: Store) -> bool needs { Native } { store.contains(key.name) }
+pub fn DefaultedKey.remove<T>(key: DefaultedKey<T>, store: Store) -> bool needs { Native } { store.remove(key.name) }
+pub fn DefaultedKey.changes<T>(key: DefaultedKey<T>, store: Store) -> Changes needs { Native } fails { Error } { store.changes_to(key.name)? }
+
+/// A key whose value is stored as JSON.
+@derive(Eq, Show)
+pub struct JsonKey<T> { pub name: str }
+pub fn JsonKey.get<T: std.Json>(key: JsonKey<T>, store: Store) -> Option<T> needs { Native } fails { std.json.Bad } { store.get_json<T>(key.name)? }
+pub fn JsonKey.set<T: std.Json>(key: JsonKey<T>, store: Store, value: T, expiry: Expiry = .StoreDefault) -> bool needs { Native } { store.set_json(key.name, value, expiry) }
+pub fn JsonKey.update<T: std.Json>(key: JsonKey<T>, store: Store, expiry: Expiry = .StoreDefault, change: (Option<T>) -> T) -> bool needs { Native } fails { std.json.Bad } {
+    store.with_lock() { let old = key.get(store)?; key.set(store, change(old), expiry) }? ?? false
+}
+pub fn JsonKey.contains<T>(key: JsonKey<T>, store: Store) -> bool needs { Native } { store.contains(key.name) }
+pub fn JsonKey.remove<T>(key: JsonKey<T>, store: Store) -> bool needs { Native } { store.remove(key.name) }
+pub fn JsonKey.changes<T>(key: JsonKey<T>, store: Store) -> Changes needs { Native } fails { Error } { store.changes_to(key.name)? }
+
+/// A [[JsonKey]] whose missing value reads as `default`. One that is not a `T` still fails.
+@derive(Eq, Show)
+pub struct DefaultedJsonKey<T> { pub name: str, pub default: T }
+pub fn DefaultedJsonKey.get<T: std.Json + Clone>(key: DefaultedJsonKey<T>, store: Store) -> T needs { Native } fails { std.json.Bad } { (store.get_json<T>(key.name)?) ?? key.default.clone() }
+pub fn DefaultedJsonKey.set<T: std.Json>(key: DefaultedJsonKey<T>, store: Store, value: T, expiry: Expiry = .StoreDefault) -> bool needs { Native } { store.set_json(key.name, value, expiry) }
+pub fn DefaultedJsonKey.update<T: std.Json + Clone>(key: DefaultedJsonKey<T>, store: Store, expiry: Expiry = .StoreDefault, change: (T) -> T) -> bool needs { Native } fails { std.json.Bad } {
+    store.with_lock() { let old = key.get(store)?; key.set(store, change(old), expiry) }? ?? false
+}
+pub fn DefaultedJsonKey.contains<T>(key: DefaultedJsonKey<T>, store: Store) -> bool needs { Native } { store.contains(key.name) }
+pub fn DefaultedJsonKey.remove<T>(key: DefaultedJsonKey<T>, store: Store) -> bool needs { Native } { store.remove(key.name) }
+pub fn DefaultedJsonKey.changes<T>(key: DefaultedJsonKey<T>, store: Store) -> Changes needs { Native } fails { Error } { store.changes_to(key.name)? }
+
+/// A key whose value is stored as `F` writes it.
+@derive(Eq, Show)
+pub struct FormatKey<T, F> { pub name: str, pub format: F }
+pub fn FormatKey.get<T, F: Format<T>>(key: FormatKey<T, F>, store: Store) -> Option<T> needs { Native } fails { BadValue } { get_formatted<T, F>(store, key.name, key.format)? }
+pub fn FormatKey.set<T, F: Format<T>>(key: FormatKey<T, F>, store: Store, value: T, expiry: Expiry = .StoreDefault) -> bool needs { Native } { set_formatted<T, F>(store, key.name, key.format, value, expiry) }
+pub fn FormatKey.update<T, F: Format<T>>(key: FormatKey<T, F>, store: Store, expiry: Expiry = .StoreDefault, change: (Option<T>) -> T) -> bool needs { Native } fails { BadValue } {
+    store.with_lock() { let old = key.get(store)?; key.set(store, change(old), expiry) }? ?? false
+}
+pub fn FormatKey.contains<T, F>(key: FormatKey<T, F>, store: Store) -> bool needs { Native } { store.contains(key.name) }
+pub fn FormatKey.remove<T, F>(key: FormatKey<T, F>, store: Store) -> bool needs { Native } { store.remove(key.name) }
+pub fn FormatKey.changes<T, F>(key: FormatKey<T, F>, store: Store) -> Changes needs { Native } fails { Error } { store.changes_to(key.name)? }
+
+/// A [[FormatKey]] whose missing value reads as `default`. One that is not a `T` still fails.
+@derive(Eq, Show)
+pub struct DefaultedFormatKey<T, F> { pub name: str, pub format: F, pub default: T }
+pub fn DefaultedFormatKey.get<T: Clone, F: Format<T>>(key: DefaultedFormatKey<T, F>, store: Store) -> T needs { Native } fails { BadValue } { (get_formatted<T, F>(store, key.name, key.format)?) ?? key.default.clone() }
+pub fn DefaultedFormatKey.set<T, F: Format<T>>(key: DefaultedFormatKey<T, F>, store: Store, value: T, expiry: Expiry = .StoreDefault) -> bool needs { Native } { set_formatted<T, F>(store, key.name, key.format, value, expiry) }
+pub fn DefaultedFormatKey.update<T: Clone, F: Format<T>>(key: DefaultedFormatKey<T, F>, store: Store, expiry: Expiry = .StoreDefault, change: (T) -> T) -> bool needs { Native } fails { BadValue } {
+    store.with_lock() { let old = key.get(store)?; key.set(store, change(old), expiry) }? ?? false
+}
+pub fn DefaultedFormatKey.contains<T, F>(key: DefaultedFormatKey<T, F>, store: Store) -> bool needs { Native } { store.contains(key.name) }
+pub fn DefaultedFormatKey.remove<T, F>(key: DefaultedFormatKey<T, F>, store: Store) -> bool needs { Native } { store.remove(key.name) }
+pub fn DefaultedFormatKey.changes<T, F>(key: DefaultedFormatKey<T, F>, store: Store) -> Changes needs { Native } fails { Error } { store.changes_to(key.name)? }
