@@ -168,6 +168,27 @@ struct AESCryptor: @unchecked Sendable {
     return state
   }
 
+  /// Half a block that only this key gives for `iv`, to recognise the key by.
+  ///
+  /// It is the encryption of a block that is not in the stream. The encryption of `iv` itself is
+  /// the keystream of the data's first block, which would give that block away.
+  func keyCheck(iv: InlineBytes16) -> UInt64 {
+    var block = iv.storage
+    block.0 ^= 0x6B63_6568_4379_654B  // "KeyCheck"
+    block.1 ^= 0x564B_4D4D_7466_6977  // "wiftMMKV"
+    var output: (UInt64, UInt64) = (0, 0)
+    withUnsafeBytes(of: block) { block in
+      withUnsafeMutableBytes(of: &output) { output in
+        swiftmmkv_aes_encrypt(
+          block.baseAddress!.assumingMemoryBound(to: UInt8.self),
+          output.baseAddress!.assumingMemoryBound(to: UInt8.self),
+          self.schedule.expanded
+        )
+      }
+    }
+    return output.0
+  }
+
   /// A random 16-byte IV stored inline, without allocating.
   static func randomIVBytes() -> InlineBytes16 {
     var generator = SystemRandomNumberGenerator()

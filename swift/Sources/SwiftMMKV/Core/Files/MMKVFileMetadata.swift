@@ -13,7 +13,7 @@ public struct MMKVFileMetadata: Equatable, Sendable {
 
   public var sequence: UInt32 {
     get { self.info.sequence }
-    set { self.info.sequence = newValue }
+    set { self.info.moveToSequence(newValue) }
   }
 
   public var actualSize: Int { Int(self.info.actualSize) }

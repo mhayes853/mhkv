@@ -49,7 +49,7 @@ extension StoreState {
       let length = UInt32(exactly: fixed32Size + self.actualSize)
     else { return nil }
     var original = MetaInfo(reading: meta)
-    original.sequence &+= 1
+    original.moveToSequence(original.sequence &+ 1)
     let opening = self.journalDescriptor < 0
     if opening {
       self.journalDescriptor = self.fileSystem.open(
@@ -93,7 +93,10 @@ extension StoreState {
         )
         return self.fileSystem.lseek(descriptor, 0, SEEK_SET) == 0
           && self.fileSystem.writeAll(descriptor, UnsafeRawBufferPointer(header))
-          && self.fileSystem.writeAll(descriptor, UnsafeRawBufferPointer(start: data, count: dataSize))
+          && self.fileSystem.writeAll(
+            descriptor,
+            UnsafeRawBufferPointer(start: data, count: dataSize)
+          )
       }
     }
     guard didWrite, self.fileSystem.flushToDrive(descriptor) == 0,
@@ -105,7 +108,7 @@ extension StoreState {
       self.closeRewriteJournal()
       return nil
     }
-    self.metaInfo.sequence = original.sequence
+    self.metaInfo.moveToSequence(original.sequence)
     self.metaInfo.writeSequence(to: meta)
     guard self.metaFile.syncToDrive() else { return nil }
     return RewriteJournal(original: original, size: Self.journalHeaderSize + dataSize)
@@ -115,7 +118,7 @@ extension StoreState {
   /// Keep the journal until both the metadata and its final sequence change have flushed.
   mutating func commitRewrite() -> Bool {
     guard self.metaFile.syncToDrive(), let meta = self.metaFile.memory else { return false }
-    self.metaInfo.sequence &+= 1
+    self.metaInfo.moveToSequence(self.metaInfo.sequence &+ 1)
     self.metaInfo.writeSequence(to: meta)
     return self.metaFile.syncToDrive()
   }

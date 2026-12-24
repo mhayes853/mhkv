@@ -41,8 +41,16 @@ extension StoreState {
           + "InterProcess \(self.isMultiProcess), meta info version:\(self.metaInfo.version)"
       )
       if loadFromFile && self.actualSize > 0 {
+        // The wrong key can decode the data by chance, to nothing or to keys that are not there,
+        // and writing would then replace the data. So the metadata is asked first. It cannot
+        // always tell: the C++ core and earlier versions of this one record no key check.
+        let isWrongKey = self.metaInfo.rulesOut(self.crypter)
         let didDecode: Bool
-        if self.crypter != nil {
+        if isWrongKey {
+          self.dic.removeAll()
+          self.dicCrypt.removeAll()
+          didDecode = false
+        } else if self.crypter != nil {
           self.dicCrypt.removeAll()
           didDecode = self.decodeCrypt(from: 0, size: self.actualSize, greedy: needFullWriteback)
         } else {
@@ -54,11 +62,11 @@ extension StoreState {
           didDecode = RecordDecoding.decode(input, into: &self.dic, greedy: needFullWriteback)
         }
         self.output = OutputState(position: self.actualSize, size: fileSize - fixed32Size)
-        if !didDecode && !needFullWriteback {
-          // The data has the checksum it was written with, so it is what was written, and only
-          // the key it is read with can be wrong. The C++ core carries on with no keys, and its
-          // next write replaces the data.
-          Log.error("[\(self.id)] intact data cannot be decoded: wrong encryption key")
+        if isWrongKey || (!didDecode && !needFullWriteback) {
+          // Without the metadata's word for it: the data has the checksum it was written with, so
+          // it is what was written, and only the key it is read with can be wrong. The C++ core
+          // carries on with no keys, and its next write replaces the data.
+          Log.error("[\(self.id)] data cannot be decoded: wrong encryption key")
           self.hasUndecodableData = true
           IntegrityFailureListeners.send(id: self.id, kind: .wrongEncryptionKey)
           self.needLoadFromFile = false
