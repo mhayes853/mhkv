@@ -268,6 +268,18 @@ void mhkv_configuration_set_encryption(
 /// Sets the size in bytes to create the store's file with. Zero uses one memory page.
 void mhkv_configuration_set_expected_capacity(
   mhkv_configuration *_Nonnull configuration, size_t bytes);
+/// Has the store also try to reclaim the space left by overwritten or removed records once it
+/// has been idle for `idle_seconds`, without shrinking its file. Unless this is called, a store
+/// does so only on demand, when a write runs out of room, which every store does either way.
+///
+/// Reads and writes that arrive during a rewrite wait for it to finish. This can move stalls out
+/// of a burst of writes at the cost of more disk writes. Read-only and multi-process stores
+/// ignore this option, and the first open of a store selects its policy.
+///
+/// Positive intervals shorter than 1 millisecond are clamped to 1 millisecond. An interval that
+/// is not a finite positive number fails `mhkv_store_open` with `MHKV_INVALID_ARGUMENT`.
+void mhkv_configuration_set_opportunistic_compaction(
+  mhkv_configuration *_Nonnull configuration, double idle_seconds);
 void mhkv_configuration_set_recovery(
   mhkv_configuration *_Nonnull configuration, mhkv_recovery recovery);
 /// Sets the data protection the store's files are given each time the store is opened, which

@@ -203,6 +203,15 @@ private func makeExternalChanges(
   }
 }
 
+/// An interval of `seconds` in nanoseconds, kept between 1 ms and the longest that fits a
+/// `mhkv_external_changes`, or `nil` if `seconds` is not a finite positive number.
+private func makeIntervalNanoseconds(_ seconds: Double) -> UInt64? {
+  guard seconds.isFinite, seconds > 0 else { return nil }
+  let scaled = seconds * 1_000_000_000
+  guard scaled < Double(externalChangesMaxNanoseconds) else { return externalChangesMaxNanoseconds }
+  return max(UInt64(scaled.rounded(.up)), externalChangesMinNanoseconds)
+}
+
 @c @implementation
 public func mhkv_external_changes_notifications_only() -> mhkv_external_changes {
   ExternalChangesCase.notificationsOnly.rawValue << externalChangesPayloadBits
@@ -213,14 +222,7 @@ public func mhkv_external_changes_polling(
   _ intervalSeconds: Double,
   _ notifications: Bool
 ) -> mhkv_external_changes {
-  guard intervalSeconds.isFinite, intervalSeconds > 0 else { return .max }
-  let scaled = intervalSeconds * 1_000_000_000
-  let nanoseconds: UInt64
-  if scaled >= Double(externalChangesMaxNanoseconds) {
-    nanoseconds = externalChangesMaxNanoseconds
-  } else {
-    nanoseconds = max(UInt64(scaled.rounded(.up)), externalChangesMinNanoseconds)
-  }
+  guard let nanoseconds = makeIntervalNanoseconds(intervalSeconds) else { return .max }
   let tag: ExternalChangesCase = notifications ? .pollingWithNotifications : .polling
   return tag.rawValue << externalChangesPayloadBits | nanoseconds
 }
@@ -448,6 +450,18 @@ public func mhkv_configuration_set_expected_capacity(
   _ bytes: Int
 ) {
   configuration.configuration.value.expectedCapacity = bytes
+}
+
+@c @implementation
+public func mhkv_configuration_set_opportunistic_compaction(
+  _ configuration: OpaquePointer,
+  _ idleSeconds: Double
+) {
+  configuration.configuration.set(
+    \.compaction,
+    to: makeIntervalNanoseconds(idleSeconds)
+      .map { .opportunistic(after: .nanoseconds(Int64($0))) }
+  )
 }
 
 @c @implementation
