@@ -141,19 +141,19 @@ extension MMKVStore {
   ) throws -> Bool {
     let didStore = self.withExclusiveLock { store in
       var didStore = true
-      var written = KeySet()
+      var written = Set<StoreKeyName>()
       for operation in buffer.operations {
         switch operation {
         case .set(let key, let write):
           didStore = write(store, key, expiry) && didStore
-          _ = written.insert(key)
+          written.insert(StoreKeyName(key))
         case .removeAtOrUnder(let key):
           store.removeAll(keepingCapacity: true) { names.isAtOrUnder($0, key) }
         }
       }
       if removingOtherKeys {
         store.removeAll(keepingCapacity: true) { key in
-          !written.contains(key) && prefixes.contains { names.isAtOrUnder(key, $0) }
+          !written.contains(StoreKeyName(key)) && prefixes.contains { names.isAtOrUnder(key, $0) }
         }
       }
       return didStore

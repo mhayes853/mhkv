@@ -72,13 +72,11 @@ extension MMKVStore {
     self.subscribe(toAnyOf: keys) {
       let results = self.withExclusiveLock { store in
         var results = [String: Result<T, any Error>]()
-        for key in keys {
+        for key in keys where results[key] == nil {
           do {
-            if let value = try store.decode(T.self, forKey: key, with: decoder) {
-              results.insertFirst(.success(value), forKey: key)
-            }
+            results[key] = try store.decode(T.self, forKey: key, with: decoder).map(Result.success)
           } catch {
-            results.insertFirst(.failure(error), forKey: key)
+            results[key] = .failure(error)
           }
         }
         return results
@@ -268,9 +266,9 @@ extension MMKVStore {
     toAnyOf names: [String],
     _ onChange: @escaping @Sendable () -> Void
   ) -> MMKVSubscription {
-    let names = KeySet(names)
+    let names = Set(names.map(StoreKeyName.init))
     let subscription = self.subscribe { batch in
-      if batch.kind.hasChangeCandidate(where: names.contains) {
+      if batch.kind.hasChangeCandidate(where: { names.contains(StoreKeyName($0)) }) {
         onChange()
       }
     }

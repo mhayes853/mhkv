@@ -111,7 +111,7 @@
 
     public func hash(into hasher: inout Hasher) {
       hasher.combine(ObjectIdentifier(self.store))
-      self.key.hashBytes(into: &hasher)
+      hasher.combine(self.key)
       hasher.combine(self.separator)
     }
   }

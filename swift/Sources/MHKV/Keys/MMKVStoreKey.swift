@@ -40,10 +40,6 @@ extension MMKVStore.Key {
   public static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.name.hasSameBytes(as: rhs.name)
   }
-
-  public func hash(into hasher: inout Hasher) {
-    self.name.hashBytes(into: &hasher)
-  }
 }
 
 extension MMKVStore.Key: ExpressibleByStringLiteral, ExpressibleByStringInterpolation {

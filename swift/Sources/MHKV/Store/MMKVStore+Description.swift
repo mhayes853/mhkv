@@ -4,7 +4,7 @@ extension MMKVStore: CustomStringConvertible {
   /// Keys are sorted so that the output is stable. Values are left out because they cannot be
   /// read without knowing their types.
   public var description: String {
-    "MMKV (\(self.id)): [\(self.sortedKeys.joined(separator: ", "))]"
+    "MMKV (\(self.id)): [\(self.keyList.sorted().joined(separator: ", "))]"
   }
 
   /// The store's identifier and keys as UTF-8 JSON, such as
@@ -18,7 +18,7 @@ extension MMKVStore: CustomStringConvertible {
     json.appendJSONString(self.id.rawValue)
     json.append(UInt8(ascii: ":"))
     json.append(UInt8(ascii: "["))
-    for (index, key) in self.sortedKeys.enumerated() {
+    for (index, key) in self.keyList.sorted().enumerated() {
       if index > 0 {
         json.append(UInt8(ascii: ","))
       }
@@ -27,12 +27,6 @@ extension MMKVStore: CustomStringConvertible {
     json.append(UInt8(ascii: "]"))
     json.append(UInt8(ascii: "}"))
     return json
-  }
-
-  private var sortedKeys: [String] {
-    var keys = self.keyList
-    keys.sortKeys()
-    return keys
   }
 }
 

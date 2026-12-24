@@ -108,37 +108,6 @@ extension MMKVStore.ChangeBatch {
   }
 }
 
-// MARK: - Equality
-
-extension MMKVStore.ChangeBatch.Kind {
-  /// Whether both are the same kind of change to the same keys, in the same order. Keys are
-  /// compared by their UTF-8 bytes, as MMKV compares them.
-  public static func == (lhs: Self, rhs: Self) -> Bool {
-    switch (lhs, rhs) {
-    case (.localKeys(let keys), .localKeys(let others)),
-      (.externalKeys(let keys), .externalKeys(let others)):
-      keys.elementsEqual(others) { $0.hasSameBytes(as: $1) }
-    case (.wholeStore(let reason), .wholeStore(let other)):
-      reason == other
-    case (.localKeys, _), (.externalKeys, _), (.wholeStore, _):
-      false
-    }
-  }
-
-  public func hash(into hasher: inout Hasher) {
-    switch self {
-    case .localKeys: hasher.combine(0)
-    case .externalKeys: hasher.combine(1)
-    case .wholeStore(let reason):
-      hasher.combine(2)
-      hasher.combine(reason)
-    }
-    for key in self.keys {
-      key.hashBytes(into: &hasher)
-    }
-  }
-}
-
 // MARK: - Candidates
 
 extension MMKVStore.ChangeBatch {

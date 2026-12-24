@@ -292,10 +292,8 @@ extension MMKVStore {
   ) -> [String: V] {
     self.instance.withExclusiveLock {
       var values = [String: V]()
-      for key in keys {
-        if let value = self.instance.value(forKey: key, as: type) {
-          values.insertFirst(value, forKey: key)
-        }
+      for key in keys where values[key] == nil {
+        values[key] = self.instance.value(forKey: key, as: type)
       }
       return values
     }

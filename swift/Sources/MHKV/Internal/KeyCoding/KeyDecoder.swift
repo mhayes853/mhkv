@@ -203,11 +203,11 @@ extension KeyDecoder {
     var codingPath: [any CodingKey] { self.decoder.codingPath }
 
     var allKeys: [Key] {
-      var seen = KeySet()
+      var seen = Set<StoreKeyName>()
       var parts = [Key]()
       for key in self.decoder.context.storeKeys {
         guard let part = self.decoder.context.names.firstPart(of: key, under: self.decoder.key),
-          seen.insert(part), let key = Key(stringValue: part)
+          seen.insert(StoreKeyName(part)).inserted, let key = Key(stringValue: part)
         else { continue }
         parts.append(key)
       }

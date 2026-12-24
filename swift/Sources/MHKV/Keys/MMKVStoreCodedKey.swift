@@ -80,7 +80,7 @@ extension MMKVStore.CodedKey: Hashable {
   }
 
   public func hash(into hasher: inout Hasher) {
-    self.name.hashBytes(into: &hasher)
+    hasher.combine(self.name)
     hasher.combine(self.encoder)
     hasher.combine(self.decoder)
   }
