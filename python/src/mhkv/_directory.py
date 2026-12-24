@@ -83,9 +83,7 @@ class Directory(os.PathLike[str]):
         process. Close it first, or empty it with `Store.clear`.
         """
         removed = c_bool(False)
-        check(
-            _raw.mhkv_directory_remove_store(self._c_path, _raw.c_string(id), byref(removed))
-        )
+        check(_raw.mhkv_directory_remove_store(self._c_path, _raw.c_string(id), byref(removed)))
         return removed.value
 
     def remove_all_stores(self) -> int:
@@ -135,7 +133,5 @@ class Directory(os.PathLike[str]):
         `backup`, and returns the number restored. Raises `MMKVError` with
         `Status.STORES_NOT_RESTORED` if some could not be, after the others were."""
         count = c_size_t(0)
-        check(
-            _raw.mhkv_directory_restore_all_stores(self._c_path, _c_path(backup), byref(count))
-        )
+        check(_raw.mhkv_directory_restore_all_stores(self._c_path, _c_path(backup), byref(count)))
         return count.value

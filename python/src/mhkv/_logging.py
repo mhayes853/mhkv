@@ -95,9 +95,7 @@ _raw.mhkv_log_set_handler(None, _on_log, _raw.mhkv_context_release())
 @atexit.register
 def _uninstall() -> None:
     # A message that is logged while the interpreter shuts down must not call into it.
-    _raw.mhkv_log_set_handler(
-        None, _raw.mhkv_log_callback(), _raw.mhkv_context_release()
-    )
+    _raw.mhkv_log_set_handler(None, _raw.mhkv_log_callback(), _raw.mhkv_context_release())
 
 
 def log_level() -> LogLevel:

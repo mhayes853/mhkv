@@ -154,8 +154,8 @@ class Store:
         what closing is for.
 
         Every `Store` over the same files in this process is closed with this one. Their
-        listeners are told once more, in a batch with no keys, because every value now reads
-        as `None`, and are told nothing after that.
+        listeners are told once more, in a `WholeStore` change, because every value now
+        reads as `None`, and are told nothing after that.
 
         Raises `RuntimeError` inside a `locked` block of the store, which closing would
         have to wait for.
@@ -375,9 +375,7 @@ class Store:
 
     def remove_under(self, prefix: str, /, *, separator: str = ".") -> None:
         """Removes `prefix` and every key under it, all at once, as `keys` lists them."""
-        _raw.mhkv_store_remove_under(
-            self._handle, _raw.c_string(prefix), _raw.c_string(separator)
-        )
+        _raw.mhkv_store_remove_under(self._handle, _raw.c_string(prefix), _raw.c_string(separator))
 
     def clear(self, *, keep_capacity: bool = False) -> None:
         """Removes every key and value.
@@ -530,12 +528,13 @@ class Store:
         key, and with `under` of those that may have changed a prefix or a key under it,
         with the batch's keys narrowed to those. That is each change that sets or removes
         such a key, here or in another process, and each change that may have touched any
-        key, whose batch has no keys.
+        key, whose `kind` is a `WholeStore`.
 
         The listener is shared with every `Store` over the same files in this process. It
         runs on the thread that made or noticed the change, after the operation has
         returned, and may read and write the store. While a multi-process store has listeners
-        it watches for changes from other processes, and tells of them on a thread of its own.
+        it watches for changes from other processes, as its configuration's `external_changes`
+        says, and tells of them on a thread of its own.
 
         An error the listener raises does not reach the code that changed the store. It is
         handed to `sys.unraisablehook`, and the listener is called again for the next
@@ -639,9 +638,14 @@ class Store:
             async for batch in store.changes():
                 print("changed:", batch.keys)
 
-        A consumer that falls behind misses no key, but receives the batches that are
-        waiting as one, with each key once. The iteration ends when the store is closed,
-        after the batch that says so.
+        A consumer that falls behind misses no key, but receives the batches that are waiting
+        merged by kind: one of local keys and one of external keys, each key once and in the
+        order it first changed, and one whole-store batch for each reason. A waiting
+        whole-store batch takes the place of waiting external keys, since it already says any
+        key may have changed. Local keys are always delivered. The merged batches arrive in the
+        order the first of each did.
+
+        The iteration ends when the store is closed, after the batch that says so.
 
         The store is followed from this call, and not from the first `await`, so nothing
         that happens in between is missed. It is followed until the iterator is let go of,
@@ -684,7 +688,8 @@ class Store:
         """Checks whether another process, or another copy of MMKV, changed the store,
         reloading it and telling listeners what changed if so. Reads and writes make the same
         check, and a multi-process store watches by itself while it has listeners, so this is
-        only needed to hear of a change at once."""
+        only needed to hear of a change at once, or from a store opened with
+        `ExternalChanges.MANUAL`."""
         _raw.mhkv_store_check_for_external_changes(self._handle)
 
     # MARK: - Suspension
@@ -787,9 +792,7 @@ class Store:
         checksum."""
         restored = c_bool(False)
         check(
-            _raw.mhkv_store_restore(
-                self._handle, _raw.c_string(os.fspath(backup)), byref(restored)
-            )
+            _raw.mhkv_store_restore(self._handle, _raw.c_string(os.fspath(backup)), byref(restored))
         )
         return restored.value
 

@@ -17,13 +17,23 @@ A store's file records no types, so a value is read by naming the type it was wr
 `Store` is where to start reading.
 """
 
-from ._changes import ChangeBatch, Subscription
+from ._changes import (
+    ChangeBatch,
+    ChangeKind,
+    ExternalKeys,
+    LocalKeys,
+    Subscription,
+    WholeStore,
+    WholeStoreReason,
+)
 from ._configuration import (
     Cipher,
+    Compaction,
     Configuration,
     Encryption,
     Expiry,
     ExpiryLike,
+    ExternalChanges,
     FileProtection,
     Mode,
     Recovery,
@@ -64,7 +74,9 @@ from ._store import Plain, Store, open, open_temporary
 __all__ = [
     "JSON",
     "ChangeBatch",
+    "ChangeKind",
     "Cipher",
+    "Compaction",
     "Configuration",
     "Converter",
     "DefaultedKey",
@@ -72,12 +84,15 @@ __all__ = [
     "Encryption",
     "Expiry",
     "ExpiryLike",
+    "ExternalChanges",
+    "ExternalKeys",
     "Fields",
     "FileProtection",
     "HasStore",
     "IntegrityFailure",
     "IntegrityFailureKind",
     "Key",
+    "LocalKeys",
     "LogLevel",
     "LogMessage",
     "MMKVError",
@@ -90,6 +105,8 @@ __all__ = [
     "StoreID",
     "Subscription",
     "TypeSpec",
+    "WholeStore",
+    "WholeStoreReason",
     "Writer",
     "bytes_converter",
     "float32",

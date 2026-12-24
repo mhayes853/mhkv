@@ -15,7 +15,18 @@ from uuid import uuid4
 import pytest
 
 import mhkv
-from mhkv import ChangeBatch, Key, Mode, Store, _changes
+from mhkv import (
+    ChangeBatch,
+    ExternalKeys,
+    Key,
+    LocalKeys,
+    Mode,
+    Store,
+    WholeStore,
+    WholeStoreReason,
+    _changes,
+)
+from mhkv._changes import ChangeKind, ChangeQueue
 
 TIMEOUT = 5.0
 
@@ -128,20 +139,75 @@ def test_changes_yields_nothing_more_once_merged_batches_are_taken(store: Store)
     assert asyncio.run(main()) == ("c",)
 
 
-def test_a_merged_batch_is_external_when_any_batch_in_it_was(multi_process: Store) -> None:
-    async def main() -> ChangeBatch:
+def test_changes_merges_waiting_batches_by_kind_in_the_order_the_first_of_each_came(
+    multi_process: Store,
+) -> None:
+    async def main() -> list[ChangeKind]:
         changes = multi_process.changes()
         multi_process.set("a", 1)
-        multi_process.suspend()
-        # Resuming tells listeners that any key may have changed.
-        multi_process.resume()
-        batch = await next_of(changes)
+        for _ in range(2):
+            multi_process.suspend()
+            # Resuming tells listeners that any key may have changed.
+            multi_process.resume()
+        multi_process.set("b", 1)
+        kinds = [(await next_of(changes)).kind for _ in range(2)]
+        multi_process.set("c", 1)
+        kinds.append((await next_of(changes)).kind)
         await changes.aclose()
-        return batch
+        return kinds
 
-    batch = asyncio.run(main())
-    assert batch.keys == ()
-    assert batch.is_external
+    assert asyncio.run(main()) == [
+        LocalKeys(("a", "b")),
+        WholeStore(WholeStoreReason.RESUMED),
+        LocalKeys(("c",)),
+    ]
+
+
+CLOSED = WholeStore(WholeStoreReason.CLOSED)
+RESUMED = WholeStore(WholeStoreReason.RESUMED)
+
+
+@pytest.mark.parametrize(
+    ("added", "taken"),
+    [
+        # Each kind that names keys is one batch, with each key once.
+        (
+            [
+                ExternalKeys(("x", "y")),
+                LocalKeys(("a",)),
+                ExternalKeys(("z", "x")),
+                LocalKeys(("b", "a")),
+            ],
+            [ExternalKeys(("x", "y", "z")), LocalKeys(("a", "b"))],
+        ),
+        # A whole-store change takes the place of external keys, before it and after it.
+        (
+            [ExternalKeys(("x",)), LocalKeys(("a",)), RESUMED, ExternalKeys(("y",))],
+            [LocalKeys(("a",)), RESUMED],
+        ),
+        # It waits once for each reason, and local keys are always delivered.
+        (
+            [RESUMED, LocalKeys(("a",)), CLOSED, RESUMED, LocalKeys(("b",))],
+            [RESUMED, LocalKeys(("a", "b")), CLOSED],
+        ),
+        ([LocalKeys(())], []),
+    ],
+)
+def test_waiting_changes_are_merged_by_kind(
+    added: list[ChangeKind], taken: list[ChangeKind]
+) -> None:
+    queue = ChangeQueue()
+    for kind in added:
+        queue.add(kind)
+    result = []
+    while (kind := queue.remove_first()) is not None:
+        result.append(kind)
+    assert result == taken
+
+    # Nothing is left behind for what comes next.
+    queue.add(ExternalKeys(("x",)))
+    assert queue.remove_first() == ExternalKeys(("x",))
+    assert queue.remove_first() is None
 
 
 def test_changes_of_a_key_yields_only_that_key(store: Store) -> None:
@@ -206,16 +272,14 @@ def test_changes_ends_after_the_batch_that_says_the_store_closed(store: Store) -
 
 
 def test_changes_yields_what_was_waiting_before_the_store_closed(store: Store) -> None:
-    async def main() -> tuple[ChangeBatch, bool]:
+    async def main() -> tuple[list[ChangeKind], bool]:
         changes = store.changes()
         store.set("a", 1)
         store.close()
-        return await next_of(changes), await ends(changes)
+        kinds = [(await next_of(changes)).kind for _ in range(2)]
+        return kinds, await ends(changes)
 
-    batch, ended = asyncio.run(main())
-    assert batch.keys == ()
-    assert not batch.is_external
-    assert ended
+    assert asyncio.run(main()) == ([LocalKeys(("a",)), CLOSED], True)
 
 
 def test_closing_the_store_wakes_a_task_waiting_on_its_changes(store: Store) -> None:

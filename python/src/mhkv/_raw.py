@@ -149,12 +149,8 @@ class mhkv_change_batch(ctypes.Structure):  # noqa: N801
 mhkv_locked_callback = CFUNCTYPE(None, c_void_p, mhkv_store)
 mhkv_change_callback = CFUNCTYPE(None, c_void_p, POINTER(mhkv_change_batch))
 mhkv_context_release = CFUNCTYPE(None, c_void_p)
-mhkv_log_callback = CFUNCTYPE(
-    None, c_void_p, mhkv_log_level, c_char_p, c_char_p, c_char_p, c_int32
-)
-mhkv_integrity_failure_callback = CFUNCTYPE(
-    None, c_void_p, c_char_p, mhkv_integrity_failure_kind
-)
+mhkv_log_callback = CFUNCTYPE(None, c_void_p, mhkv_log_level, c_char_p, c_char_p, c_char_p, c_int32)
+mhkv_integrity_failure_callback = CFUNCTYPE(None, c_void_p, c_char_p, mhkv_integrity_failure_kind)
 
 # MARK: - The library
 
@@ -209,9 +205,7 @@ mhkv_external_changes_notifications_only = _bind(
 mhkv_external_changes_polling = _bind(
     "mhkv_external_changes_polling", mhkv_external_changes, c_double, c_bool
 )
-mhkv_external_changes_manual = _bind(
-    "mhkv_external_changes_manual", mhkv_external_changes
-)
+mhkv_external_changes_manual = _bind("mhkv_external_changes_manual", mhkv_external_changes)
 
 # MARK: - Configuration
 
@@ -221,12 +215,8 @@ mhkv_configuration_create = _bind(
 mhkv_configuration_create_temporary = _bind(
     "mhkv_configuration_create_temporary", mhkv_configuration
 )
-mhkv_configuration_destroy = _bind(
-    "mhkv_configuration_destroy", None, mhkv_configuration
-)
-mhkv_configuration_set_id = _bind(
-    "mhkv_configuration_set_id", None, mhkv_configuration, c_char_p
-)
+mhkv_configuration_destroy = _bind("mhkv_configuration_destroy", None, mhkv_configuration)
+mhkv_configuration_set_id = _bind("mhkv_configuration_set_id", None, mhkv_configuration, c_char_p)
 mhkv_configuration_set_directory = _bind(
     "mhkv_configuration_set_directory", None, mhkv_configuration, c_char_p
 )
@@ -254,6 +244,9 @@ mhkv_configuration_set_encryption = _bind(
 )
 mhkv_configuration_set_expected_capacity = _bind(
     "mhkv_configuration_set_expected_capacity", None, mhkv_configuration, c_size_t
+)
+mhkv_configuration_set_opportunistic_compaction = _bind(
+    "mhkv_configuration_set_opportunistic_compaction", None, mhkv_configuration, c_double
 )
 mhkv_configuration_set_recovery = _bind(
     "mhkv_configuration_set_recovery", None, mhkv_configuration, mhkv_recovery
@@ -285,9 +278,7 @@ mhkv_configuration_set_external_changes = _bind(
 
 # MARK: - Stores
 
-mhkv_store_open = _bind(
-    "mhkv_store_open", mhkv_status, mhkv_configuration, POINTER(mhkv_store)
-)
+mhkv_store_open = _bind("mhkv_store_open", mhkv_status, mhkv_configuration, POINTER(mhkv_store))
 mhkv_store_destroy = _bind("mhkv_store_destroy", None, mhkv_store)
 
 # MARK: - Writes
@@ -337,30 +328,20 @@ mhkv_store_set_strings = _bind(
 
 # MARK: - Reads
 
-mhkv_store_get_bool = _bind(
-    "mhkv_store_get_bool", c_bool, mhkv_store, c_char_p, _bool_out
-)
-mhkv_store_get_int32 = _bind(
-    "mhkv_store_get_int32", c_bool, mhkv_store, c_char_p, POINTER(c_int32)
-)
+mhkv_store_get_bool = _bind("mhkv_store_get_bool", c_bool, mhkv_store, c_char_p, _bool_out)
+mhkv_store_get_int32 = _bind("mhkv_store_get_int32", c_bool, mhkv_store, c_char_p, POINTER(c_int32))
 mhkv_store_get_uint32 = _bind(
     "mhkv_store_get_uint32", c_bool, mhkv_store, c_char_p, POINTER(c_uint32)
 )
-mhkv_store_get_int64 = _bind(
-    "mhkv_store_get_int64", c_bool, mhkv_store, c_char_p, POINTER(c_int64)
-)
+mhkv_store_get_int64 = _bind("mhkv_store_get_int64", c_bool, mhkv_store, c_char_p, POINTER(c_int64))
 mhkv_store_get_uint64 = _bind(
     "mhkv_store_get_uint64", c_bool, mhkv_store, c_char_p, POINTER(c_uint64)
 )
-mhkv_store_get_float = _bind(
-    "mhkv_store_get_float", c_bool, mhkv_store, c_char_p, POINTER(c_float)
-)
+mhkv_store_get_float = _bind("mhkv_store_get_float", c_bool, mhkv_store, c_char_p, POINTER(c_float))
 mhkv_store_get_double = _bind(
     "mhkv_store_get_double", c_bool, mhkv_store, c_char_p, POINTER(c_double)
 )
-mhkv_store_value_size = _bind(
-    "mhkv_store_value_size", c_bool, mhkv_store, c_char_p, _size_out
-)
+mhkv_store_value_size = _bind("mhkv_store_value_size", c_bool, mhkv_store, c_char_p, _size_out)
 mhkv_store_get_string = _bind(
     "mhkv_store_get_string", c_bool, mhkv_store, c_char_p, c_void_p, c_size_t, _size_out
 )
@@ -400,16 +381,10 @@ mhkv_store_keys_under = _bind(
 # MARK: - Removal
 
 mhkv_store_remove = _bind("mhkv_store_remove", c_bool, mhkv_store, c_char_p)
-mhkv_store_remove_many = _bind(
-    "mhkv_store_remove_many", None, mhkv_store, c_char_p, c_size_t
-)
-mhkv_store_remove_under = _bind(
-    "mhkv_store_remove_under", None, mhkv_store, c_char_p, c_char_p
-)
+mhkv_store_remove_many = _bind("mhkv_store_remove_many", None, mhkv_store, c_char_p, c_size_t)
+mhkv_store_remove_under = _bind("mhkv_store_remove_under", None, mhkv_store, c_char_p, c_char_p)
 mhkv_store_remove_all = _bind("mhkv_store_remove_all", None, mhkv_store, c_bool)
-mhkv_store_import_all = _bind(
-    "mhkv_store_import_all", c_size_t, mhkv_store, mhkv_store
-)
+mhkv_store_import_all = _bind("mhkv_store_import_all", c_size_t, mhkv_store, mhkv_store)
 
 # MARK: - Exclusive Access
 
@@ -421,9 +396,7 @@ mhkv_store_with_exclusive_lock = _bind(
     mhkv_locked_callback,
 )
 mhkv_store_lock_exclusive = _bind("mhkv_store_lock_exclusive", c_bool, mhkv_store)
-mhkv_store_unlock_exclusive = _bind(
-    "mhkv_store_unlock_exclusive", c_bool, mhkv_store
-)
+mhkv_store_unlock_exclusive = _bind("mhkv_store_unlock_exclusive", c_bool, mhkv_store)
 
 # MARK: - Changes
 
@@ -490,12 +463,8 @@ mhkv_store_used_byte_size = _bind("mhkv_store_used_byte_size", c_size_t, mhkv_st
 mhkv_store_trim = _bind("mhkv_store_trim", None, mhkv_store)
 mhkv_store_release_memory = _bind("mhkv_store_release_memory", None, mhkv_store)
 mhkv_store_sync = _bind("mhkv_store_sync", mhkv_status, mhkv_store)
-mhkv_store_is_expiry_enabled = _bind(
-    "mhkv_store_is_expiry_enabled", c_bool, mhkv_store
-)
-mhkv_store_disable_expiry = _bind(
-    "mhkv_store_disable_expiry", mhkv_status, mhkv_store
-)
+mhkv_store_is_expiry_enabled = _bind("mhkv_store_is_expiry_enabled", c_bool, mhkv_store)
+mhkv_store_disable_expiry = _bind("mhkv_store_disable_expiry", mhkv_status, mhkv_store)
 mhkv_store_rekey = _bind(
     "mhkv_store_rekey",
     mhkv_status,
@@ -504,21 +473,13 @@ mhkv_store_rekey = _bind(
     c_void_p,
     c_size_t,
 )
-mhkv_store_back_up = _bind(
-    "mhkv_store_back_up", mhkv_status, mhkv_store, c_char_p
-)
-mhkv_store_restore = _bind(
-    "mhkv_store_restore", mhkv_status, mhkv_store, c_char_p, _bool_out
-)
+mhkv_store_back_up = _bind("mhkv_store_back_up", mhkv_status, mhkv_store, c_char_p)
+mhkv_store_restore = _bind("mhkv_store_restore", mhkv_status, mhkv_store, c_char_p, _bool_out)
 
 # MARK: - Directories
 
-mhkv_directory_contains_store = _bind(
-    "mhkv_directory_contains_store", c_bool, c_char_p, c_char_p
-)
-mhkv_directory_is_store_valid = _bind(
-    "mhkv_directory_is_store_valid", c_bool, c_char_p, c_char_p
-)
+mhkv_directory_contains_store = _bind("mhkv_directory_contains_store", c_bool, c_char_p, c_char_p)
+mhkv_directory_is_store_valid = _bind("mhkv_directory_is_store_valid", c_bool, c_char_p, c_char_p)
 mhkv_directory_remove_store = _bind(
     "mhkv_directory_remove_store", mhkv_status, c_char_p, c_char_p, _bool_out
 )
@@ -551,9 +512,7 @@ mhkv_directory_restore_all_stores = _bind(
 # MARK: - Logging
 
 mhkv_log_minimum_level = _bind("mhkv_log_minimum_level", mhkv_log_level)
-mhkv_log_set_minimum_level = _bind(
-    "mhkv_log_set_minimum_level", None, mhkv_log_level
-)
+mhkv_log_set_minimum_level = _bind("mhkv_log_set_minimum_level", None, mhkv_log_level)
 mhkv_log_set_handler = _bind(
     "mhkv_log_set_handler",
     None,

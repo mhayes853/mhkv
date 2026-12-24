@@ -1,9 +1,9 @@
 # mhkv
 
-Python bindings for [mhkv](https://github.com/mhayes853/mhkv), a Swift
-implementation of [MMKV](https://github.com/Tencent/MMKV), Tencent's memory-mapped key-value store. The
-package reaches the store through the C interface of the Swift package, so a store written from
-Python can be read from Swift, and from an app that uses
+Python bindings for [mhkv](https://github.com/mhayes853/mhkv), a Swift implementation of
+[MMKV](https://github.com/Tencent/MMKV), Tencent's memory-mapped key-value store. The package
+reaches the store through the C interface of the Swift package, so a store written from Python can
+be read from Swift, and from an app that uses
 [react-native-mmkv](https://github.com/mrousavy/react-native-mmkv), without converting any data.
 It depends on nothing beyond the standard library.
 
@@ -92,8 +92,9 @@ reader = mhkv.open(dataclasses.replace(configuration, id="logs", read_only=True)
 ```
 
 The fields are `directory`, `mode`, `id`, `read_only`, `encryption`, `expected_capacity`,
-`recovery`, `compare_before_set`, `item_size_limit`, `file_protection` and `default_expiry`.
-`Configuration` documents each of them. The directory is created if it does not exist.
+`compaction`, `recovery`, `compare_before_set`, `item_size_limit`, `file_protection`,
+`default_expiry` and `external_changes`. `Configuration` documents each of them. The directory is
+created if it does not exist.
 
 Opening the same files twice in one process gives two `Store` objects over one underlying store.
 They share their contents and their listeners, and the configuration of the first to be opened
@@ -106,6 +107,24 @@ single-process store in a new temporary directory, so it starts empty:
 store = mhkv.open_temporary()
 store = mhkv.open(dataclasses.replace(Configuration.temporary(), mode=Mode.MULTI_PROCESS))
 ```
+
+### Compaction
+
+Overwriting or removing a value leaves its old bytes in the file. By default a store reclaims
+them when a write runs out of room, which holds up that write. `Compaction.opportunistic` also
+does it while the store is idle:
+
+```python
+from mhkv import Compaction
+
+mhkv.open(directory, mode=mode, compaction=Compaction.opportunistic())  # after 500 ms
+mhkv.open(directory, mode=mode, compaction=Compaction.opportunistic(timedelta(seconds=2)))
+mhkv.open(directory, mode=mode, compaction=Compaction.ON_DEMAND)  # the default
+```
+
+This can move the wait out of a burst of writes, at the cost of more writing to disk. It only
+happens when the file is nearly full, and does not shrink it: `trim()` does that. Read-only and
+multi-process stores ignore this option.
 
 ## Closing a store
 
@@ -132,7 +151,7 @@ To use the store again, open it again. That reads the files as they then are.
 
 Closing waits for the operations other threads have under way. It closes every `Store` over the
 same files in this process, since they share the open files. Their listeners are told once more,
-in a batch with no keys, because every value now reads as `None`, and are told nothing after that.
+in a `WholeStore` change, because every value now reads as `None`, and are told nothing after that.
 
 Letting go of the last reference to a `Store` frees its handle, but does not close the store:
 the files stay open, which is what keeps other `Store` objects over them working. A store that
@@ -603,17 +622,45 @@ subscription = store.subscribe(on_change)
 ```
 
 A listener is given one batch for each change to the store. An operation of this process is one
-change, and is one call, or everything a `locked()` block does, so a block that writes three keys is one batch of
-three, delivered after all three are written. `batch.keys` holds the keys that were set or
-removed, each once, and `key in batch` tests one.
+change, and is one call, or everything a `locked()` block does, so a block that writes three keys
+is one batch of three, delivered after all three are written.
 
-A batch with no keys says any key may have changed, so read again whatever you follow. That is
-the batch for closing, resuming, or restoring the store, and for a change by another process
-whose keys the store could not identify.
+`batch.kind` says what changed. A batch is only ever one kind of change:
 
-`batch.is_external` says another process, or another copy of MMKV, made the change. While it has
-listeners, a multi-process store watches for such changes by itself: it is notified of those made
-through mhkv, and looks for those of other writers every 250 ms.
+```python
+from mhkv import ExternalKeys, LocalKeys, WholeStore, WholeStoreReason
+
+
+def on_change(batch: ChangeBatch) -> None:
+    match batch.kind:
+        case LocalKeys(keys):  # set or removed here
+            upload(keys)
+        case ExternalKeys(keys):  # set or removed by another process
+            refresh(keys)
+        case WholeStore(WholeStoreReason.CLOSED):
+            stop()
+        case WholeStore(reason):  # any key may read differently
+            reload_everything()
+```
+
+A `WholeStore` change has a reason: `CLOSED`, `RESUMED`, `RESTORED_FROM_BACKUP`, or
+`EXTERNAL_CHANGE`, when another process changed keys the store could not identify.
+
+Two properties are for listeners that need less. `batch.keys` holds the keys that were set or
+removed, each once, and is empty for a `WholeStore` change. `batch.is_external` says another
+process, or another copy of MMKV, made the change.
+
+To ask whether a value may have changed, use `has_change_candidate` for a key and
+`has_change_candidates_under` for a prefix and the keys under it. Both are true for every
+`WholeStore` change, which `key in batch` is not, since that only looks at `batch.keys`:
+
+```python
+def on_change(batch: ChangeBatch) -> None:
+    if batch.has_change_candidate("token"):
+        sign_in(batch.get("token", str))
+    if batch.has_change_candidates_under("settings"):
+        reload_settings()
+```
 
 A batch is a copy, and can be kept after the listener returns. It holds no values: `batch.get`
 reads the store, as `store.get` does, and gives what the store holds when it is called.
@@ -623,8 +670,8 @@ one store hears a change made through another. It runs after the operation has r
 read and write the store.
 
 `key=` and `under=` narrow a listener to the operations that may have changed one key, or a
-prefix and the keys under it, with `batch.keys` narrowed to those. Every batch with no keys is
-delivered too, since any key may have changed:
+prefix and the keys under it, with the batch's keys narrowed to those. Every `WholeStore` change
+is delivered too, since any key may have changed:
 
 ```python
 store.subscribe(lambda batch: sign_out(), key="token")
@@ -640,10 +687,38 @@ store.observe("volume", float, lambda volume: player.set_volume(volume or 1.0))
 store.observe(VOLUME, player.set_volume)
 ```
 
-It runs whenever the key is written, even with the value it had, and on every batch with no keys, so
-it can be given the value it was last given. A value its converter cannot read goes to
+It runs whenever the key is written, even with the value it had, and on every `WholeStore` change,
+so it can be given the value it was last given. A value its converter cannot read goes to
 `on_error=` if one is passed. Without one, the error of the first read is raised from `observe`
 and nothing is subscribed, and the error of a later read goes to `sys.unraisablehook`.
+
+### Watching for external changes
+
+A store in `Mode.MULTI_PROCESS` watches for the changes of other processes by itself while it has
+listeners. `external_changes=` says how:
+
+```python
+from mhkv import ExternalChanges
+
+store = mhkv.open(
+    "/var/lib/app/mmkv",
+    mode=Mode.MULTI_PROCESS,
+    external_changes=ExternalChanges.polling(timedelta(seconds=1)),
+)
+```
+
+| Option | Hears of writes through mhkv | Hears of other writers |
+| --- | --- | --- |
+| `ExternalChanges.DEFAULT` | At once | Within 250 ms |
+| `ExternalChanges.NOTIFICATIONS_ONLY` | At once | When the store is next used or checked |
+| `ExternalChanges.polling(every)` | At once | Within `every` |
+| `ExternalChanges.polling(every, notifications=False)` | Within `every` | Within `every` |
+| `ExternalChanges.MANUAL` | When the store is next used or checked | The same |
+
+Whatever the option, every read and write notices external changes, and so does
+`store.check_for_external_changes()`. A process that opens the store with `MANUAL` or with
+`notifications=False` posts no notifications either, so others hear of its writes as they do of
+other writers'.
 
 ### Async iterators
 
@@ -662,8 +737,11 @@ async for volume in store.values(VOLUME):
 - The store is followed from the call, and not from the first `await`, so nothing that happens
   in between is missed.
 - A consumer of `changes()` that falls behind misses no key, but receives the batches that are
-  waiting as one, with each key once, or with no keys if any of them had none. A consumer of `values()` that falls behind skips to the
-  newest value.
+  waiting merged by kind: one `LocalKeys` batch and one `ExternalKeys` batch, each key once and in
+  the order it first changed, and one `WholeStore` batch for each reason. A waiting `WholeStore`
+  batch takes the place of waiting external keys. The merged batches arrive in the order the first
+  of each did.
+- A consumer of `values()` that falls behind skips to the newest value.
 - A value its converter cannot read is raised from the iteration of `values()`, which ends it.
 - Both end when the store is closed. `values()` produces nothing while the store is suspended.
 - The store is followed until the iterator is let go of, or its `aclose()` is awaited. One task
@@ -762,7 +840,7 @@ directory.restore_all_stores("/var/backups/mmkv")
 - The store's locks are held while its files are copied, so a backup holds every write that
   returned before it began, whichever process made it.
 - Restoring an open store reloads it. Every `Store` over it reads the restored values, and its
-  listeners are given a batch with no keys.
+  listeners are given a `WholeStore` change.
 - A copy that does not match its checksum is not restored, and `MMKVError` is raised with
   `Status.BACKUP_INVALID`.
 - Files are copied as they are. The backup of an encrypted store is encrypted with the same key.
@@ -848,9 +926,8 @@ call into the library, so one thread's read or write does not hold up the others
 
 A listener runs on the thread that made or noticed the change: the thread that called `set`, or
 for an external change, the thread whose read or write noticed it, or the library's own thread
-that watches for them. It runs with the interpreter
-lock held, as any Python code does. An async iterator hands its batches to the event loop it is
-consumed on.
+that watches for them. It runs with the interpreter lock held, as any Python code does. An async
+iterator hands its batches to the event loop it is consumed on.
 
 A store that more than one process has open must be opened in `Mode.MULTI_PROCESS` by all of
 them. That includes the workers of `multiprocessing`, each of which opens the store itself:
@@ -982,7 +1059,7 @@ uv run python hatch_build.py  # rebuilds the library into src/mhkv/_lib
 
 `uv sync` installs the package in editable form, which loads the library from
 `src/mhkv/_lib`. `python hatch_build.py` builds the library there, with
-`Scripts/build-c-library.sh`; run it again after a change to the Swift package. `uvx mypy` checks the types, and `uvx ruff check` and
-`uvx ruff format --check` the style, as the CI job does. The tests that read
-stores the Swift tests wrote run only when `MHKV_INTEROP_DIRECTORY` names the directory
-those tests wrote to, as the CI job does.
+`Scripts/build-c-library.sh`; run it again after a change to the Swift package. `uvx mypy` checks
+the types, and `uvx ruff check` and `uvx ruff format --check` the style, as the CI job does. The
+tests that read stores the Swift tests wrote run only when `MHKV_INTEROP_DIRECTORY` names the
+directory those tests wrote to, as the CI job does.

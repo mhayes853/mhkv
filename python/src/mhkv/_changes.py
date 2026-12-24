@@ -4,6 +4,7 @@ them."""
 from __future__ import annotations
 
 import asyncio
+import enum
 import threading
 import weakref
 from collections import deque
@@ -52,11 +53,7 @@ def _change(context: int | None, batch: Any) -> None:
     if subscription is None or subscription._cancelled:
         return
     # The batch and its keys are only valid until this returns, so both are copied.
-    contents = batch.contents
-    keys = tuple(
-        contents.keys[index].decode("utf-8", "replace") for index in range(contents.key_count)
-    )
-    subscription._deliver(keys, bool(contents.is_external))
+    subscription._deliver(_kind_of(batch.contents))
 
 
 def _integrity_failure(context: int | None, id: bytes, kind: int) -> None:
@@ -185,8 +182,8 @@ def subscribe_to_changes(
     if key is not None and under is not None:
         raise TypeError("A subscription follows a key or the keys under a prefix, and not both.")
 
-    def deliver(keys: tuple[str, ...], is_external: bool) -> None:
-        on_change(ChangeBatch(store, keys, is_external))
+    def deliver(kind: ChangeKind) -> None:
+        on_change(ChangeBatch(store, kind))
 
     handle = store._handle
     if key is not None:
@@ -213,6 +210,80 @@ def subscribe_to_integrity_failures(deliver: Callable[[str, int], object]) -> Su
 
 
 @final
+class WholeStoreReason(enum.IntEnum):
+    """Why any key of a store may read differently, in a `WholeStore` change."""
+
+    #: Another process, or another copy of MMKV in this process, changed keys the store could
+    #: not identify. A reason this version has no name for is this one too.
+    EXTERNAL_CHANGE = _raw.MHKV_WHOLE_STORE_REASON_EXTERNAL_CHANGE
+    #: The store was resumed. Reads were turned away while it was suspended, and another process
+    #: may have changed it in the meantime.
+    RESUMED = _raw.MHKV_WHOLE_STORE_REASON_RESUMED
+    #: The store was overwritten with its copy in a backup.
+    RESTORED_FROM_BACKUP = _raw.MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP
+    #: The store was closed, so every value now reads as missing. This is the last batch a
+    #: listener is given.
+    CLOSED = _raw.MHKV_WHOLE_STORE_REASON_CLOSED
+
+    @property
+    def is_external(self) -> bool:
+        """Whether the reason is a change from outside this package: `EXTERNAL_CHANGE` and
+        `RESUMED`."""
+        return self in (WholeStoreReason.EXTERNAL_CHANGE, WholeStoreReason.RESUMED)
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class LocalKeys:
+    """One operation set or removed these keys, through this package, in this process."""
+
+    #: The keys, each once, in the order they first changed.
+    keys: tuple[str, ...]
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class ExternalKeys:
+    """Another process, or another copy of MMKV in this process, set or removed these keys.
+
+    They are the keys that may read differently: every key the other process wrote since the
+    store last looked, or, when it rewrote the whole file, every key whose value is now
+    different.
+    """
+
+    #: The keys, each once.
+    keys: tuple[str, ...]
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class WholeStore:
+    """Any key may read differently, and the store cannot say which."""
+
+    #: Why.
+    reason: WholeStoreReason
+
+
+#: What a `ChangeBatch` changed.
+type ChangeKind = LocalKeys | ExternalKeys | WholeStore
+
+
+def _kind_of(contents: Any) -> ChangeKind:
+    """What a `mhkv_change_batch` says changed. A kind or a reason a later version of the
+    library added is taken to mean that any key may have changed from outside."""
+    kind = contents.kind
+    if kind in (_raw.MHKV_CHANGE_LOCAL_KEYS, _raw.MHKV_CHANGE_EXTERNAL_KEYS):
+        keys = tuple(
+            contents.keys[index].decode("utf-8", "replace") for index in range(contents.key_count)
+        )
+        return LocalKeys(keys) if kind == _raw.MHKV_CHANGE_LOCAL_KEYS else ExternalKeys(keys)
+    reason = contents.whole_store_reason
+    return WholeStore(
+        WholeStoreReason(reason) if reason in WholeStoreReason else WholeStoreReason.EXTERNAL_CHANGE
+    )
+
+
+@final
 @dataclass(frozen=True, slots=True)
 class ChangeBatch:
     """One change to a store: what one operation set or removed here, what another process
@@ -220,7 +291,21 @@ class ChangeBatch:
 
     An operation is one call, such as `Store.remove_under`, or everything a `Store.locked`
     block does, so a block that writes three keys is one batch of three, delivered after
-    all three are written.
+    all three are written. A batch is only ever one kind of change::
+
+        def on_change(batch: ChangeBatch) -> None:
+            match batch.kind:
+                case LocalKeys(keys):
+                    upload(keys)
+                case ExternalKeys(keys):
+                    refresh(keys)
+                case WholeStore(WholeStoreReason.CLOSED):
+                    stop()
+                case WholeStore():
+                    reload_everything()
+
+    An operation that notices another process's changes before making its own is reported as
+    two batches: the external one first, and then its own.
 
     A batch is a copy, so it can be kept after the listener returns. It holds no values:
     `get` reads the store, and gives what the store holds when it is called, which is what
@@ -229,18 +314,49 @@ class ChangeBatch:
 
     #: The store that changed.
     store: Store
-    #: The keys that were set or removed, here or by another process, each once. For a
-    #: subscription to a key or a prefix, only the keys it follows. It is empty when any key
-    #: may have changed: when the store was closed, resumed, or restored from a backup, or when
-    #: another process changed keys the store could not identify.
-    keys: tuple[str, ...]
-    #: Whether the change came from another process, or another copy of MMKV in this process,
-    #: and not through this package. Resuming a store counts, since another process may have
-    #: changed it in the meantime.
-    is_external: bool
+    #: What changed: `LocalKeys`, `ExternalKeys` or `WholeStore`. For a subscription to a key
+    #: or a prefix, it names only the keys that subscription follows.
+    kind: ChangeKind
+
+    @property
+    def keys(self) -> tuple[str, ...]:
+        """The keys that were set or removed, here or by another process, each once. It is
+        empty for a `WholeStore` change, after which any key may read differently."""
+        kind = self.kind
+        return () if isinstance(kind, WholeStore) else kind.keys
+
+    @property
+    def is_external(self) -> bool:
+        """Whether the change came from another process, or another copy of MMKV in this
+        process, and not through this package. Resuming a store counts, since another process
+        may have changed it in the meantime."""
+        kind = self.kind
+        if isinstance(kind, WholeStore):
+            return kind.reason.is_external
+        return isinstance(kind, ExternalKeys)
+
+    def has_change_candidate(self, key: str | Key[Any], /) -> bool:
+        """Whether this batch may have changed the value of `key`, a string or a typed key: it
+        names `key`, or it is a `WholeStore` change."""
+        return isinstance(self.kind, WholeStore) or key in self
+
+    def has_change_candidates_under(self, prefix: str, /, *, separator: str = ".") -> bool:
+        """Whether this batch may have changed the value of `prefix` or of any key under it: it
+        names such a key, or it is a `WholeStore` change.
+
+        A key is under `prefix` when it starts with `prefix` and then `separator`, as for
+        `Store.subscribe`. An empty `prefix` has every key under it.
+        """
+        if isinstance(self.kind, WholeStore):
+            return True
+        start = prefix + separator if prefix else ""
+        return any(
+            key == prefix or (key.startswith(start) and len(key) > len(start)) for key in self.keys
+        )
 
     def __contains__(self, key: object, /) -> bool:
-        """Whether `key`, a string or a typed key, is among `keys`."""
+        """Whether `key`, a string or a typed key, is among `keys`. It is not among those of a
+        `WholeStore` change, which may have changed it: see `has_change_candidate`."""
         return (key.name if isinstance(key, Key) else key) in self.keys
 
     @overload
@@ -348,45 +464,80 @@ class _Follower:
         self._wakeup.set()
 
 
+class ChangeQueue:
+    """Changes waiting to be delivered, merged so that at most one batch of each kind waits.
+
+    Waiting local keys become one batch, and waiting external keys another, each with its keys
+    once, in the order they first changed. A whole-store change waits once for each reason, and
+    makes the external keys that wait with it redundant, since it already says any key may have
+    changed. Local keys are never dropped, so a consumer always learns of each key this process
+    wrote. The batches keep the order in which the first of each was added.
+
+    These are the rules of `MMKVStore.changes` in Swift.
+    """
+
+    __slots__ = ("_batches", "_keys")
+
+    def __init__(self) -> None:
+        #: The waiting batches in order: a class that names keys, or a whole-store change.
+        self._batches: list[type[LocalKeys] | type[ExternalKeys] | WholeStore] = []
+        #: The keys of the classes in `_batches`. A dict keeps each once, in the order added.
+        self._keys: dict[type[LocalKeys] | type[ExternalKeys], dict[str, None]] = {}
+
+    def add(self, kind: ChangeKind) -> None:
+        if isinstance(kind, WholeStore):
+            if kind not in self._batches:
+                if self._keys.pop(ExternalKeys, None) is not None:
+                    self._batches.remove(ExternalKeys)
+                self._batches.append(kind)
+            return
+        if not kind.keys:
+            return
+        cls = type(kind)
+        if cls is ExternalKeys and any(isinstance(batch, WholeStore) for batch in self._batches):
+            return
+        if cls not in self._keys:
+            self._keys[cls] = {}
+            self._batches.append(cls)
+        self._keys[cls].update(dict.fromkeys(kind.keys))
+
+    def remove_first(self) -> ChangeKind | None:
+        """Removes and returns the batch that has waited longest."""
+        if not self._batches:
+            return None
+        batch = self._batches.pop(0)
+        return batch if isinstance(batch, WholeStore) else batch(tuple(self._keys.pop(batch)))
+
+
 class Changes(_Follower):
     """The async iterator `Store.changes` returns."""
 
-    __slots__ = ("_has_closed", "_is_external", "_is_whole_store", "_keys", "_lock")
+    __slots__ = ("_has_closed", "_lock", "_queue")
 
     def __init__(
         self, store: Store, key: str | Key[Any] | None, under: str | None, separator: str
     ) -> None:
         self._lock = threading.Lock()
-        # A dict for the keys, which keeps each once and in the order it first changed.
-        self._keys: dict[str, None] = {}
-        self._is_external = False
-        self._is_whole_store = False
+        self._queue = ChangeQueue()
         self._has_closed = False
         super().__init__(store, key, under, separator)
         if store.closed:
             self._has_closed = True
 
     def _add(self, batch: ChangeBatch) -> None:
-        # A closed store tells its listeners so once, and nothing after that.
-        has_closed = self._store.closed
         with self._lock:
-            self._keys.update(dict.fromkeys(batch.keys))
-            self._is_whole_store = self._is_whole_store or not batch.keys
-            self._is_external = self._is_external or batch.is_external
-            self._has_closed = self._has_closed or has_closed
+            self._queue.add(batch.kind)
+            # A closed store tells its listeners so once, and nothing after that.
+            if batch.kind == WholeStore(WholeStoreReason.CLOSED):
+                self._has_closed = True
 
     async def __anext__(self) -> ChangeBatch:
         while not self._subscription.cancelled:
             with self._lock:
-                keys, self._keys = tuple(self._keys), {}
-                is_external, self._is_external = self._is_external, False
-                is_whole_store, self._is_whole_store = self._is_whole_store, False
+                kind = self._queue.remove_first()
                 has_closed = self._has_closed
-            if is_whole_store:
-                # Naming some keys would say that the others have not changed.
-                return ChangeBatch(self._store, (), is_external)
-            if keys:
-                return ChangeBatch(self._store, keys, is_external)
+            if kind is not None:
+                return ChangeBatch(self._store, kind)
             if has_closed:
                 self._subscription.cancel()
                 break

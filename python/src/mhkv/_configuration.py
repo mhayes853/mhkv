@@ -266,6 +266,160 @@ def expiry_bits(expiry: ExpiryLike | None) -> int:
     return int(_raw.mhkv_expiry_at(expiry._seconds))
 
 
+def _interval_seconds(interval: timedelta) -> float:
+    if not isinstance(interval, timedelta):
+        raise TypeError(f"A timedelta was expected, and not {type(interval).__name__!r}.")
+    return interval.total_seconds()
+
+
+@final
+@dataclass(frozen=True, slots=True, init=False, repr=False)
+class ExternalChanges:
+    """How a multi-process store watches for changes made by another process, or another copy
+    of MMKV in this process.
+
+    ::
+
+        store = mhkv.open(
+            directory,
+            mode=Mode.MULTI_PROCESS,
+            external_changes=ExternalChanges.polling(timedelta(seconds=1)),
+        )
+
+    A store watches only while it has a listener, and not while it is suspended. Whatever this
+    says, reads and writes always notice external changes, and so does
+    `Store.check_for_external_changes`. A single-process store ignores this option.
+    """
+
+    #: Notifications between processes that use mhkv, and a look every 250 ms for changes by
+    #: other writers.
+    DEFAULT: ClassVar[ExternalChanges]
+    #: Notifications between processes that use mhkv, and no looking for other writers.
+    NOTIFICATIONS_ONLY: ClassVar[ExternalChanges]
+    #: No watching. Changes are noticed by reads, by writes, and by
+    #: `Store.check_for_external_changes`.
+    MANUAL: ClassVar[ExternalChanges]
+
+    _kind: Literal["default", "notifications_only", "polling", "manual"]
+    _seconds: float
+    _notifications: bool
+
+    def __init__(self) -> None:
+        raise TypeError(
+            "Make an ExternalChanges with ExternalChanges.polling, or use one of its constants."
+        )
+
+    @classmethod
+    def _make(
+        cls,
+        kind: Literal["default", "notifications_only", "polling", "manual"],
+        seconds: float = 0.0,
+        notifications: bool = True,
+    ) -> ExternalChanges:
+        self = object.__new__(cls)
+        object.__setattr__(self, "_kind", kind)
+        object.__setattr__(self, "_seconds", seconds)
+        object.__setattr__(self, "_notifications", notifications)
+        return self
+
+    @staticmethod
+    def polling(every: timedelta, *, notifications: bool = True) -> ExternalChanges:
+        """Looks for changes every `every`, and unless `notifications` is false also posts and
+        listens for notifications between processes that use mhkv.
+
+        An interval shorter than a millisecond is one millisecond. One that is not positive is
+        reported when the store is opened, as an `MMKVError` with the status
+        `Status.INVALID_ARGUMENT`.
+        """
+        return ExternalChanges._make("polling", _interval_seconds(every), bool(notifications))
+
+    def __repr__(self) -> str:
+        if self._kind != "polling":
+            return f"ExternalChanges.{self._kind.upper()}"
+        every = timedelta(seconds=self._seconds)
+        return f"ExternalChanges.polling({every!r}, notifications={self._notifications!r})"
+
+
+ExternalChanges.DEFAULT = ExternalChanges._make("default")
+ExternalChanges.NOTIFICATIONS_ONLY = ExternalChanges._make("notifications_only")
+ExternalChanges.MANUAL = ExternalChanges._make("manual", notifications=False)
+
+
+def external_changes_bits(external_changes: ExternalChanges) -> int:
+    """The `mhkv_external_changes` of an `ExternalChanges`, whose bits are private to the
+    library, as those of an expiry are."""
+    if not isinstance(external_changes, ExternalChanges):
+        raise TypeError(
+            "external_changes must be an ExternalChanges, and not "
+            f"{type(external_changes).__name__!r}."
+        )
+    match external_changes._kind:
+        case "default":
+            return _raw.MHKV_EXTERNAL_CHANGES_DEFAULT
+        case "notifications_only":
+            return int(_raw.mhkv_external_changes_notifications_only())
+        case "manual":
+            return int(_raw.mhkv_external_changes_manual())
+        case "polling":
+            return int(
+                _raw.mhkv_external_changes_polling(
+                    external_changes._seconds, external_changes._notifications
+                )
+            )
+
+
+@final
+@dataclass(frozen=True, slots=True, init=False, repr=False)
+class Compaction:
+    """When a store reclaims the space that overwritten and removed values leave in its file.
+
+    ::
+
+        store = mhkv.open(directory, mode=mode, compaction=Compaction.opportunistic())
+
+    Every store compacts when a write runs out of room, which holds up that write.
+    Opportunistic compaction also does it while the store is idle, which can move the wait out
+    of a burst of writes at the cost of more writing to disk. Read-only and multi-process stores
+    ignore it.
+
+    It is immutable and hashable, and two are equal when they say the same thing.
+    """
+
+    #: Compact only when a write runs out of room.
+    ON_DEMAND: ClassVar[Compaction]
+
+    #: How long the store is idle first, or `None` for `ON_DEMAND`.
+    _idle_seconds: float | None
+
+    def __init__(self) -> None:
+        raise TypeError("Make a Compaction with Compaction.opportunistic or Compaction.ON_DEMAND.")
+
+    @classmethod
+    def _make(cls, idle_seconds: float | None) -> Compaction:
+        self = object.__new__(cls)
+        object.__setattr__(self, "_idle_seconds", idle_seconds)
+        return self
+
+    @staticmethod
+    def opportunistic(after: timedelta = timedelta(milliseconds=500)) -> Compaction:
+        """Also tries to compact a nearly full store once it has been idle for `after`, without
+        shrinking its file. Reads and writes that arrive meanwhile wait for it to finish.
+
+        An interval shorter than a millisecond is one millisecond. One that is not positive is
+        reported when the store is opened, as an `MMKVError` with the status
+        `Status.INVALID_ARGUMENT`.
+        """
+        return Compaction._make(_interval_seconds(after))
+
+    def __repr__(self) -> str:
+        if self._idle_seconds is None:
+            return "Compaction.ON_DEMAND"
+        return f"Compaction.opportunistic({timedelta(seconds=self._idle_seconds)!r})"
+
+
+Compaction.ON_DEMAND = Compaction._make(None)
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Configuration:
     """Which store to open, and how to open it.
@@ -300,6 +454,8 @@ class Configuration:
     encryption: Encryption | None = None
     #: The size in bytes to create the store's file with. Zero uses one memory page.
     expected_capacity: int = 0
+    #: When to reclaim the space left by overwritten and removed values.
+    compaction: Compaction = Compaction.ON_DEMAND
     #: What to do when the store's file fails its integrity check.
     recovery: Recovery = Recovery.DISCARD
     #: Whether a write is skipped when the key already holds an identical value, which keeps
@@ -314,6 +470,9 @@ class Configuration:
     #: the `Store` that is opened and not to its files, so it applies to that store's writes
     #: alone, and values that are already stored keep the expiry they were written with.
     default_expiry: ExpiryLike = Expiry.NEVER
+    #: How a multi-process store watches for changes made by another process. Single-process
+    #: stores ignore it.
+    external_changes: ExternalChanges = ExternalChanges.DEFAULT
 
     @classmethod
     def temporary(cls, *, id: StoreID | str = StoreID.DEFAULT) -> Self:
@@ -325,9 +484,7 @@ class Configuration:
         """
         handle = _raw.mhkv_configuration_create_temporary()
         try:
-            directory = _raw.read_sized(
-                _raw.mhkv_configuration_directory, handle, terminated=True
-            )
+            directory = _raw.read_sized(_raw.mhkv_configuration_directory, handle, terminated=True)
         finally:
             _raw.mhkv_configuration_destroy(handle)
         assert directory is not None
@@ -343,11 +500,13 @@ class Options(TypedDict, total=False):
     read_only: bool
     encryption: Encryption | None
     expected_capacity: int
+    compaction: Compaction
     recovery: Recovery
     compare_before_set: bool
     item_size_limit: int | None
     file_protection: FileProtection
     default_expiry: ExpiryLike
+    external_changes: ExternalChanges
 
 
 def make_configuration_handle(configuration: Configuration) -> int:
@@ -367,6 +526,13 @@ def make_configuration_handle(configuration: Configuration) -> int:
         _raw.mhkv_configuration_set_expected_capacity(
             handle, _size(configuration.expected_capacity, "expected_capacity")
         )
+        compaction = configuration.compaction
+        if not isinstance(compaction, Compaction):
+            raise TypeError(
+                f"compaction must be a Compaction, and not {type(compaction).__name__!r}."
+            )
+        if compaction._idle_seconds is not None:
+            _raw.mhkv_configuration_set_opportunistic_compaction(handle, compaction._idle_seconds)
         _raw.mhkv_configuration_set_recovery(handle, int(configuration.recovery))
         _raw.mhkv_configuration_set_file_protection(handle, int(configuration.file_protection))
         _raw.mhkv_configuration_set_compare_before_set(
@@ -378,6 +544,9 @@ def make_configuration_handle(configuration: Configuration) -> int:
         )
         _raw.mhkv_configuration_set_default_expiry(
             handle, expiry_bits(configuration.default_expiry)
+        )
+        _raw.mhkv_configuration_set_external_changes(
+            handle, external_changes_bits(configuration.external_changes)
         )
     except BaseException:
         _raw.mhkv_configuration_destroy(handle)

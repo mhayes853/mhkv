@@ -18,7 +18,19 @@ from uuid import uuid4
 import pytest
 
 import mhkv
-from mhkv import ChangeBatch, Key, Mode, Store, Subscription
+from mhkv import (
+    ChangeBatch,
+    ExternalKeys,
+    Key,
+    LocalKeys,
+    Mode,
+    Store,
+    Subscription,
+    WholeStore,
+    WholeStoreReason,
+    _changes,
+    _raw,
+)
 
 TIMEOUT = 5.0
 
@@ -342,12 +354,164 @@ def test_a_batch_equals_one_made_with_the_same_contents(store: Store) -> None:
     with store.subscribe(batches.append):
         store.set("a", 1)
 
-    assert batches == [ChangeBatch(store, ("a",), False)]
+    assert batches == [ChangeBatch(store, LocalKeys(("a",)))]
 
 
 def test_a_change_batch_is_not_made_by_calling_its_class() -> None:
     with pytest.raises(TypeError):
         ChangeBatch()
+
+
+@pytest.mark.parametrize("reason", WholeStoreReason)
+def test_only_an_external_change_and_a_resume_are_external_reasons(
+    store: Store, reason: WholeStoreReason
+) -> None:
+    batch = ChangeBatch(store, WholeStore(reason))
+    assert batch.keys == ()
+    assert batch.is_external is (
+        reason in (WholeStoreReason.EXTERNAL_CHANGE, WholeStoreReason.RESUMED)
+    )
+
+
+def test_an_operations_batch_holds_local_keys(store: Store) -> None:
+    batches: list[ChangeBatch] = []
+    with store.subscribe(batches.append), store.locked():
+        store.set("b", 1)
+        store.set("a", 1)
+        store.set("b", 2)
+
+    assert [batch.kind for batch in batches] == [LocalKeys(("b", "a"))]
+
+
+def test_another_processs_batch_holds_external_keys(multi_process: Store) -> None:
+    batches: list[ChangeBatch] = []
+    with multi_process.subscribe(batches.append):
+        write_from_another_process(multi_process, "username", "blob")
+        wait_for_a_batch(multi_process, batches)
+
+    assert [batch.kind for batch in batches] == [ExternalKeys(("username",))]
+
+
+def test_a_batch_that_may_have_changed_any_key_says_why(
+    multi_process: Store, tmp_path: Path
+) -> None:
+    multi_process.back_up(tmp_path / "backup")
+    batches: list[ChangeBatch] = []
+    subscription = multi_process.subscribe(batches.append)
+    multi_process.suspend()
+    multi_process.resume()
+    multi_process.restore(tmp_path / "backup")
+    multi_process.close()
+
+    assert [batch.kind for batch in batches] == [
+        WholeStore(WholeStoreReason.RESUMED),
+        WholeStore(WholeStoreReason.RESTORED_FROM_BACKUP),
+        WholeStore(WholeStoreReason.CLOSED),
+    ]
+    subscription.cancel()
+
+
+def test_a_kind_is_matched_by_its_class_and_reason(store: Store) -> None:
+    def describe(batch: ChangeBatch) -> str:
+        match batch.kind:
+            case LocalKeys(keys):
+                return f"local {keys}"
+            case ExternalKeys(keys):
+                return f"external {keys}"
+            case WholeStore(WholeStoreReason.CLOSED):
+                return "closed"
+            case WholeStore(reason):
+                return f"whole {reason.name}"
+
+    kinds = [
+        LocalKeys(("a",)),
+        ExternalKeys(("b",)),
+        WholeStore(WholeStoreReason.CLOSED),
+        WholeStore(WholeStoreReason.RESUMED),
+    ]
+    assert [describe(ChangeBatch(store, kind)) for kind in kinds] == [
+        "local ('a',)",
+        "external ('b',)",
+        "closed",
+        "whole RESUMED",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("kind", "reason"),
+    [(_raw.MHKV_CHANGE_WHOLE_STORE, 99), (99, _raw.MHKV_WHOLE_STORE_REASON_NONE)],
+)
+def test_a_kind_or_reason_of_a_later_library_is_an_external_change(kind: int, reason: int) -> None:
+    contents = _raw.mhkv_change_batch(kind, reason, False, None, 0)
+    assert _changes._kind_of(contents) == WholeStore(WholeStoreReason.EXTERNAL_CHANGE)
+
+
+@pytest.mark.parametrize("make", [LocalKeys, ExternalKeys])
+def test_a_batch_has_change_candidates_for_the_keys_it_names(
+    store: Store, make: type[LocalKeys] | type[ExternalKeys]
+) -> None:
+    batch = ChangeBatch(store, make(("settings.theme", "token")))
+
+    assert batch.has_change_candidate("token")
+    assert batch.has_change_candidate(Key("token", str))
+    assert not batch.has_change_candidate("settings")
+
+    assert batch.has_change_candidates_under("settings")
+    assert batch.has_change_candidates_under("token")
+    assert batch.has_change_candidates_under("")
+    assert not batch.has_change_candidates_under("sett")
+    assert not batch.has_change_candidates_under("settings", separator="/")
+
+
+@pytest.mark.parametrize("reason", WholeStoreReason)
+def test_every_key_is_a_change_candidate_of_a_whole_store_change(
+    store: Store, reason: WholeStoreReason
+) -> None:
+    batch = ChangeBatch(store, WholeStore(reason))
+    assert batch.has_change_candidate("anything")
+    assert batch.has_change_candidates_under("any")
+    assert "anything" not in batch
+
+
+@pytest.mark.parametrize(
+    ("key", "prefix", "separator"),
+    [
+        ("a", "a", "."),
+        ("a.b", "a", "."),
+        ("a.", "a", "."),
+        ("ab", "a", "."),
+        ("a/b", "a", "/"),
+        ("a", "", "."),
+        ("a.b.c", "a.b", "."),
+        ("a", "a.b", "."),
+        ("ab", "a", ""),
+        ("a", "a", ""),
+        ("\u00e9.x", "\u00e9", "."),
+    ],
+)
+def test_change_candidates_are_those_the_library_finds(
+    store: Store, key: str, prefix: str, separator: str
+) -> None:
+    raw: list[bool] = []
+
+    def on_change(context: int | None, batch: Any) -> None:
+        raw.append(
+            _raw.mhkv_change_batch_has_change_candidates_under(
+                batch, prefix.encode(), separator.encode()
+            )
+        )
+
+    callback = _raw.mhkv_change_callback(on_change)
+    handle = _raw.mhkv_store_subscribe(store._handle, None, callback, _raw.mhkv_context_release())
+    batches: list[ChangeBatch] = []
+    with store.subscribe(batches.append):
+        store.set(key, 1)
+    _raw.mhkv_subscription_cancel(handle)
+
+    assert [
+        batch.has_change_candidates_under(prefix, separator=separator) for batch in batches
+    ] == raw
+    assert len(raw) == 1
 
 
 # MARK: - Listeners

@@ -5,17 +5,26 @@ from __future__ import annotations
 import dataclasses
 import mmap
 import os
+import subprocess
+import sys
+import threading
+import time
 from collections.abc import Callable, Iterator
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
 import mhkv
 from mhkv import (
+    ChangeBatch,
     Cipher,
+    Compaction,
     Configuration,
     Directory,
     Encryption,
+    ExternalChanges,
+    ExternalKeys,
     FileProtection,
     MMKVError,
     Mode,
@@ -552,6 +561,180 @@ def test_an_unknown_file_protection_fails_the_open_with_invalid_argument(
     assert caught.value.status is Status.INVALID_ARGUMENT
 
 
+# MARK: - Compaction
+
+
+def fill(store: Store) -> int:
+    """Overwrites one value until most of the file can be reclaimed, and returns its size."""
+    size = store.byte_size
+    for byte in range(5):
+        assert store.set("key", bytes([byte]) * (size // 6))
+    assert store.used_byte_size > size // 2
+    return size
+
+
+def test_an_opportunistic_store_reclaims_space_while_it_is_idle(
+    tmp_path: Path, closing: Closing
+) -> None:
+    compaction = Compaction.opportunistic(timedelta(milliseconds=10))
+    idle = closing(mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, id="idle", compaction=compaction))
+    on_demand = closing(mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, id="on-demand"))
+    size = fill(idle)
+    fill(on_demand)
+
+    deadline = time.monotonic() + 10
+    while idle.used_byte_size > size // 2 and time.monotonic() < deadline:
+        time.sleep(0.05)
+
+    assert idle.used_byte_size < size // 2
+    assert idle.byte_size == size
+    assert idle.get("key", bytes) == bytes([4]) * (size // 6)
+    assert on_demand.used_byte_size > size // 2
+
+
+@pytest.mark.parametrize("compaction", [Compaction.ON_DEMAND, Compaction.opportunistic()])
+def test_a_store_opens_with_each_compaction(
+    tmp_path: Path, closing: Closing, compaction: Compaction
+) -> None:
+    store = closing(mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, compaction=compaction))
+    assert store.set("name", "blob")
+    assert store.get("name", str) == "blob"
+
+
+@pytest.mark.parametrize("after", [timedelta(0), timedelta(seconds=-1)])
+def test_an_idle_interval_that_is_not_positive_fails_the_open(
+    tmp_path: Path, after: timedelta
+) -> None:
+    with pytest.raises(MMKVError) as caught:
+        mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, compaction=Compaction.opportunistic(after))
+    assert caught.value.status is Status.INVALID_ARGUMENT
+
+
+def test_compaction_is_a_value() -> None:
+    assert Compaction.opportunistic() == Compaction.opportunistic(timedelta(milliseconds=500))
+    assert Compaction.opportunistic() != Compaction.ON_DEMAND
+    assert repr(Compaction.ON_DEMAND) == "Compaction.ON_DEMAND"
+    assert repr(Compaction.opportunistic()) == (
+        "Compaction.opportunistic(datetime.timedelta(microseconds=500000))"
+    )
+    with pytest.raises(TypeError):
+        Compaction()
+    with pytest.raises(TypeError):
+        Compaction.opportunistic(0.5)  # type: ignore[arg-type]
+
+
+def test_a_compaction_that_is_not_one_raises_type_error(tmp_path: Path) -> None:
+    with pytest.raises(TypeError):
+        mhkv.open(tmp_path, mode=Mode.SINGLE_PROCESS, compaction=0.5)  # type: ignore[call-overload]
+
+
+# MARK: - External changes
+
+
+def write_from_another_process(directory: Path) -> None:
+    code = (
+        "import sys, mhkv\n"
+        "store = mhkv.open(sys.argv[1], mode=mhkv.Mode.MULTI_PROCESS)\n"
+        "assert store.set('name', 'blob')\n"
+        "store.close()\n"
+    )
+    subprocess.run([sys.executable, "-c", code, str(directory)], check=True, timeout=60)
+
+
+@pytest.mark.parametrize(
+    "external_changes",
+    [
+        ExternalChanges.DEFAULT,
+        ExternalChanges.NOTIFICATIONS_ONLY,
+        ExternalChanges.polling(timedelta(milliseconds=20)),
+        ExternalChanges.polling(timedelta(milliseconds=20), notifications=False),
+        # A poll that would come too late, so that it is the notification that is heard.
+        ExternalChanges.polling(timedelta(hours=1)),
+    ],
+    ids=repr,
+)
+def test_a_store_that_watches_hears_of_another_process(
+    tmp_path: Path, closing: Closing, external_changes: ExternalChanges
+) -> None:
+    store = closing(mhkv.open(tmp_path, mode=Mode.MULTI_PROCESS, external_changes=external_changes))
+    store.set("opened", True)
+    batches: list[ChangeBatch] = []
+    heard = threading.Event()
+
+    def on_change(batch: ChangeBatch) -> None:
+        batches.append(batch)
+        heard.set()
+
+    with store.subscribe(on_change):
+        write_from_another_process(tmp_path)
+        assert heard.wait(10)
+    assert [batch.kind for batch in batches] == [ExternalKeys(("name",))]
+
+
+@pytest.mark.parametrize(
+    "external_changes",
+    [
+        ExternalChanges.MANUAL,
+        # Without notifications, the store waits for its next poll.
+        ExternalChanges.polling(timedelta(hours=1), notifications=False),
+    ],
+    ids=repr,
+)
+def test_a_store_that_does_not_watch_hears_of_another_process_once_it_checks(
+    tmp_path: Path, closing: Closing, external_changes: ExternalChanges
+) -> None:
+    store = closing(mhkv.open(tmp_path, mode=Mode.MULTI_PROCESS, external_changes=external_changes))
+    store.set("opened", True)
+    batches: list[ChangeBatch] = []
+    with store.subscribe(batches.append):
+        write_from_another_process(tmp_path)
+        time.sleep(1)
+        assert batches == []
+
+        store.check_for_external_changes()
+        assert [batch.kind for batch in batches] == [ExternalKeys(("name",))]
+
+
+@pytest.mark.parametrize("every", [timedelta(0), timedelta(seconds=-1)])
+def test_a_polling_interval_that_is_not_positive_fails_the_open(
+    tmp_path: Path, every: timedelta
+) -> None:
+    with pytest.raises(MMKVError) as caught:
+        mhkv.open(
+            tmp_path, mode=Mode.MULTI_PROCESS, external_changes=ExternalChanges.polling(every)
+        )
+    assert caught.value.status is Status.INVALID_ARGUMENT
+
+
+@pytest.mark.parametrize("every", [timedelta(microseconds=1), timedelta.max])
+def test_any_positive_polling_interval_opens(
+    tmp_path: Path, closing: Closing, every: timedelta
+) -> None:
+    external_changes = ExternalChanges.polling(every)
+    store = closing(mhkv.open(tmp_path, mode=Mode.MULTI_PROCESS, external_changes=external_changes))
+    assert store.set("name", "blob")
+
+
+def test_external_changes_is_a_value() -> None:
+    second = timedelta(seconds=1)
+    assert ExternalChanges.polling(second) == ExternalChanges.polling(second, notifications=True)
+    assert ExternalChanges.polling(second) != ExternalChanges.polling(second, notifications=False)
+    assert ExternalChanges.MANUAL != ExternalChanges.NOTIFICATIONS_ONLY
+    assert repr(ExternalChanges.NOTIFICATIONS_ONLY) == "ExternalChanges.NOTIFICATIONS_ONLY"
+    assert repr(ExternalChanges.polling(second, notifications=False)) == (
+        "ExternalChanges.polling(datetime.timedelta(seconds=1), notifications=False)"
+    )
+    with pytest.raises(TypeError):
+        ExternalChanges()
+    with pytest.raises(TypeError):
+        ExternalChanges.polling(0.25)  # type: ignore[arg-type]
+
+
+def test_external_changes_that_are_not_ones_raise_type_error(tmp_path: Path) -> None:
+    with pytest.raises(TypeError):
+        mhkv.open(tmp_path, mode=Mode.MULTI_PROCESS, external_changes="manual")  # type: ignore[call-overload]
+
+
 # MARK: - Configurations as values
 
 
@@ -561,11 +744,13 @@ def test_a_configuration_has_the_defaults_it_documents(tmp_path: Path) -> None:
     assert configuration.read_only is False
     assert configuration.encryption is None
     assert configuration.expected_capacity == 0
+    assert configuration.compaction == Compaction.ON_DEMAND
     assert configuration.recovery is Recovery.DISCARD
     assert configuration.compare_before_set is False
     assert configuration.item_size_limit is None
     assert configuration.file_protection is FileProtection.COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION
     assert configuration.default_expiry == mhkv.Expiry.NEVER
+    assert configuration.external_changes == ExternalChanges.DEFAULT
 
 
 def test_a_configuration_cannot_be_changed(tmp_path: Path) -> None:
