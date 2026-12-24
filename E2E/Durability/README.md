@@ -8,9 +8,10 @@ independently of the Expo app.
 From this directory, use the parent script or run a single case directly.
 
 ```sh
-./run.sh                          # The 12 cases run in CI
+./run.sh                          # The 16 cases run in CI
 ./run.sh --list                   # Show case names without building
-./run.sh lost-append release-sync
+./run.sh lost-append release-sync stale-journal
+./run.sh compact-on-write interrupted-recovery partial-rewrite
 ./run.sh --repeat 5 rewrite       # Five fresh stores, three kills per store
 ./CrashRecovery/rewrite.sh --generations 1  # Original single interruption
 ./CrashRecovery/kill-after-sync.sh --generations 20
@@ -34,8 +35,8 @@ previous generation's files.
 
 The parent builds the release probe once per invocation. SwiftPM locates the executable.
 The probe uses the public store API for writes and reads. The `DurabilityTesting` SPI
-lets it inspect file metadata without recovering the store and interrupt the writer
-after a successful data flush. It needs no `-enable-testing` flag.
+lets it inspect file metadata without recovering the store and pause a writer or a recovering
+process after a successful data flush. It needs no `-enable-testing` flag.
 
 Each case gets its own temporary directory. The suite stops at the first failure and
 exits nonzero. Readiness waits have a 30-second deadline. Each probe has a 60-second
@@ -90,36 +91,46 @@ check every generation's counter.
 | [overwrite](overwrite.sh) | Save the metadata at sync, then use the data after overwriting the only key | Only `first = 1`, even though the writer saw 3 |
 | [lost-append](lost-append.sh) | Save the data at sync, then use the metadata after a third write | Only `first = 1` and `second = 2` |
 | [release-sync](release-sync.sh) | Call `releaseMemory()` before the same sync and lost append | The same two values |
+| [stale-journal](stale-journal.sh) | Lose an append after a batch removal and a synced overwrite, leaving the retired journal in place | The two current values, with neither removed key resurrected |
 | [rewrite](CrashRecovery/rewrite.sh) | Kill the writer during the in-place removal of two keys | All 5,000 checkpointed values, including the two being removed |
+| [compact-on-write](CrashRecovery/compact-on-write.sh) | Overwrite one key until an ordinary write compacts the file, then kill the writer after the data flush | All 5,000 checkpointed values |
+| [interrupted-recovery](CrashRecovery/interrupted-recovery.sh) | Interrupt a removal, then kill the recovering process after it flushes the restored data | A second recovery on the same files preserves all 5,000 values |
+| [partial-rewrite](CrashRecovery/partial-rewrite.sh) | Combine the first half of the rewritten bytes with the original second half on a frozen copy | Recovery restores every checkpointed key and value |
 
-The first three cases construct a pair of files from two moments in the same store.
-The lost append cases deliberately provoke checksum diagnostics. The rewrite case
-uses a real process and a test-only file system hook. After syncing `row-0` through
-`row-4999` with Int32 values 1 through 5,000, the writer pauses after the replacement
-data flush succeeds and before the new checksum is published. The parent sends
-`SIGKILL` and checks the exit status. Before recovery, the probe checks that the first
-64 bytes changed, the old checksum fails, and the active journal contains the exact
-synced bytes. Missing that window fails the case.
+The first four cases combine files from different moments in the same store. The lost
+append cases deliberately provoke checksum diagnostics. In `stale-journal` the probe
+checks that the retained journal has a valid checksum, contains the pre-removal bytes
+and has an older sequence. Replaying it would revert `first` to 0 and restore two deleted keys.
+This case does not simulate a foreign journal with a matching sequence.
 
-The first generation seeds the rows once. Each subsequent writer opens the previous
-Swift recovery directory, checks the last row, increments it and syncs before the
-next interrupted removal. Both readers expect `row-4999` to equal 5,000 on the first
-pass, 5,001 on the second and so on. This catches a rollback to an older checkpoint
-even when all 5,000 keys survive. The original `./rewrite.sh` command still works.
+### Interrupting a rewrite
 
-This is the only kill during an in-place rewrite. It exercises the live journal and
-writer without orderly cleanup. Checkpoint kills happen after publication, and the
-lock-holder test kills before mutation. Recovery here uses a frozen copy, so only
-the lock-holder case checks progress on the original locked files. These tests
-cover process death. They cannot establish behavior under physical power loss.
+The last four cases sync `row-0` through `row-4999` with Int32 values 1 through 5,000.
+A test hook pauses the writer after the replacement data flush succeeds and before
+the new checksum is published. The parent sends `SIGKILL` and checks the exit status.
+On a frozen copy the probe requires an invalid data checksum, an active journal and
+the exact synced bytes in that journal. Missing the window fails the case.
+
+The removal cases use a multi-process store and remove the first two keys together.
+The compaction case uses a single-process store and writes the same value repeatedly
+so that only the physical layout changes. Its journal must contain additional records
+after the synced prefix. Each subsequent generation opens the recovered files, checks
+the last row, increments it and syncs. Both readers expect `row-4999` to equal 5,000
+on the first pass, 5,001 on the second and so on. This catches stale recovery even
+when all keys survive. The original `./rewrite.sh` command still works.
+
+In `interrupted-recovery` the second kill must leave valid data with the active metadata
+and journal unchanged. In `partial-rewrite` the midpoint is synthetic. The probe checks
+that the mixed bytes differ from both complete versions and fail the active checksum
+before recovery begins. These tests cannot establish behavior under physical power loss.
 
 ### Where C++ participates
 
 A fresh writable Swift process opens the interrupted copy with default discard recovery,
-checks the count and every expected value, syncs and closes. A separate probe verifies the
-published length and checksum. Only then does the script copy the data and `.crc` into a
-clean directory for a fresh, read-only C++ process to verify. Swift alone handles the journal
-and interrupted files. See the [walkthrough of the original five experiments](../../Visuals/DurabilityTests/index.html).
+checks the count and every expected value, syncs and closes. A fresh read-only Swift process verifies the
+published length and checksum before reading the recovered store. The script copies the
+data and `.crc` into a clean directory for a read-only C++ process to verify. Swift alone
+handles the journal and interrupted files. See the [walkthrough of the original five experiments](../../Visuals/DurabilityTests/index.html).
 
 The optional [writers](writers.sh) control starts Swift and C++ on a healthy shared store
 in multi-process mode. Both must signal readiness before either starts writing. Each writes

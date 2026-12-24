@@ -3,8 +3,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 ci=(
-  overwrite lost-append release-sync
-  CrashRecovery/{rewrite,kill-after-sync,kill-after-overwrite,kill-after-remove,kill-after-clear,kill-during-lock}
+  overwrite lost-append release-sync stale-journal
+  CrashRecovery/{rewrite,compact-on-write,interrupted-recovery,partial-rewrite}
+  CrashRecovery/{kill-after-sync,kill-after-overwrite,kill-after-remove,kill-after-clear,kill-during-lock}
   Chaos/{persistence,counters,transfers}
 )
 all=("${ci[@]}" writers)
