@@ -9,59 +9,59 @@ from . import _raw
 
 
 class Status(enum.IntEnum):
-    """Why an operation failed. The values are those of `swiftmmkv_status` in the C interface."""
+    """Why an operation failed. The values are those of `mhkv_status` in the C interface."""
 
-    OK = _raw.SWIFTMMKV_OK
+    OK = _raw.MHKV_OK
     #: The store could not be opened, for example because its identifier or its directory's
     #: path is empty.
-    OPEN_FAILED = _raw.SWIFTMMKV_OPEN_FAILED
+    OPEN_FAILED = _raw.MHKV_OPEN_FAILED
     #: The encryption key is empty or longer than its cipher allows.
-    INVALID_ENCRYPTION_KEY = _raw.SWIFTMMKV_INVALID_ENCRYPTION_KEY
+    INVALID_ENCRYPTION_KEY = _raw.MHKV_INVALID_ENCRYPTION_KEY
     #: The store could not be re-encrypted, for example because it is read-only.
-    REKEY_FAILED = _raw.SWIFTMMKV_REKEY_FAILED
+    REKEY_FAILED = _raw.MHKV_REKEY_FAILED
     #: The store is open in this process, so its files cannot be removed or replaced.
-    STORE_IS_OPEN = _raw.SWIFTMMKV_STORE_IS_OPEN
+    STORE_IS_OPEN = _raw.MHKV_STORE_IS_OPEN
     #: Some stores are open in this process, so they were left alone while the rest of their
     #: directory's stores were dealt with.
-    STORES_ARE_OPEN = _raw.SWIFTMMKV_STORES_ARE_OPEN
+    STORES_ARE_OPEN = _raw.MHKV_STORES_ARE_OPEN
     #: The directory exists but its contents cannot be listed.
-    DIRECTORY_UNREADABLE = _raw.SWIFTMMKV_DIRECTORY_UNREADABLE
+    DIRECTORY_UNREADABLE = _raw.MHKV_DIRECTORY_UNREADABLE
     #: The store is suspended, so it turned the operation away. Try again once it is resumed.
-    STORE_IS_SUSPENDED = _raw.SWIFTMMKV_STORE_IS_SUSPENDED
+    STORE_IS_SUSPENDED = _raw.MHKV_STORE_IS_SUSPENDED
     #: An argument is a value the library does not know, such as a mode that is not a `Mode`.
-    INVALID_ARGUMENT = _raw.SWIFTMMKV_INVALID_ARGUMENT
+    INVALID_ARGUMENT = _raw.MHKV_INVALID_ARGUMENT
     #: The store's files could not be copied into the backup directory.
-    BACKUP_FAILED = _raw.SWIFTMMKV_BACKUP_FAILED
+    BACKUP_FAILED = _raw.MHKV_BACKUP_FAILED
     #: The store could not be overwritten with its copy in the backup directory, for example
     #: because it is open as read-only.
-    RESTORE_FAILED = _raw.SWIFTMMKV_RESTORE_FAILED
+    RESTORE_FAILED = _raw.MHKV_RESTORE_FAILED
     #: Some stores could not be copied into the backup directory. The others were.
-    STORES_NOT_BACKED_UP = _raw.SWIFTMMKV_STORES_NOT_BACKED_UP
+    STORES_NOT_BACKED_UP = _raw.MHKV_STORES_NOT_BACKED_UP
     #: Some stores could not be overwritten with their copies in the backup directory. The
     #: others were.
-    STORES_NOT_RESTORED = _raw.SWIFTMMKV_STORES_NOT_RESTORED
+    STORES_NOT_RESTORED = _raw.MHKV_STORES_NOT_RESTORED
     #: The store's copy in the backup directory does not match its checksum, so nothing was
     #: restored from it.
-    BACKUP_INVALID = _raw.SWIFTMMKV_BACKUP_INVALID
+    BACKUP_INVALID = _raw.MHKV_BACKUP_INVALID
     #: The backup directory is the directory the stores are in.
-    BACKUP_IS_STORE_DIRECTORY = _raw.SWIFTMMKV_BACKUP_IS_STORE_DIRECTORY
+    BACKUP_IS_STORE_DIRECTORY = _raw.MHKV_BACKUP_IS_STORE_DIRECTORY
     #: The store did not accept a write.
-    WRITE_FAILED = _raw.SWIFTMMKV_WRITE_FAILED
+    WRITE_FAILED = _raw.MHKV_WRITE_FAILED
     #: The app group has no container this process can reach.
-    APP_GROUP_CONTAINER_UNAVAILABLE = _raw.SWIFTMMKV_APP_GROUP_CONTAINER_UNAVAILABLE
+    APP_GROUP_CONTAINER_UNAVAILABLE = _raw.MHKV_APP_GROUP_CONTAINER_UNAVAILABLE
     #: The store's file could not be rewritten without its expiries, for example because it is
     #: read-only.
-    DISABLE_EXPIRY_FAILED = _raw.SWIFTMMKV_DISABLE_EXPIRY_FAILED
+    DISABLE_EXPIRY_FAILED = _raw.MHKV_DISABLE_EXPIRY_FAILED
     #: The operation failed in a way the library has no status for.
-    UNKNOWN_ERROR = _raw.SWIFTMMKV_UNKNOWN_ERROR
+    UNKNOWN_ERROR = _raw.MHKV_UNKNOWN_ERROR
     #: The store is closed, so it turns every operation away. Open the store again to use it.
-    STORE_IS_CLOSED = _raw.SWIFTMMKV_STORE_IS_CLOSED
+    STORE_IS_CLOSED = _raw.MHKV_STORE_IS_CLOSED
     #: The store's file is intact but was written with another encryption key than the one it
     #: was opened with, or with a key when it was opened without one. Nothing in the file is
     #: changed.
-    WRONG_ENCRYPTION_KEY = _raw.SWIFTMMKV_WRONG_ENCRYPTION_KEY
+    WRONG_ENCRYPTION_KEY = _raw.MHKV_WRONG_ENCRYPTION_KEY
     #: The store could not confirm that its data and metadata reached disk.
-    SYNC_FAILED = _raw.SWIFTMMKV_SYNC_FAILED
+    SYNC_FAILED = _raw.MHKV_SYNC_FAILED
 
 
 class MMKVError(Exception):
@@ -89,7 +89,7 @@ class MMKVError(Exception):
     def __init__(self, code: int) -> None:
         self.status = Status(code) if code in Status else Status.UNKNOWN_ERROR
         self.code = code
-        self.message = _raw.swiftmmkv_status_message(code).decode("utf-8")
+        self.message = _raw.mhkv_status_message(code).decode("utf-8")
         super().__init__(self.message)
 
     def __reduce__(self) -> tuple[type[MMKVError], tuple[int]]:
@@ -98,5 +98,5 @@ class MMKVError(Exception):
 
 def check(status: int) -> None:
     """Raises the error of `status`, unless it is `Status.OK`."""
-    if status != _raw.SWIFTMMKV_OK:
+    if status != _raw.MHKV_OK:
         raise MMKVError(status)

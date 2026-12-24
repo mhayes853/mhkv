@@ -74,9 +74,9 @@ def _release(context: int | None) -> None:
 
 # The function pointers the library is given. They live as long as the module does, which is
 # longer than anything the library could call them for.
-_on_change: Final = _raw.swiftmmkv_change_callback(_change)
-_on_integrity_failure: Final = _raw.swiftmmkv_integrity_failure_callback(_integrity_failure)
-_on_release: Final = _raw.swiftmmkv_context_release(_release)
+_on_change: Final = _raw.mhkv_change_callback(_change)
+_on_integrity_failure: Final = _raw.mhkv_integrity_failure_callback(_integrity_failure)
+_on_release: Final = _raw.mhkv_context_release(_release)
 
 
 @final
@@ -132,7 +132,7 @@ class Subscription:
         with self._lock:
             handle, self._handle = self._handle, None
         if handle is not None:
-            _raw.swiftmmkv_subscription_cancel(handle)
+            _raw.mhkv_subscription_cancel(handle)
 
     @property
     def cancelled(self) -> bool:
@@ -191,22 +191,22 @@ def subscribe_to_changes(
     handle = store._handle
     if key is not None:
         return subscribe(
-            deliver, _on_change, _raw.swiftmmkv_store_subscribe_key, handle, name_of(key)[1]
+            deliver, _on_change, _raw.mhkv_store_subscribe_key, handle, name_of(key)[1]
         )
     if under is not None:
         return subscribe(
             deliver,
             _on_change,
-            _raw.swiftmmkv_store_subscribe_under,
+            _raw.mhkv_store_subscribe_under,
             handle,
             _raw.c_string(under),
             _raw.c_string(separator),
         )
-    return subscribe(deliver, _on_change, _raw.swiftmmkv_store_subscribe, handle)
+    return subscribe(deliver, _on_change, _raw.mhkv_store_subscribe, handle)
 
 
 def subscribe_to_integrity_failures(deliver: Callable[[str, int], object]) -> Subscription:
-    return subscribe(deliver, _on_integrity_failure, _raw.swiftmmkv_subscribe_to_integrity_failures)
+    return subscribe(deliver, _on_integrity_failure, _raw.mhkv_subscribe_to_integrity_failures)
 
 
 # MARK: - Batches

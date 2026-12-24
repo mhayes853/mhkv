@@ -360,7 +360,7 @@ def test_leaving_a_locked_block_on_another_thread_raises_and_leaves_it_held(
     finally:
         # A block is left once, so the test gives up the lock the block still holds.
         _store._held.change(store._files, -1)
-        assert _raw.swiftmmkv_store_unlock_exclusive(store._handle)
+        assert _raw.mhkv_store_unlock_exclusive(store._handle)
 
     finish(thread)
     assert written.is_set()

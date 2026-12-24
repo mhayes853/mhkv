@@ -1,4 +1,4 @@
-"""The raw layer mirrors `swiftmmkv.h`: every function, constant and type, with the types
+"""The raw layer mirrors `mhkv.h`: every function, constant and type, with the types
 the header gives them. These fail when the header gains something the raw layer lacks."""
 
 from __future__ import annotations
@@ -13,10 +13,10 @@ import pytest
 
 from mhkv import _raw
 
-HEADER = Path(__file__).parents[2] / "swift" / "Sources" / "CSwiftMMKV" / "include" / "swiftmmkv.h"
+HEADER = Path(__file__).parents[2] / "swift" / "Sources" / "CMHKV" / "include" / "mhkv.h"
 
 #: The types the header only ever passes by pointer.
-OPAQUE = {"swiftmmkv_configuration", "swiftmmkv_store", "swiftmmkv_subscription"}
+OPAQUE = {"mhkv_configuration", "mhkv_store", "mhkv_subscription"}
 
 SCALARS: dict[str, Any] = {
     "bool": c_bool,
@@ -45,7 +45,7 @@ def declared_functions() -> dict[str, tuple[str, list[str]]]:
     """Each function of the header, with its return type and its parameters."""
     pattern = re.compile(
         r"^(?P<result>[A-Za-z_][A-Za-z0-9_ ]*?[ *]+(?:_Nonnull |_Nullable )?)"
-        r"(?P<name>swiftmmkv_[a-z0-9_]+)\((?P<parameters>[^;{]*?)\);",
+        r"(?P<name>mhkv_[a-z0-9_]+)\((?P<parameters>[^;{]*?)\);",
         re.MULTILINE | re.DOTALL,
     )
     return {
@@ -56,7 +56,7 @@ def declared_functions() -> dict[str, tuple[str, list[str]]]:
 
 def declared_callbacks() -> dict[str, tuple[str, list[str]]]:
     pattern = re.compile(
-        r"typedef (?P<result>[a-z_ ]+?) ?\(\*(?P<name>swiftmmkv_[a-z0-9_]+)\)"
+        r"typedef (?P<result>[a-z_ ]+?) ?\(\*(?P<name>mhkv_[a-z0-9_]+)\)"
         r"\((?P<parameters>[^;]*?)\);",
         re.DOTALL,
     )
@@ -88,9 +88,9 @@ def ctype_of(declaration: str, *, is_parameter: bool) -> Any:
     if base in OPAQUE:
         assert pointers >= 1, declaration
         return c_void_p if pointers == 1 else POINTER(c_void_p)
-    if base == "swiftmmkv_change_batch":
+    if base == "mhkv_change_batch":
         assert pointers == 1, declaration
-        return POINTER(_raw.swiftmmkv_change_batch)
+        return POINTER(_raw.mhkv_change_batch)
     base_type = SCALARS[base] if base in SCALARS else getattr(_raw, base)
     for _ in range(pointers):
         base_type = POINTER(base_type)
@@ -100,8 +100,8 @@ def ctype_of(declaration: str, *, is_parameter: bool) -> Any:
 def test_the_header_is_read() -> None:
     functions = declared_functions()
     assert len(functions) > 80
-    assert "swiftmmkv_store_open" in functions
-    assert functions["swiftmmkv_abi_version"] == ("uint32_t", [])
+    assert "mhkv_store_open" in functions
+    assert functions["mhkv_abi_version"] == ("uint32_t", [])
     assert len(declared_callbacks()) == 5
 
 
@@ -109,7 +109,7 @@ def test_every_function_of_the_header_is_wrapped() -> None:
     wrapped = {
         name
         for name, value in vars(_raw).items()
-        if name.startswith("swiftmmkv_") and isinstance(value, _raw.lib._FuncPtr)
+        if name.startswith("mhkv_") and isinstance(value, _raw.lib._FuncPtr)
     }
     declared = set(declared_functions())
     assert declared - wrapped == set(), "The header declares functions the raw layer lacks."
@@ -134,28 +134,28 @@ def test_a_callback_has_the_types_of_its_declaration(name: str) -> None:
 
 
 def test_every_constant_of_the_header_has_its_value() -> None:
-    constants = re.findall(r"^#define (SWIFTMMKV_[A-Z0-9_]+) (\S+)$", header_source(), re.M)
+    constants = re.findall(r"^#define (MHKV_[A-Z0-9_]+) (\S+)$", header_source(), re.M)
     assert len(constants) > 30
     for name, value in constants:
         assert getattr(_raw, name) == int(value.strip("()").rstrip("UL")), name
-    wrapped = {name for name in vars(_raw) if name.startswith("SWIFTMMKV_")}
+    wrapped = {name for name in vars(_raw) if name.startswith("MHKV_")}
     assert wrapped == {name for name, _ in constants}
 
 
 def test_every_type_of_the_header_has_a_name() -> None:
     source = header_source()
-    scalars = re.findall(r"^typedef (\w+) (swiftmmkv_\w+);$", source, re.M)
+    scalars = re.findall(r"^typedef (\w+) (mhkv_\w+);$", source, re.M)
     assert len(scalars) == 9
     for c_type, name in scalars:
         assert getattr(_raw, name) is SCALARS[c_type], name
-    opaque = set(re.findall(r"^typedef struct (swiftmmkv_\w+) \1;$", source, re.M))
+    opaque = set(re.findall(r"^typedef struct (mhkv_\w+) \1;$", source, re.M))
     assert opaque == OPAQUE
     for name in opaque:
         assert getattr(_raw, name) is c_void_p
 
 
 def test_the_change_batch_has_the_fields_of_its_declaration() -> None:
-    body = re.search(r"typedef struct swiftmmkv_change_batch \{(.*?)\}", header_source(), re.S)
+    body = re.search(r"typedef struct mhkv_change_batch \{(.*?)\}", header_source(), re.S)
     assert body is not None
     fields = [" ".join(field.split()) for field in body[1].split(";") if field.strip()]
     assert fields == [
@@ -165,7 +165,7 @@ def test_the_change_batch_has_the_fields_of_its_declaration() -> None:
         "const char *_Nonnull const *_Nullable keys",
         "size_t key_count",
     ]
-    assert _raw.swiftmmkv_change_batch._fields_ == [
+    assert _raw.mhkv_change_batch._fields_ == [
         ("kind", ctypes.c_uint32),
         ("whole_store_reason", ctypes.c_int32),
         ("is_external", c_bool),
@@ -175,7 +175,7 @@ def test_the_change_batch_has_the_fields_of_its_declaration() -> None:
 
 
 def test_the_library_has_the_version_the_package_was_written_for() -> None:
-    declared = re.search(r"^#define SWIFTMMKV_ABI_VERSION (\d+)$", header_source(), re.M)
+    declared = re.search(r"^#define MHKV_ABI_VERSION (\d+)$", header_source(), re.M)
     assert declared is not None
-    assert _raw.SWIFTMMKV_ABI_VERSION == int(declared[1])
-    assert _raw.swiftmmkv_abi_version() == _raw.SWIFTMMKV_ABI_VERSION
+    assert _raw.MHKV_ABI_VERSION == int(declared[1])
+    assert _raw.mhkv_abi_version() == _raw.MHKV_ABI_VERSION

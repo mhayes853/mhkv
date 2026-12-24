@@ -1,11 +1,11 @@
 """A store the Swift tests wrote is read back with the same values, and the reverse.
 
-These are skipped unless `SWIFTMMKV_INTEROP_DIRECTORY` names a directory. The CI job runs
+These are skipped unless `MHKV_INTEROP_DIRECTORY` names a directory. The CI job runs
 `BindingInteropTests` of the Swift package first, which writes the stores `written-by-swift`
 and `written-by-swift-encrypted` there. These tests read them and write `written-by-python`
 and `written-by-python-encrypted`, which the job then has `BindingInteropTests` read back.
 
-The values are the ones `swift/Tests/SwiftMMKVTests/BindingInteropTests.swift` writes and expects.
+The values are the ones `swift/Tests/MHKVTests/BindingInteropTests.swift` writes and expects.
 """
 
 from __future__ import annotations
@@ -19,10 +19,10 @@ import pytest
 import mhkv
 from mhkv import Encryption, Mode, Store
 
-DIRECTORY = os.environ.get("SWIFTMMKV_INTEROP_DIRECTORY")
+DIRECTORY = os.environ.get("MHKV_INTEROP_DIRECTORY")
 
 pytestmark = pytest.mark.skipif(
-    DIRECTORY is None, reason="SWIFTMMKV_INTEROP_DIRECTORY names no directory."
+    DIRECTORY is None, reason="MHKV_INTEROP_DIRECTORY names no directory."
 )
 
 #: Each key, how its value is stored, and its value.

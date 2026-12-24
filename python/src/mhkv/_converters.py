@@ -90,43 +90,43 @@ class Reader:
 
     def size(self) -> int | None:
         """The length in bytes of the string or bytes under the key, without reading them."""
-        return self._fixed(_raw.swiftmmkv_store_value_size, c_size_t())
+        return self._fixed(_raw.mhkv_store_value_size, c_size_t())
 
     def read_bool(self) -> bool | None:
-        return self._fixed(_raw.swiftmmkv_store_get_bool, c_bool())
+        return self._fixed(_raw.mhkv_store_get_bool, c_bool())
 
     def read_int32(self) -> int | None:
-        return self._fixed(_raw.swiftmmkv_store_get_int32, c_int32())
+        return self._fixed(_raw.mhkv_store_get_int32, c_int32())
 
     def read_uint32(self) -> int | None:
-        return self._fixed(_raw.swiftmmkv_store_get_uint32, c_uint32())
+        return self._fixed(_raw.mhkv_store_get_uint32, c_uint32())
 
     def read_int64(self) -> int | None:
-        return self._fixed(_raw.swiftmmkv_store_get_int64, c_int64())
+        return self._fixed(_raw.mhkv_store_get_int64, c_int64())
 
     def read_uint64(self) -> int | None:
-        return self._fixed(_raw.swiftmmkv_store_get_uint64, c_uint64())
+        return self._fixed(_raw.mhkv_store_get_uint64, c_uint64())
 
     def read_float32(self) -> float | None:
-        return self._fixed(_raw.swiftmmkv_store_get_float, c_float())
+        return self._fixed(_raw.mhkv_store_get_float, c_float())
 
     def read_float64(self) -> float | None:
-        return self._fixed(_raw.swiftmmkv_store_get_double, c_double())
+        return self._fixed(_raw.mhkv_store_get_double, c_double())
 
     def read_str(self) -> str | None:
         """The string under the key. Bytes that are not UTF-8 are read as U+FFFD."""
         value = _raw.read_sized(
-            _raw.swiftmmkv_store_get_string, self._store._handle, self._c_key, terminated=True
+            _raw.mhkv_store_get_string, self._store._handle, self._c_key, terminated=True
         )
         return None if value is None else value.decode("utf-8", "replace")
 
     def read_bytes(self) -> bytes | None:
         """The bytes under the key. A string is read as its UTF-8."""
-        return _raw.read_sized(_raw.swiftmmkv_store_get_bytes, self._store._handle, self._c_key)
+        return _raw.read_sized(_raw.mhkv_store_get_bytes, self._store._handle, self._c_key)
 
     def read_strings(self) -> list[str] | None:
         """The list of strings under the key."""
-        return _raw.read_packed(_raw.swiftmmkv_store_get_strings, self._store._handle, self._c_key)
+        return _raw.read_packed(_raw.mhkv_store_get_strings, self._store._handle, self._c_key)
 
     def read[T](self, type: TypeSpec[T], /) -> T | None:
         """The value under the key as `type`, which is a type or a converter."""
@@ -195,28 +195,28 @@ class Writer:
     def write_bool(self, value: bool, /) -> bool:
         if value is not True and value is not False:
             raise TypeError(f"A bool was expected, and not {type(value).__name__!r}.")
-        return self._set(_raw.swiftmmkv_store_set_bool, value)
+        return self._set(_raw.mhkv_store_set_bool, value)
 
     def write_int32(self, value: int, /) -> bool:
-        return self._set(_raw.swiftmmkv_store_set_int32, _integer(value, 32, True))
+        return self._set(_raw.mhkv_store_set_int32, _integer(value, 32, True))
 
     def write_uint32(self, value: int, /) -> bool:
-        return self._set(_raw.swiftmmkv_store_set_uint32, _integer(value, 32, False))
+        return self._set(_raw.mhkv_store_set_uint32, _integer(value, 32, False))
 
     def write_int64(self, value: int, /) -> bool:
-        return self._set(_raw.swiftmmkv_store_set_int64, _integer(value, 64, True))
+        return self._set(_raw.mhkv_store_set_int64, _integer(value, 64, True))
 
     def write_uint64(self, value: int, /) -> bool:
-        return self._set(_raw.swiftmmkv_store_set_uint64, _integer(value, 64, False))
+        return self._set(_raw.mhkv_store_set_uint64, _integer(value, 64, False))
 
     def write_float32(self, value: float, /) -> bool:
         value = _real(value)
         if math.isfinite(value) and abs(value) > _FLOAT32_MAX:
             raise OverflowError(f"{value} does not fit in float32.")
-        return self._set(_raw.swiftmmkv_store_set_float, value)
+        return self._set(_raw.mhkv_store_set_float, value)
 
     def write_float64(self, value: float, /) -> bool:
-        return self._set(_raw.swiftmmkv_store_set_double, _real(value))
+        return self._set(_raw.mhkv_store_set_double, _real(value))
 
     def write_str(self, value: str, /) -> bool:
         if not isinstance(value, str):
@@ -225,18 +225,18 @@ class Writer:
         if b"\0" in encoded:
             # A C string ends at its first NUL. The store keeps a string as its UTF-8 and a
             # length, which is what writing the bytes stores.
-            return self._set(_raw.swiftmmkv_store_set_bytes, encoded, len(encoded))
-        return self._set(_raw.swiftmmkv_store_set_string, encoded)
+            return self._set(_raw.mhkv_store_set_bytes, encoded, len(encoded))
+        return self._set(_raw.mhkv_store_set_string, encoded)
 
     def write_bytes(self, value: Buffer, /) -> bool:
         """Stores the bytes of anything that has a buffer, such as a `bytearray`."""
         data = value if type(value) is bytes else memoryview(value).tobytes()
-        return self._set(_raw.swiftmmkv_store_set_bytes, data, len(data))
+        return self._set(_raw.mhkv_store_set_bytes, data, len(data))
 
     def write_strings(self, value: Iterable[str], /) -> bool:
         """Stores a list of strings, none of which can contain U+0000."""
         packed = _raw.pack_strings(value)
-        return self._set(_raw.swiftmmkv_store_set_strings, packed, len(packed))
+        return self._set(_raw.mhkv_store_set_strings, packed, len(packed))
 
     def write[T](self, value: T, type: TypeSpec[T], /) -> bool:
         """Stores `value` as `type`, which is a type or a converter."""

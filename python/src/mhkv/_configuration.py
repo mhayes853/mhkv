@@ -23,11 +23,11 @@ class Mode(enum.IntEnum):
     """
 
     #: Nothing else has the store's files open, so reads and writes take no file lock.
-    SINGLE_PROCESS = _raw.SWIFTMMKV_MODE_SINGLE_PROCESS
+    SINGLE_PROCESS = _raw.MHKV_MODE_SINGLE_PROCESS
     #: Another process, or another copy of MMKV in this process, may have the store's files
     #: open. Every operation takes a file lock and picks up the other side's changes. This is
     #: the mode for a store that the workers of `multiprocessing` share.
-    MULTI_PROCESS = _raw.SWIFTMMKV_MODE_MULTI_PROCESS
+    MULTI_PROCESS = _raw.MHKV_MODE_MULTI_PROCESS
 
 
 class Recovery(enum.IntEnum):
@@ -35,9 +35,9 @@ class Recovery(enum.IntEnum):
     process is killed in the middle of a write."""
 
     #: Discard the file's contents and start empty.
-    DISCARD = _raw.SWIFTMMKV_RECOVERY_DISCARD
+    DISCARD = _raw.MHKV_RECOVERY_DISCARD
     #: Keep whatever key-value pairs can still be read.
-    RECOVER = _raw.SWIFTMMKV_RECOVERY_RECOVER
+    RECOVER = _raw.MHKV_RECOVERY_RECOVER
 
 
 class FileProtection(enum.IntEnum):
@@ -50,21 +50,21 @@ class FileProtection(enum.IntEnum):
     #: The files can be read once the device has been unlocked for the first time since it
     #: started.
     COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION = (
-        _raw.SWIFTMMKV_FILE_PROTECTION_COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION
+        _raw.MHKV_FILE_PROTECTION_COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION
     )
     #: The files can always be read.
-    NONE = _raw.SWIFTMMKV_FILE_PROTECTION_NONE
+    NONE = _raw.MHKV_FILE_PROTECTION_NONE
     #: The files keep whatever protection they have.
-    UNCHANGED = _raw.SWIFTMMKV_FILE_PROTECTION_UNCHANGED
+    UNCHANGED = _raw.MHKV_FILE_PROTECTION_UNCHANGED
 
 
 class Cipher(enum.IntEnum):
     """The cipher a store's contents are encrypted with."""
 
     #: AES-128 in CFB mode, with a key of 1 to 16 bytes.
-    AES128 = _raw.SWIFTMMKV_ENCRYPTION_AES128
+    AES128 = _raw.MHKV_ENCRYPTION_AES128
     #: AES-256 in CFB mode, with a key of 1 to 32 bytes.
-    AES256 = _raw.SWIFTMMKV_ENCRYPTION_AES256
+    AES256 = _raw.MHKV_ENCRYPTION_AES256
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,13 +244,13 @@ type ExpiryLike = Expiry | timedelta | datetime
 
 
 def expiry_bits(expiry: ExpiryLike | None) -> int:
-    """The `swiftmmkv_expiry` of a write's `expiry`, where `None` is the store's default.
+    """The `mhkv_expiry` of a write's `expiry`, where `None` is the store's default.
 
     The bits are private to the library and only good inside this process, so they are made
     for each write and are not part of what an `Expiry` is.
     """
     if expiry is None:
-        return _raw.SWIFTMMKV_EXPIRY_DEFAULT
+        return _raw.MHKV_EXPIRY_DEFAULT
     if isinstance(expiry, timedelta):
         expiry = Expiry.after(expiry)
     elif isinstance(expiry, datetime):
@@ -260,10 +260,10 @@ def expiry_bits(expiry: ExpiryLike | None) -> int:
             f"An expiry is an Expiry, a timedelta or a datetime, and not {type(expiry).__name__!r}."
         )
     if expiry._kind == "never":
-        return int(_raw.swiftmmkv_expiry_never())
+        return int(_raw.mhkv_expiry_never())
     if expiry._kind == "after":
-        return int(_raw.swiftmmkv_expiry_after(expiry._seconds))
-    return int(_raw.swiftmmkv_expiry_at(expiry._seconds))
+        return int(_raw.mhkv_expiry_after(expiry._seconds))
+    return int(_raw.mhkv_expiry_at(expiry._seconds))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -323,13 +323,13 @@ class Configuration:
         Every call names a different directory, so the store starts empty. It is a store like
         any other, and lasts until the system clears its temporary directory.
         """
-        handle = _raw.swiftmmkv_configuration_create_temporary()
+        handle = _raw.mhkv_configuration_create_temporary()
         try:
             directory = _raw.read_sized(
-                _raw.swiftmmkv_configuration_directory, handle, terminated=True
+                _raw.mhkv_configuration_directory, handle, terminated=True
             )
         finally:
-            _raw.swiftmmkv_configuration_destroy(handle)
+            _raw.mhkv_configuration_destroy(handle)
         assert directory is not None
         return cls(directory=os.fsdecode(directory), mode=Mode.SINGLE_PROCESS, id=id)
 
@@ -351,36 +351,36 @@ class Options(TypedDict, total=False):
 
 
 def make_configuration_handle(configuration: Configuration) -> int:
-    """A `swiftmmkv_configuration` that says what `configuration` does, for the caller to
+    """A `mhkv_configuration` that says what `configuration` does, for the caller to
     destroy."""
-    handle: int = _raw.swiftmmkv_configuration_create(
+    handle: int = _raw.mhkv_configuration_create(
         _raw.c_string(os.fspath(configuration.directory)), int(configuration.mode)
     )
     try:
-        _raw.swiftmmkv_configuration_set_id(handle, _raw.c_string(configuration.id))
-        _raw.swiftmmkv_configuration_set_read_only(handle, bool(configuration.read_only))
+        _raw.mhkv_configuration_set_id(handle, _raw.c_string(configuration.id))
+        _raw.mhkv_configuration_set_read_only(handle, bool(configuration.read_only))
         encryption = configuration.encryption
         if encryption is not None:
-            _raw.swiftmmkv_configuration_set_encryption(
+            _raw.mhkv_configuration_set_encryption(
                 handle, int(encryption.cipher), encryption.key, len(encryption.key)
             )
-        _raw.swiftmmkv_configuration_set_expected_capacity(
+        _raw.mhkv_configuration_set_expected_capacity(
             handle, _size(configuration.expected_capacity, "expected_capacity")
         )
-        _raw.swiftmmkv_configuration_set_recovery(handle, int(configuration.recovery))
-        _raw.swiftmmkv_configuration_set_file_protection(handle, int(configuration.file_protection))
-        _raw.swiftmmkv_configuration_set_compare_before_set(
+        _raw.mhkv_configuration_set_recovery(handle, int(configuration.recovery))
+        _raw.mhkv_configuration_set_file_protection(handle, int(configuration.file_protection))
+        _raw.mhkv_configuration_set_compare_before_set(
             handle, bool(configuration.compare_before_set)
         )
         limit = configuration.item_size_limit
-        _raw.swiftmmkv_configuration_set_item_size_limit(
+        _raw.mhkv_configuration_set_item_size_limit(
             handle, 0 if limit is None else _size(limit, "item_size_limit")
         )
-        _raw.swiftmmkv_configuration_set_default_expiry(
+        _raw.mhkv_configuration_set_default_expiry(
             handle, expiry_bits(configuration.default_expiry)
         )
     except BaseException:
-        _raw.swiftmmkv_configuration_destroy(handle)
+        _raw.mhkv_configuration_destroy(handle)
         raise
     return handle
 

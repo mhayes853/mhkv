@@ -186,7 +186,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
 
       - name: Name the directory the two languages share stores in
-        run: echo "SWIFTMMKV_INTEROP_DIRECTORY=$RUNNER_TEMP/swiftmmkv-interop" >> "$GITHUB_ENV"
+        run: echo "MHKV_INTEROP_DIRECTORY=$RUNNER_TEMP/mhkv-interop" >> "$GITHUB_ENV"
 
       - name: Write stores from Swift for Python to read
         run: swift test --filter BindingInteropTests
@@ -213,7 +213,7 @@ jobs:
 
       - name: Read the stores Python wrote from Swift
         env:
-          SWIFTMMKV_INTEROP_BINDING_STORES: written-by-python
+          MHKV_INTEROP_BINDING_STORES: written-by-python
         run: swift test --filter BindingInteropTests
 
       - uses: actions/upload-artifact@v4
@@ -260,7 +260,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
 
       - name: Name the directory the two languages share stores in
-        run: echo "SWIFTMMKV_INTEROP_DIRECTORY=$RUNNER_TEMP/swiftmmkv-interop" >> "$GITHUB_ENV"
+        run: echo "MHKV_INTEROP_DIRECTORY=$RUNNER_TEMP/mhkv-interop" >> "$GITHUB_ENV"
 
       - name: Write stores from Swift for Python to read
         run: swift test --filter BindingInteropTests
@@ -272,7 +272,7 @@ jobs:
       # that only a machine with Xcode has.
       - name: Check the library needs nothing but the system's libraries
         run: |
-          library=python/src/mhkv/_lib/libswiftmmkv.dylib
+          library=python/src/mhkv/_lib/libmhkv.dylib
           otool -L "$library"
           if otool -L "$library" | tail -n +3 | grep -v -E '^[[:space:]]*/(usr/lib|System)/'; then
             echo "The library needs a library that macOS does not provide." >&2
@@ -288,7 +288,7 @@ jobs:
 
       - name: Read the stores Python wrote from Swift
         env:
-          SWIFTMMKV_INTEROP_BINDING_STORES: written-by-python
+          MHKV_INTEROP_BINDING_STORES: written-by-python
         run: swift test --filter BindingInteropTests
 
   build-android:

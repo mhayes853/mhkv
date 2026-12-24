@@ -1,4 +1,4 @@
-"""The raw layer: `swiftmmkv.h`, name for name.
+"""The raw layer: `mhkv.h`, name for name.
 
 Every function, constant and type of the header is here under the header's own name, and the
 header documents each of them. `tests/test_raw_parity.py` fails when the two disagree. Nothing
@@ -38,101 +38,101 @@ from typing import Any
 
 # MARK: - Version
 
-SWIFTMMKV_ABI_VERSION = 3
+MHKV_ABI_VERSION = 3
 
 # MARK: - Status
 
-swiftmmkv_status = c_int32
-SWIFTMMKV_OK = 0
-SWIFTMMKV_OPEN_FAILED = 1
-SWIFTMMKV_INVALID_ENCRYPTION_KEY = 2
-SWIFTMMKV_REKEY_FAILED = 3
-SWIFTMMKV_STORE_IS_OPEN = 4
-SWIFTMMKV_STORES_ARE_OPEN = 5
-SWIFTMMKV_DIRECTORY_UNREADABLE = 6
-SWIFTMMKV_STORE_IS_SUSPENDED = 7
-SWIFTMMKV_INVALID_ARGUMENT = 8
-SWIFTMMKV_BACKUP_FAILED = 9
-SWIFTMMKV_RESTORE_FAILED = 10
-SWIFTMMKV_STORES_NOT_BACKED_UP = 11
-SWIFTMMKV_STORES_NOT_RESTORED = 12
-SWIFTMMKV_BACKUP_INVALID = 13
-SWIFTMMKV_BACKUP_IS_STORE_DIRECTORY = 14
-SWIFTMMKV_WRITE_FAILED = 15
-SWIFTMMKV_APP_GROUP_CONTAINER_UNAVAILABLE = 16
-SWIFTMMKV_DISABLE_EXPIRY_FAILED = 17
-SWIFTMMKV_UNKNOWN_ERROR = 18
-SWIFTMMKV_STORE_IS_CLOSED = 19
-SWIFTMMKV_WRONG_ENCRYPTION_KEY = 20
-SWIFTMMKV_SYNC_FAILED = 21
+mhkv_status = c_int32
+MHKV_OK = 0
+MHKV_OPEN_FAILED = 1
+MHKV_INVALID_ENCRYPTION_KEY = 2
+MHKV_REKEY_FAILED = 3
+MHKV_STORE_IS_OPEN = 4
+MHKV_STORES_ARE_OPEN = 5
+MHKV_DIRECTORY_UNREADABLE = 6
+MHKV_STORE_IS_SUSPENDED = 7
+MHKV_INVALID_ARGUMENT = 8
+MHKV_BACKUP_FAILED = 9
+MHKV_RESTORE_FAILED = 10
+MHKV_STORES_NOT_BACKED_UP = 11
+MHKV_STORES_NOT_RESTORED = 12
+MHKV_BACKUP_INVALID = 13
+MHKV_BACKUP_IS_STORE_DIRECTORY = 14
+MHKV_WRITE_FAILED = 15
+MHKV_APP_GROUP_CONTAINER_UNAVAILABLE = 16
+MHKV_DISABLE_EXPIRY_FAILED = 17
+MHKV_UNKNOWN_ERROR = 18
+MHKV_STORE_IS_CLOSED = 19
+MHKV_WRONG_ENCRYPTION_KEY = 20
+MHKV_SYNC_FAILED = 21
 
 # MARK: - Expiry
 
-swiftmmkv_expiry = c_uint64
-SWIFTMMKV_EXPIRY_DEFAULT = 0
+mhkv_expiry = c_uint64
+MHKV_EXPIRY_DEFAULT = 0
 
 # MARK: - External Changes
 
-swiftmmkv_external_changes = c_uint64
-SWIFTMMKV_EXTERNAL_CHANGES_DEFAULT = 0
+mhkv_external_changes = c_uint64
+MHKV_EXTERNAL_CHANGES_DEFAULT = 0
 
 # MARK: - Configuration
 
-swiftmmkv_mode = c_int32
-SWIFTMMKV_MODE_SINGLE_PROCESS = 0
-SWIFTMMKV_MODE_MULTI_PROCESS = 1
+mhkv_mode = c_int32
+MHKV_MODE_SINGLE_PROCESS = 0
+MHKV_MODE_MULTI_PROCESS = 1
 
-swiftmmkv_encryption = c_int32
-SWIFTMMKV_ENCRYPTION_NONE = 0
-SWIFTMMKV_ENCRYPTION_AES128 = 1
-SWIFTMMKV_ENCRYPTION_AES256 = 2
+mhkv_encryption = c_int32
+MHKV_ENCRYPTION_NONE = 0
+MHKV_ENCRYPTION_AES128 = 1
+MHKV_ENCRYPTION_AES256 = 2
 
-swiftmmkv_recovery = c_int32
-SWIFTMMKV_RECOVERY_DISCARD = 0
-SWIFTMMKV_RECOVERY_RECOVER = 1
+mhkv_recovery = c_int32
+MHKV_RECOVERY_DISCARD = 0
+MHKV_RECOVERY_RECOVER = 1
 
-swiftmmkv_file_protection = c_int32
-SWIFTMMKV_FILE_PROTECTION_COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION = 0
-SWIFTMMKV_FILE_PROTECTION_NONE = 1
-SWIFTMMKV_FILE_PROTECTION_UNCHANGED = 2
+mhkv_file_protection = c_int32
+MHKV_FILE_PROTECTION_COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION = 0
+MHKV_FILE_PROTECTION_NONE = 1
+MHKV_FILE_PROTECTION_UNCHANGED = 2
 
 # MARK: - Logging
 
-swiftmmkv_log_level = c_int32
-SWIFTMMKV_LOG_INFO = 1
-SWIFTMMKV_LOG_WARNING = 2
-SWIFTMMKV_LOG_ERROR = 3
-SWIFTMMKV_LOG_NONE = 4
+mhkv_log_level = c_int32
+MHKV_LOG_INFO = 1
+MHKV_LOG_WARNING = 2
+MHKV_LOG_ERROR = 3
+MHKV_LOG_NONE = 4
 
 # MARK: - Integrity Failures
 
-swiftmmkv_integrity_failure_kind = c_int32
-SWIFTMMKV_INTEGRITY_FAILURE_CHECKSUM = 0
-SWIFTMMKV_INTEGRITY_FAILURE_FILE_LENGTH = 1
-SWIFTMMKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY = 2
+mhkv_integrity_failure_kind = c_int32
+MHKV_INTEGRITY_FAILURE_CHECKSUM = 0
+MHKV_INTEGRITY_FAILURE_FILE_LENGTH = 1
+MHKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY = 2
 
 # MARK: - Handles
 
 # The header only ever passes these by pointer, and that pointer is what each name stands for
 # here. Nothing can be read through one.
-swiftmmkv_configuration = c_void_p
-swiftmmkv_store = c_void_p
-swiftmmkv_subscription = c_void_p
+mhkv_configuration = c_void_p
+mhkv_store = c_void_p
+mhkv_subscription = c_void_p
 
 # MARK: - Changes
 
-SWIFTMMKV_CHANGE_LOCAL_KEYS = 0
-SWIFTMMKV_CHANGE_EXTERNAL_KEYS = 1
-SWIFTMMKV_CHANGE_WHOLE_STORE = 2
+MHKV_CHANGE_LOCAL_KEYS = 0
+MHKV_CHANGE_EXTERNAL_KEYS = 1
+MHKV_CHANGE_WHOLE_STORE = 2
 
-SWIFTMMKV_WHOLE_STORE_REASON_NONE = -1
-SWIFTMMKV_WHOLE_STORE_REASON_EXTERNAL_CHANGE = 0
-SWIFTMMKV_WHOLE_STORE_REASON_RESUMED = 1
-SWIFTMMKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP = 2
-SWIFTMMKV_WHOLE_STORE_REASON_CLOSED = 3
+MHKV_WHOLE_STORE_REASON_NONE = -1
+MHKV_WHOLE_STORE_REASON_EXTERNAL_CHANGE = 0
+MHKV_WHOLE_STORE_REASON_RESUMED = 1
+MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP = 2
+MHKV_WHOLE_STORE_REASON_CLOSED = 3
 
 
-class swiftmmkv_change_batch(ctypes.Structure):  # noqa: N801
+class mhkv_change_batch(ctypes.Structure):  # noqa: N801
     """One change to a store. Only read through the pointer a callback is given."""
 
     _fields_ = [
@@ -146,20 +146,20 @@ class swiftmmkv_change_batch(ctypes.Structure):  # noqa: N801
 
 # MARK: - Callbacks
 
-swiftmmkv_locked_callback = CFUNCTYPE(None, c_void_p, swiftmmkv_store)
-swiftmmkv_change_callback = CFUNCTYPE(None, c_void_p, POINTER(swiftmmkv_change_batch))
-swiftmmkv_context_release = CFUNCTYPE(None, c_void_p)
-swiftmmkv_log_callback = CFUNCTYPE(
-    None, c_void_p, swiftmmkv_log_level, c_char_p, c_char_p, c_char_p, c_int32
+mhkv_locked_callback = CFUNCTYPE(None, c_void_p, mhkv_store)
+mhkv_change_callback = CFUNCTYPE(None, c_void_p, POINTER(mhkv_change_batch))
+mhkv_context_release = CFUNCTYPE(None, c_void_p)
+mhkv_log_callback = CFUNCTYPE(
+    None, c_void_p, mhkv_log_level, c_char_p, c_char_p, c_char_p, c_int32
 )
-swiftmmkv_integrity_failure_callback = CFUNCTYPE(
-    None, c_void_p, c_char_p, swiftmmkv_integrity_failure_kind
+mhkv_integrity_failure_callback = CFUNCTYPE(
+    None, c_void_p, c_char_p, mhkv_integrity_failure_kind
 )
 
 # MARK: - The library
 
 
-_NAME = "libswiftmmkv.dylib" if sys.platform == "darwin" else "libswiftmmkv.so"
+_NAME = "libmhkv.dylib" if sys.platform == "darwin" else "libmhkv.so"
 
 try:
     # `CDLL` gives up the interpreter lock for the length of each call, and a callback takes
@@ -189,188 +189,188 @@ _bool_out = POINTER(c_bool)
 
 # MARK: - Version
 
-swiftmmkv_abi_version = _bind("swiftmmkv_abi_version", c_uint32)
+mhkv_abi_version = _bind("mhkv_abi_version", c_uint32)
 
 # MARK: - Status
 
-swiftmmkv_status_message = _bind("swiftmmkv_status_message", c_char_p, swiftmmkv_status)
+mhkv_status_message = _bind("mhkv_status_message", c_char_p, mhkv_status)
 
 # MARK: - Expiry
 
-swiftmmkv_expiry_never = _bind("swiftmmkv_expiry_never", swiftmmkv_expiry)
-swiftmmkv_expiry_after = _bind("swiftmmkv_expiry_after", swiftmmkv_expiry, c_double)
-swiftmmkv_expiry_at = _bind("swiftmmkv_expiry_at", swiftmmkv_expiry, c_double)
+mhkv_expiry_never = _bind("mhkv_expiry_never", mhkv_expiry)
+mhkv_expiry_after = _bind("mhkv_expiry_after", mhkv_expiry, c_double)
+mhkv_expiry_at = _bind("mhkv_expiry_at", mhkv_expiry, c_double)
 
 # MARK: - External Changes
 
-swiftmmkv_external_changes_notifications_only = _bind(
-    "swiftmmkv_external_changes_notifications_only", swiftmmkv_external_changes
+mhkv_external_changes_notifications_only = _bind(
+    "mhkv_external_changes_notifications_only", mhkv_external_changes
 )
-swiftmmkv_external_changes_polling = _bind(
-    "swiftmmkv_external_changes_polling", swiftmmkv_external_changes, c_double, c_bool
+mhkv_external_changes_polling = _bind(
+    "mhkv_external_changes_polling", mhkv_external_changes, c_double, c_bool
 )
-swiftmmkv_external_changes_manual = _bind(
-    "swiftmmkv_external_changes_manual", swiftmmkv_external_changes
+mhkv_external_changes_manual = _bind(
+    "mhkv_external_changes_manual", mhkv_external_changes
 )
 
 # MARK: - Configuration
 
-swiftmmkv_configuration_create = _bind(
-    "swiftmmkv_configuration_create", swiftmmkv_configuration, c_char_p, swiftmmkv_mode
+mhkv_configuration_create = _bind(
+    "mhkv_configuration_create", mhkv_configuration, c_char_p, mhkv_mode
 )
-swiftmmkv_configuration_create_temporary = _bind(
-    "swiftmmkv_configuration_create_temporary", swiftmmkv_configuration
+mhkv_configuration_create_temporary = _bind(
+    "mhkv_configuration_create_temporary", mhkv_configuration
 )
-swiftmmkv_configuration_destroy = _bind(
-    "swiftmmkv_configuration_destroy", None, swiftmmkv_configuration
+mhkv_configuration_destroy = _bind(
+    "mhkv_configuration_destroy", None, mhkv_configuration
 )
-swiftmmkv_configuration_set_id = _bind(
-    "swiftmmkv_configuration_set_id", None, swiftmmkv_configuration, c_char_p
+mhkv_configuration_set_id = _bind(
+    "mhkv_configuration_set_id", None, mhkv_configuration, c_char_p
 )
-swiftmmkv_configuration_set_directory = _bind(
-    "swiftmmkv_configuration_set_directory", None, swiftmmkv_configuration, c_char_p
+mhkv_configuration_set_directory = _bind(
+    "mhkv_configuration_set_directory", None, mhkv_configuration, c_char_p
 )
-swiftmmkv_configuration_directory = _bind(
-    "swiftmmkv_configuration_directory",
+mhkv_configuration_directory = _bind(
+    "mhkv_configuration_directory",
     None,
-    swiftmmkv_configuration,
+    mhkv_configuration,
     c_void_p,
     c_size_t,
     _size_out,
 )
-swiftmmkv_configuration_set_mode = _bind(
-    "swiftmmkv_configuration_set_mode", None, swiftmmkv_configuration, swiftmmkv_mode
+mhkv_configuration_set_mode = _bind(
+    "mhkv_configuration_set_mode", None, mhkv_configuration, mhkv_mode
 )
-swiftmmkv_configuration_set_read_only = _bind(
-    "swiftmmkv_configuration_set_read_only", None, swiftmmkv_configuration, c_bool
+mhkv_configuration_set_read_only = _bind(
+    "mhkv_configuration_set_read_only", None, mhkv_configuration, c_bool
 )
-swiftmmkv_configuration_set_encryption = _bind(
-    "swiftmmkv_configuration_set_encryption",
+mhkv_configuration_set_encryption = _bind(
+    "mhkv_configuration_set_encryption",
     None,
-    swiftmmkv_configuration,
-    swiftmmkv_encryption,
+    mhkv_configuration,
+    mhkv_encryption,
     c_void_p,
     c_size_t,
 )
-swiftmmkv_configuration_set_expected_capacity = _bind(
-    "swiftmmkv_configuration_set_expected_capacity", None, swiftmmkv_configuration, c_size_t
+mhkv_configuration_set_expected_capacity = _bind(
+    "mhkv_configuration_set_expected_capacity", None, mhkv_configuration, c_size_t
 )
-swiftmmkv_configuration_set_recovery = _bind(
-    "swiftmmkv_configuration_set_recovery", None, swiftmmkv_configuration, swiftmmkv_recovery
+mhkv_configuration_set_recovery = _bind(
+    "mhkv_configuration_set_recovery", None, mhkv_configuration, mhkv_recovery
 )
-swiftmmkv_configuration_set_file_protection = _bind(
-    "swiftmmkv_configuration_set_file_protection",
+mhkv_configuration_set_file_protection = _bind(
+    "mhkv_configuration_set_file_protection",
     None,
-    swiftmmkv_configuration,
-    swiftmmkv_file_protection,
+    mhkv_configuration,
+    mhkv_file_protection,
 )
-swiftmmkv_configuration_set_compare_before_set = _bind(
-    "swiftmmkv_configuration_set_compare_before_set", None, swiftmmkv_configuration, c_bool
+mhkv_configuration_set_compare_before_set = _bind(
+    "mhkv_configuration_set_compare_before_set", None, mhkv_configuration, c_bool
 )
-swiftmmkv_configuration_set_item_size_limit = _bind(
-    "swiftmmkv_configuration_set_item_size_limit", None, swiftmmkv_configuration, c_size_t
+mhkv_configuration_set_item_size_limit = _bind(
+    "mhkv_configuration_set_item_size_limit", None, mhkv_configuration, c_size_t
 )
-swiftmmkv_configuration_set_default_expiry = _bind(
-    "swiftmmkv_configuration_set_default_expiry",
+mhkv_configuration_set_default_expiry = _bind(
+    "mhkv_configuration_set_default_expiry",
     None,
-    swiftmmkv_configuration,
-    swiftmmkv_expiry,
+    mhkv_configuration,
+    mhkv_expiry,
 )
-swiftmmkv_configuration_set_external_changes = _bind(
-    "swiftmmkv_configuration_set_external_changes",
+mhkv_configuration_set_external_changes = _bind(
+    "mhkv_configuration_set_external_changes",
     None,
-    swiftmmkv_configuration,
-    swiftmmkv_external_changes,
+    mhkv_configuration,
+    mhkv_external_changes,
 )
 
 # MARK: - Stores
 
-swiftmmkv_store_open = _bind(
-    "swiftmmkv_store_open", swiftmmkv_status, swiftmmkv_configuration, POINTER(swiftmmkv_store)
+mhkv_store_open = _bind(
+    "mhkv_store_open", mhkv_status, mhkv_configuration, POINTER(mhkv_store)
 )
-swiftmmkv_store_destroy = _bind("swiftmmkv_store_destroy", None, swiftmmkv_store)
+mhkv_store_destroy = _bind("mhkv_store_destroy", None, mhkv_store)
 
 # MARK: - Writes
 
-swiftmmkv_store_set_bool = _bind(
-    "swiftmmkv_store_set_bool", c_bool, swiftmmkv_store, c_char_p, c_bool, swiftmmkv_expiry
+mhkv_store_set_bool = _bind(
+    "mhkv_store_set_bool", c_bool, mhkv_store, c_char_p, c_bool, mhkv_expiry
 )
-swiftmmkv_store_set_int32 = _bind(
-    "swiftmmkv_store_set_int32", c_bool, swiftmmkv_store, c_char_p, c_int32, swiftmmkv_expiry
+mhkv_store_set_int32 = _bind(
+    "mhkv_store_set_int32", c_bool, mhkv_store, c_char_p, c_int32, mhkv_expiry
 )
-swiftmmkv_store_set_uint32 = _bind(
-    "swiftmmkv_store_set_uint32", c_bool, swiftmmkv_store, c_char_p, c_uint32, swiftmmkv_expiry
+mhkv_store_set_uint32 = _bind(
+    "mhkv_store_set_uint32", c_bool, mhkv_store, c_char_p, c_uint32, mhkv_expiry
 )
-swiftmmkv_store_set_int64 = _bind(
-    "swiftmmkv_store_set_int64", c_bool, swiftmmkv_store, c_char_p, c_int64, swiftmmkv_expiry
+mhkv_store_set_int64 = _bind(
+    "mhkv_store_set_int64", c_bool, mhkv_store, c_char_p, c_int64, mhkv_expiry
 )
-swiftmmkv_store_set_uint64 = _bind(
-    "swiftmmkv_store_set_uint64", c_bool, swiftmmkv_store, c_char_p, c_uint64, swiftmmkv_expiry
+mhkv_store_set_uint64 = _bind(
+    "mhkv_store_set_uint64", c_bool, mhkv_store, c_char_p, c_uint64, mhkv_expiry
 )
-swiftmmkv_store_set_float = _bind(
-    "swiftmmkv_store_set_float", c_bool, swiftmmkv_store, c_char_p, c_float, swiftmmkv_expiry
+mhkv_store_set_float = _bind(
+    "mhkv_store_set_float", c_bool, mhkv_store, c_char_p, c_float, mhkv_expiry
 )
-swiftmmkv_store_set_double = _bind(
-    "swiftmmkv_store_set_double", c_bool, swiftmmkv_store, c_char_p, c_double, swiftmmkv_expiry
+mhkv_store_set_double = _bind(
+    "mhkv_store_set_double", c_bool, mhkv_store, c_char_p, c_double, mhkv_expiry
 )
-swiftmmkv_store_set_string = _bind(
-    "swiftmmkv_store_set_string", c_bool, swiftmmkv_store, c_char_p, c_char_p, swiftmmkv_expiry
+mhkv_store_set_string = _bind(
+    "mhkv_store_set_string", c_bool, mhkv_store, c_char_p, c_char_p, mhkv_expiry
 )
-swiftmmkv_store_set_bytes = _bind(
-    "swiftmmkv_store_set_bytes",
+mhkv_store_set_bytes = _bind(
+    "mhkv_store_set_bytes",
     c_bool,
-    swiftmmkv_store,
+    mhkv_store,
     c_char_p,
     c_void_p,
     c_size_t,
-    swiftmmkv_expiry,
+    mhkv_expiry,
 )
-swiftmmkv_store_set_strings = _bind(
-    "swiftmmkv_store_set_strings",
+mhkv_store_set_strings = _bind(
+    "mhkv_store_set_strings",
     c_bool,
-    swiftmmkv_store,
+    mhkv_store,
     c_char_p,
     c_char_p,
     c_size_t,
-    swiftmmkv_expiry,
+    mhkv_expiry,
 )
 
 # MARK: - Reads
 
-swiftmmkv_store_get_bool = _bind(
-    "swiftmmkv_store_get_bool", c_bool, swiftmmkv_store, c_char_p, _bool_out
+mhkv_store_get_bool = _bind(
+    "mhkv_store_get_bool", c_bool, mhkv_store, c_char_p, _bool_out
 )
-swiftmmkv_store_get_int32 = _bind(
-    "swiftmmkv_store_get_int32", c_bool, swiftmmkv_store, c_char_p, POINTER(c_int32)
+mhkv_store_get_int32 = _bind(
+    "mhkv_store_get_int32", c_bool, mhkv_store, c_char_p, POINTER(c_int32)
 )
-swiftmmkv_store_get_uint32 = _bind(
-    "swiftmmkv_store_get_uint32", c_bool, swiftmmkv_store, c_char_p, POINTER(c_uint32)
+mhkv_store_get_uint32 = _bind(
+    "mhkv_store_get_uint32", c_bool, mhkv_store, c_char_p, POINTER(c_uint32)
 )
-swiftmmkv_store_get_int64 = _bind(
-    "swiftmmkv_store_get_int64", c_bool, swiftmmkv_store, c_char_p, POINTER(c_int64)
+mhkv_store_get_int64 = _bind(
+    "mhkv_store_get_int64", c_bool, mhkv_store, c_char_p, POINTER(c_int64)
 )
-swiftmmkv_store_get_uint64 = _bind(
-    "swiftmmkv_store_get_uint64", c_bool, swiftmmkv_store, c_char_p, POINTER(c_uint64)
+mhkv_store_get_uint64 = _bind(
+    "mhkv_store_get_uint64", c_bool, mhkv_store, c_char_p, POINTER(c_uint64)
 )
-swiftmmkv_store_get_float = _bind(
-    "swiftmmkv_store_get_float", c_bool, swiftmmkv_store, c_char_p, POINTER(c_float)
+mhkv_store_get_float = _bind(
+    "mhkv_store_get_float", c_bool, mhkv_store, c_char_p, POINTER(c_float)
 )
-swiftmmkv_store_get_double = _bind(
-    "swiftmmkv_store_get_double", c_bool, swiftmmkv_store, c_char_p, POINTER(c_double)
+mhkv_store_get_double = _bind(
+    "mhkv_store_get_double", c_bool, mhkv_store, c_char_p, POINTER(c_double)
 )
-swiftmmkv_store_value_size = _bind(
-    "swiftmmkv_store_value_size", c_bool, swiftmmkv_store, c_char_p, _size_out
+mhkv_store_value_size = _bind(
+    "mhkv_store_value_size", c_bool, mhkv_store, c_char_p, _size_out
 )
-swiftmmkv_store_get_string = _bind(
-    "swiftmmkv_store_get_string", c_bool, swiftmmkv_store, c_char_p, c_void_p, c_size_t, _size_out
+mhkv_store_get_string = _bind(
+    "mhkv_store_get_string", c_bool, mhkv_store, c_char_p, c_void_p, c_size_t, _size_out
 )
-swiftmmkv_store_get_bytes = _bind(
-    "swiftmmkv_store_get_bytes", c_bool, swiftmmkv_store, c_char_p, c_void_p, c_size_t, _size_out
+mhkv_store_get_bytes = _bind(
+    "mhkv_store_get_bytes", c_bool, mhkv_store, c_char_p, c_void_p, c_size_t, _size_out
 )
-swiftmmkv_store_get_strings = _bind(
-    "swiftmmkv_store_get_strings",
+mhkv_store_get_strings = _bind(
+    "mhkv_store_get_strings",
     c_bool,
-    swiftmmkv_store,
+    mhkv_store,
     c_char_p,
     c_void_p,
     c_size_t,
@@ -380,15 +380,15 @@ swiftmmkv_store_get_strings = _bind(
 
 # MARK: - Keys
 
-swiftmmkv_store_contains = _bind("swiftmmkv_store_contains", c_bool, swiftmmkv_store, c_char_p)
-swiftmmkv_store_count = _bind("swiftmmkv_store_count", c_size_t, swiftmmkv_store)
-swiftmmkv_store_keys = _bind(
-    "swiftmmkv_store_keys", None, swiftmmkv_store, c_void_p, c_size_t, _size_out, _size_out
+mhkv_store_contains = _bind("mhkv_store_contains", c_bool, mhkv_store, c_char_p)
+mhkv_store_count = _bind("mhkv_store_count", c_size_t, mhkv_store)
+mhkv_store_keys = _bind(
+    "mhkv_store_keys", None, mhkv_store, c_void_p, c_size_t, _size_out, _size_out
 )
-swiftmmkv_store_keys_under = _bind(
-    "swiftmmkv_store_keys_under",
+mhkv_store_keys_under = _bind(
+    "mhkv_store_keys_under",
     None,
-    swiftmmkv_store,
+    mhkv_store,
     c_char_p,
     c_char_p,
     c_void_p,
@@ -399,184 +399,184 @@ swiftmmkv_store_keys_under = _bind(
 
 # MARK: - Removal
 
-swiftmmkv_store_remove = _bind("swiftmmkv_store_remove", c_bool, swiftmmkv_store, c_char_p)
-swiftmmkv_store_remove_many = _bind(
-    "swiftmmkv_store_remove_many", None, swiftmmkv_store, c_char_p, c_size_t
+mhkv_store_remove = _bind("mhkv_store_remove", c_bool, mhkv_store, c_char_p)
+mhkv_store_remove_many = _bind(
+    "mhkv_store_remove_many", None, mhkv_store, c_char_p, c_size_t
 )
-swiftmmkv_store_remove_under = _bind(
-    "swiftmmkv_store_remove_under", None, swiftmmkv_store, c_char_p, c_char_p
+mhkv_store_remove_under = _bind(
+    "mhkv_store_remove_under", None, mhkv_store, c_char_p, c_char_p
 )
-swiftmmkv_store_remove_all = _bind("swiftmmkv_store_remove_all", None, swiftmmkv_store, c_bool)
-swiftmmkv_store_import_all = _bind(
-    "swiftmmkv_store_import_all", c_size_t, swiftmmkv_store, swiftmmkv_store
+mhkv_store_remove_all = _bind("mhkv_store_remove_all", None, mhkv_store, c_bool)
+mhkv_store_import_all = _bind(
+    "mhkv_store_import_all", c_size_t, mhkv_store, mhkv_store
 )
 
 # MARK: - Exclusive Access
 
-swiftmmkv_store_with_exclusive_lock = _bind(
-    "swiftmmkv_store_with_exclusive_lock",
+mhkv_store_with_exclusive_lock = _bind(
+    "mhkv_store_with_exclusive_lock",
     None,
-    swiftmmkv_store,
+    mhkv_store,
     c_void_p,
-    swiftmmkv_locked_callback,
+    mhkv_locked_callback,
 )
-swiftmmkv_store_lock_exclusive = _bind("swiftmmkv_store_lock_exclusive", c_bool, swiftmmkv_store)
-swiftmmkv_store_unlock_exclusive = _bind(
-    "swiftmmkv_store_unlock_exclusive", c_bool, swiftmmkv_store
+mhkv_store_lock_exclusive = _bind("mhkv_store_lock_exclusive", c_bool, mhkv_store)
+mhkv_store_unlock_exclusive = _bind(
+    "mhkv_store_unlock_exclusive", c_bool, mhkv_store
 )
 
 # MARK: - Changes
 
-swiftmmkv_subscription_cancel = _bind("swiftmmkv_subscription_cancel", None, swiftmmkv_subscription)
-swiftmmkv_store_subscribe = _bind(
-    "swiftmmkv_store_subscribe",
-    swiftmmkv_subscription,
-    swiftmmkv_store,
+mhkv_subscription_cancel = _bind("mhkv_subscription_cancel", None, mhkv_subscription)
+mhkv_store_subscribe = _bind(
+    "mhkv_store_subscribe",
+    mhkv_subscription,
+    mhkv_store,
     c_void_p,
-    swiftmmkv_change_callback,
-    swiftmmkv_context_release,
+    mhkv_change_callback,
+    mhkv_context_release,
 )
-swiftmmkv_change_batch_has_change_candidate = _bind(
-    "swiftmmkv_change_batch_has_change_candidate",
+mhkv_change_batch_has_change_candidate = _bind(
+    "mhkv_change_batch_has_change_candidate",
     c_bool,
-    POINTER(swiftmmkv_change_batch),
+    POINTER(mhkv_change_batch),
     c_char_p,
 )
-swiftmmkv_change_batch_has_change_candidates_under = _bind(
-    "swiftmmkv_change_batch_has_change_candidates_under",
+mhkv_change_batch_has_change_candidates_under = _bind(
+    "mhkv_change_batch_has_change_candidates_under",
     c_bool,
-    POINTER(swiftmmkv_change_batch),
+    POINTER(mhkv_change_batch),
     c_char_p,
     c_char_p,
 )
-swiftmmkv_store_subscribe_key = _bind(
-    "swiftmmkv_store_subscribe_key",
-    swiftmmkv_subscription,
-    swiftmmkv_store,
+mhkv_store_subscribe_key = _bind(
+    "mhkv_store_subscribe_key",
+    mhkv_subscription,
+    mhkv_store,
     c_char_p,
     c_void_p,
-    swiftmmkv_change_callback,
-    swiftmmkv_context_release,
+    mhkv_change_callback,
+    mhkv_context_release,
 )
-swiftmmkv_store_subscribe_under = _bind(
-    "swiftmmkv_store_subscribe_under",
-    swiftmmkv_subscription,
-    swiftmmkv_store,
+mhkv_store_subscribe_under = _bind(
+    "mhkv_store_subscribe_under",
+    mhkv_subscription,
+    mhkv_store,
     c_char_p,
     c_char_p,
     c_void_p,
-    swiftmmkv_change_callback,
-    swiftmmkv_context_release,
+    mhkv_change_callback,
+    mhkv_context_release,
 )
-swiftmmkv_store_check_for_external_changes = _bind(
-    "swiftmmkv_store_check_for_external_changes", None, swiftmmkv_store
+mhkv_store_check_for_external_changes = _bind(
+    "mhkv_store_check_for_external_changes", None, mhkv_store
 )
 
 # MARK: - Suspension
 
-swiftmmkv_store_is_suspended = _bind("swiftmmkv_store_is_suspended", c_bool, swiftmmkv_store)
-swiftmmkv_store_suspend = _bind("swiftmmkv_store_suspend", None, swiftmmkv_store)
-swiftmmkv_store_resume = _bind("swiftmmkv_store_resume", None, swiftmmkv_store)
+mhkv_store_is_suspended = _bind("mhkv_store_is_suspended", c_bool, mhkv_store)
+mhkv_store_suspend = _bind("mhkv_store_suspend", None, mhkv_store)
+mhkv_store_resume = _bind("mhkv_store_resume", None, mhkv_store)
 
 # MARK: - Closing
 
-swiftmmkv_store_is_closed = _bind("swiftmmkv_store_is_closed", c_bool, swiftmmkv_store)
-swiftmmkv_store_close = _bind("swiftmmkv_store_close", None, swiftmmkv_store)
+mhkv_store_is_closed = _bind("mhkv_store_is_closed", c_bool, mhkv_store)
+mhkv_store_close = _bind("mhkv_store_close", None, mhkv_store)
 
 # MARK: - Maintenance
 
-swiftmmkv_store_byte_size = _bind("swiftmmkv_store_byte_size", c_size_t, swiftmmkv_store)
-swiftmmkv_store_used_byte_size = _bind("swiftmmkv_store_used_byte_size", c_size_t, swiftmmkv_store)
-swiftmmkv_store_trim = _bind("swiftmmkv_store_trim", None, swiftmmkv_store)
-swiftmmkv_store_release_memory = _bind("swiftmmkv_store_release_memory", None, swiftmmkv_store)
-swiftmmkv_store_sync = _bind("swiftmmkv_store_sync", swiftmmkv_status, swiftmmkv_store)
-swiftmmkv_store_is_expiry_enabled = _bind(
-    "swiftmmkv_store_is_expiry_enabled", c_bool, swiftmmkv_store
+mhkv_store_byte_size = _bind("mhkv_store_byte_size", c_size_t, mhkv_store)
+mhkv_store_used_byte_size = _bind("mhkv_store_used_byte_size", c_size_t, mhkv_store)
+mhkv_store_trim = _bind("mhkv_store_trim", None, mhkv_store)
+mhkv_store_release_memory = _bind("mhkv_store_release_memory", None, mhkv_store)
+mhkv_store_sync = _bind("mhkv_store_sync", mhkv_status, mhkv_store)
+mhkv_store_is_expiry_enabled = _bind(
+    "mhkv_store_is_expiry_enabled", c_bool, mhkv_store
 )
-swiftmmkv_store_disable_expiry = _bind(
-    "swiftmmkv_store_disable_expiry", swiftmmkv_status, swiftmmkv_store
+mhkv_store_disable_expiry = _bind(
+    "mhkv_store_disable_expiry", mhkv_status, mhkv_store
 )
-swiftmmkv_store_rekey = _bind(
-    "swiftmmkv_store_rekey",
-    swiftmmkv_status,
-    swiftmmkv_store,
-    swiftmmkv_encryption,
+mhkv_store_rekey = _bind(
+    "mhkv_store_rekey",
+    mhkv_status,
+    mhkv_store,
+    mhkv_encryption,
     c_void_p,
     c_size_t,
 )
-swiftmmkv_store_back_up = _bind(
-    "swiftmmkv_store_back_up", swiftmmkv_status, swiftmmkv_store, c_char_p
+mhkv_store_back_up = _bind(
+    "mhkv_store_back_up", mhkv_status, mhkv_store, c_char_p
 )
-swiftmmkv_store_restore = _bind(
-    "swiftmmkv_store_restore", swiftmmkv_status, swiftmmkv_store, c_char_p, _bool_out
+mhkv_store_restore = _bind(
+    "mhkv_store_restore", mhkv_status, mhkv_store, c_char_p, _bool_out
 )
 
 # MARK: - Directories
 
-swiftmmkv_directory_contains_store = _bind(
-    "swiftmmkv_directory_contains_store", c_bool, c_char_p, c_char_p
+mhkv_directory_contains_store = _bind(
+    "mhkv_directory_contains_store", c_bool, c_char_p, c_char_p
 )
-swiftmmkv_directory_is_store_valid = _bind(
-    "swiftmmkv_directory_is_store_valid", c_bool, c_char_p, c_char_p
+mhkv_directory_is_store_valid = _bind(
+    "mhkv_directory_is_store_valid", c_bool, c_char_p, c_char_p
 )
-swiftmmkv_directory_remove_store = _bind(
-    "swiftmmkv_directory_remove_store", swiftmmkv_status, c_char_p, c_char_p, _bool_out
+mhkv_directory_remove_store = _bind(
+    "mhkv_directory_remove_store", mhkv_status, c_char_p, c_char_p, _bool_out
 )
-swiftmmkv_directory_remove_all_stores = _bind(
-    "swiftmmkv_directory_remove_all_stores", swiftmmkv_status, c_char_p, _size_out
+mhkv_directory_remove_all_stores = _bind(
+    "mhkv_directory_remove_all_stores", mhkv_status, c_char_p, _size_out
 )
-swiftmmkv_directory_back_up_store = _bind(
-    "swiftmmkv_directory_back_up_store",
-    swiftmmkv_status,
+mhkv_directory_back_up_store = _bind(
+    "mhkv_directory_back_up_store",
+    mhkv_status,
     c_char_p,
     c_char_p,
     c_char_p,
     _bool_out,
 )
-swiftmmkv_directory_back_up_all_stores = _bind(
-    "swiftmmkv_directory_back_up_all_stores", swiftmmkv_status, c_char_p, c_char_p, _size_out
+mhkv_directory_back_up_all_stores = _bind(
+    "mhkv_directory_back_up_all_stores", mhkv_status, c_char_p, c_char_p, _size_out
 )
-swiftmmkv_directory_restore_store = _bind(
-    "swiftmmkv_directory_restore_store",
-    swiftmmkv_status,
+mhkv_directory_restore_store = _bind(
+    "mhkv_directory_restore_store",
+    mhkv_status,
     c_char_p,
     c_char_p,
     c_char_p,
     _bool_out,
 )
-swiftmmkv_directory_restore_all_stores = _bind(
-    "swiftmmkv_directory_restore_all_stores", swiftmmkv_status, c_char_p, c_char_p, _size_out
+mhkv_directory_restore_all_stores = _bind(
+    "mhkv_directory_restore_all_stores", mhkv_status, c_char_p, c_char_p, _size_out
 )
 
 # MARK: - Logging
 
-swiftmmkv_log_minimum_level = _bind("swiftmmkv_log_minimum_level", swiftmmkv_log_level)
-swiftmmkv_log_set_minimum_level = _bind(
-    "swiftmmkv_log_set_minimum_level", None, swiftmmkv_log_level
+mhkv_log_minimum_level = _bind("mhkv_log_minimum_level", mhkv_log_level)
+mhkv_log_set_minimum_level = _bind(
+    "mhkv_log_set_minimum_level", None, mhkv_log_level
 )
-swiftmmkv_log_set_handler = _bind(
-    "swiftmmkv_log_set_handler",
+mhkv_log_set_handler = _bind(
+    "mhkv_log_set_handler",
     None,
     c_void_p,
-    swiftmmkv_log_callback,
-    swiftmmkv_context_release,
+    mhkv_log_callback,
+    mhkv_context_release,
 )
 
 # MARK: - Integrity Failures
 
-swiftmmkv_subscribe_to_integrity_failures = _bind(
-    "swiftmmkv_subscribe_to_integrity_failures",
-    swiftmmkv_subscription,
+mhkv_subscribe_to_integrity_failures = _bind(
+    "mhkv_subscribe_to_integrity_failures",
+    mhkv_subscription,
     c_void_p,
-    swiftmmkv_integrity_failure_callback,
-    swiftmmkv_context_release,
+    mhkv_integrity_failure_callback,
+    mhkv_context_release,
 )
 
 # The header asks a binding to refuse to load against a library of another version.
-if swiftmmkv_abi_version() != SWIFTMMKV_ABI_VERSION:
+if mhkv_abi_version() != MHKV_ABI_VERSION:
     raise ImportError(
-        f"The mhkv library has version {swiftmmkv_abi_version()} of its interface, and "
-        f"this package was written for version {SWIFTMMKV_ABI_VERSION}."
+        f"The mhkv library has version {mhkv_abi_version()} of its interface, and "
+        f"this package was written for version {MHKV_ABI_VERSION}."
     )
 
 # MARK: - Conventions

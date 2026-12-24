@@ -69,12 +69,12 @@ class Directory(os.PathLike[str]):
     def contains_store(self, id: StoreID | str = StoreID.DEFAULT, /) -> bool:
         """Whether the directory holds a store with this identifier, which it does once the
         store has been opened."""
-        return bool(_raw.swiftmmkv_directory_contains_store(self._c_path, _raw.c_string(id)))
+        return bool(_raw.mhkv_directory_contains_store(self._c_path, _raw.c_string(id)))
 
     def is_store_valid(self, id: StoreID | str = StoreID.DEFAULT, /) -> bool:
         """Whether the store with this identifier has files whose contents match their
         checksum."""
-        return bool(_raw.swiftmmkv_directory_is_store_valid(self._c_path, _raw.c_string(id)))
+        return bool(_raw.mhkv_directory_is_store_valid(self._c_path, _raw.c_string(id)))
 
     def remove_store(self, id: StoreID | str = StoreID.DEFAULT, /) -> bool:
         """Deletes a store's files, and returns whether there were any.
@@ -84,7 +84,7 @@ class Directory(os.PathLike[str]):
         """
         removed = c_bool(False)
         check(
-            _raw.swiftmmkv_directory_remove_store(self._c_path, _raw.c_string(id), byref(removed))
+            _raw.mhkv_directory_remove_store(self._c_path, _raw.c_string(id), byref(removed))
         )
         return removed.value
 
@@ -96,7 +96,7 @@ class Directory(os.PathLike[str]):
         `MMKVError` with `Status.STORES_ARE_OPEN` once every other store has been removed.
         """
         count = c_size_t(0)
-        check(_raw.swiftmmkv_directory_remove_all_stores(self._c_path, byref(count)))
+        check(_raw.mhkv_directory_remove_all_stores(self._c_path, byref(count)))
         return count.value
 
     def back_up_store(self, id: StoreID | str, /, to: StrPath) -> bool:
@@ -104,7 +104,7 @@ class Directory(os.PathLike[str]):
         store to back up. Raises `MMKVError` if the files cannot be copied."""
         backed_up = c_bool(False)
         check(
-            _raw.swiftmmkv_directory_back_up_store(
+            _raw.mhkv_directory_back_up_store(
                 self._c_path, _raw.c_string(id), _c_path(to), byref(backed_up)
             )
         )
@@ -115,7 +115,7 @@ class Directory(os.PathLike[str]):
         number backed up. Raises `MMKVError` with `Status.STORES_NOT_BACKED_UP` if some
         could not be, after the others were."""
         count = c_size_t(0)
-        check(_raw.swiftmmkv_directory_back_up_all_stores(self._c_path, _c_path(to), byref(count)))
+        check(_raw.mhkv_directory_back_up_all_stores(self._c_path, _c_path(to), byref(count)))
         return count.value
 
     def restore_store(self, id: StoreID | str, /, backup: StrPath) -> bool:
@@ -124,7 +124,7 @@ class Directory(os.PathLike[str]):
         `Status.BACKUP_INVALID` if the copy does not match its checksum."""
         restored = c_bool(False)
         check(
-            _raw.swiftmmkv_directory_restore_store(
+            _raw.mhkv_directory_restore_store(
                 self._c_path, _raw.c_string(id), _c_path(backup), byref(restored)
             )
         )
@@ -136,6 +136,6 @@ class Directory(os.PathLike[str]):
         `Status.STORES_NOT_RESTORED` if some could not be, after the others were."""
         count = c_size_t(0)
         check(
-            _raw.swiftmmkv_directory_restore_all_stores(self._c_path, _c_path(backup), byref(count))
+            _raw.mhkv_directory_restore_all_stores(self._c_path, _c_path(backup), byref(count))
         )
         return count.value

@@ -18,13 +18,13 @@ class LogLevel(enum.IntEnum):
     """How severe a message MMKV logged is."""
 
     #: What MMKV is doing, such as loading a file or growing one.
-    INFO = _raw.SWIFTMMKV_LOG_INFO
+    INFO = _raw.MHKV_LOG_INFO
     #: Something unexpected that MMKV carried on from.
-    WARNING = _raw.SWIFTMMKV_LOG_WARNING
+    WARNING = _raw.MHKV_LOG_WARNING
     #: A failure, such as a file that cannot be opened or that fails its integrity check.
-    ERROR = _raw.SWIFTMMKV_LOG_ERROR
+    ERROR = _raw.MHKV_LOG_ERROR
     #: As a minimum level, logs nothing. No message has this level.
-    NONE = _raw.SWIFTMMKV_LOG_NONE
+    NONE = _raw.MHKV_LOG_NONE
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,9 +44,9 @@ class LogMessage:
 logger: Final = logging.getLogger("mhkv")
 
 _LOGGING_LEVELS: Final = {
-    _raw.SWIFTMMKV_LOG_INFO: logging.INFO,
-    _raw.SWIFTMMKV_LOG_WARNING: logging.WARNING,
-    _raw.SWIFTMMKV_LOG_ERROR: logging.ERROR,
+    _raw.MHKV_LOG_INFO: logging.INFO,
+    _raw.MHKV_LOG_WARNING: logging.WARNING,
+    _raw.MHKV_LOG_ERROR: logging.ERROR,
 }
 
 _handler: Callable[[LogMessage], object] | None = None
@@ -85,24 +85,24 @@ def _log(
         )
 
 
-_on_log: Final = _raw.swiftmmkv_log_callback(_log)
+_on_log: Final = _raw.mhkv_log_callback(_log)
 
 # MMKV's messages come here, in place of standard error, from the moment the package is
 # imported. The handler's context is nothing to release, so its release function is NULL.
-_raw.swiftmmkv_log_set_handler(None, _on_log, _raw.swiftmmkv_context_release())
+_raw.mhkv_log_set_handler(None, _on_log, _raw.mhkv_context_release())
 
 
 @atexit.register
 def _uninstall() -> None:
     # A message that is logged while the interpreter shuts down must not call into it.
-    _raw.swiftmmkv_log_set_handler(
-        None, _raw.swiftmmkv_log_callback(), _raw.swiftmmkv_context_release()
+    _raw.mhkv_log_set_handler(
+        None, _raw.mhkv_log_callback(), _raw.mhkv_context_release()
     )
 
 
 def log_level() -> LogLevel:
     """The least severe level that MMKV logs, which starts as `LogLevel.WARNING`."""
-    return LogLevel(_raw.swiftmmkv_log_minimum_level())
+    return LogLevel(_raw.mhkv_log_minimum_level())
 
 
 def set_log_level(level: LogLevel, /) -> None:
@@ -115,7 +115,7 @@ def set_log_level(level: LogLevel, /) -> None:
         mhkv.set_log_level(LogLevel.INFO)
         mhkv.logger.setLevel(logging.INFO)
     """
-    _raw.swiftmmkv_log_set_minimum_level(int(LogLevel(level)))
+    _raw.mhkv_log_set_minimum_level(int(LogLevel(level)))
 
 
 def set_log_handler(handler: Callable[[LogMessage], object] | None, /) -> None:
@@ -136,11 +136,11 @@ class IntegrityFailureKind(enum.IntEnum):
     """The check a store's file failed as it was loaded."""
 
     #: The file's contents do not match their checksum.
-    CHECKSUM = _raw.SWIFTMMKV_INTEGRITY_FAILURE_CHECKSUM
+    CHECKSUM = _raw.MHKV_INTEGRITY_FAILURE_CHECKSUM
     #: The file is not as long as it records itself to be.
-    FILE_LENGTH = _raw.SWIFTMMKV_INTEGRITY_FAILURE_FILE_LENGTH
+    FILE_LENGTH = _raw.MHKV_INTEGRITY_FAILURE_FILE_LENGTH
     #: The file is intact but cannot be read with the encryption key the store was opened with.
-    WRONG_ENCRYPTION_KEY = _raw.SWIFTMMKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY
+    WRONG_ENCRYPTION_KEY = _raw.MHKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY
 
 
 @dataclass(frozen=True, slots=True)

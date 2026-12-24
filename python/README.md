@@ -968,7 +968,7 @@ The core depends on nothing beyond the standard library. There are no optional e
 the package has no integration with another library to make optional: pydantic, msgpack and the
 like go through `text_converter` and `bytes_converter`, chosen by the caller.
 
-The raw layer, which mirrors `swiftmmkv.h` name for name, is `mhkv._raw`. It is not public,
+The raw layer, which mirrors `mhkv.h` name for name, is `mhkv._raw`. It is not public,
 and is there for the package itself and its tests.
 
 ## Developing
@@ -984,5 +984,5 @@ uv run python hatch_build.py  # rebuilds the library into src/mhkv/_lib
 `src/mhkv/_lib`. `python hatch_build.py` builds the library there, with
 `Scripts/build-c-library.sh`; run it again after a change to the Swift package. `uvx mypy` checks the types, and `uvx ruff check` and
 `uvx ruff format --check` the style, as the CI job does. The tests that read
-stores the Swift tests wrote run only when `SWIFTMMKV_INTEROP_DIRECTORY` names the directory
+stores the Swift tests wrote run only when `MHKV_INTEROP_DIRECTORY` names the directory
 those tests wrote to, as the CI job does.

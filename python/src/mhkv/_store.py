@@ -121,7 +121,7 @@ class Store:
         self._configuration = configuration
         self._files = (os.path.realpath(configuration.directory), str(configuration.id))
         # Freeing the handle does not close the store: see `close`.
-        weakref.finalize(self, _raw.swiftmmkv_store_destroy, handle)
+        weakref.finalize(self, _raw.mhkv_store_destroy, handle)
         return self
 
     @property
@@ -161,14 +161,14 @@ class Store:
         have to wait for.
         """
         self._refuse_inside_lock("closed")
-        _raw.swiftmmkv_store_close(self._handle)
+        _raw.mhkv_store_close(self._handle)
         _changes.free_released()
 
     @property
     def closed(self) -> bool:
         """Whether the store has been closed, through this `Store` or another over its
         files."""
-        return bool(_raw.swiftmmkv_store_is_closed(self._handle))
+        return bool(_raw.mhkv_store_is_closed(self._handle))
 
     def __enter__(self) -> Self:
         return self
@@ -326,11 +326,11 @@ class Store:
         except ValueError:
             # A name with U+0000 in it, which no key of a store has.
             return False
-        return bool(_raw.swiftmmkv_store_contains(self._handle, c_key))
+        return bool(_raw.mhkv_store_contains(self._handle, c_key))
 
     def __len__(self) -> int:
         """The number of keys in the store."""
-        return int(_raw.swiftmmkv_store_count(self._handle))
+        return int(_raw.mhkv_store_count(self._handle))
 
     def __iter__(self) -> Iterator[str]:
         """Iterates over the keys the store has now, in no particular order."""
@@ -347,10 +347,10 @@ class Store:
         The result is a copy, which later changes to the store leave alone.
         """
         if under is None:
-            keys = _raw.read_packed(_raw.swiftmmkv_store_keys, self._handle)
+            keys = _raw.read_packed(_raw.mhkv_store_keys, self._handle)
         else:
             keys = _raw.read_packed(
-                _raw.swiftmmkv_store_keys_under,
+                _raw.mhkv_store_keys_under,
                 self._handle,
                 _raw.c_string(under),
                 _raw.c_string(separator),
@@ -364,18 +364,18 @@ class Store:
 
         The result is `False` for a key that had no value, and when the store turns the
         removal away, as it does a write."""
-        return bool(_raw.swiftmmkv_store_remove(self._handle, name_of(key)[1]))
+        return bool(_raw.mhkv_store_remove(self._handle, name_of(key)[1]))
 
     def remove_many(self, keys: Iterable[str | Key[Any]], /) -> None:
         """Removes the values of `keys`, all at once, as one operation."""
         if isinstance(keys, str | Key):
             raise TypeError("remove_many takes several keys. Remove one with remove.")
         packed = _raw.pack_strings(name_of(key)[0] for key in keys)
-        _raw.swiftmmkv_store_remove_many(self._handle, packed, len(packed))
+        _raw.mhkv_store_remove_many(self._handle, packed, len(packed))
 
     def remove_under(self, prefix: str, /, *, separator: str = ".") -> None:
         """Removes `prefix` and every key under it, all at once, as `keys` lists them."""
-        _raw.swiftmmkv_store_remove_under(
+        _raw.mhkv_store_remove_under(
             self._handle, _raw.c_string(prefix), _raw.c_string(separator)
         )
 
@@ -385,7 +385,7 @@ class Store:
         With `keep_capacity` the store's file keeps its current size, which is faster and
         saves growing it again. Without, it shrinks back to its initial size.
         """
-        _raw.swiftmmkv_store_remove_all(self._handle, bool(keep_capacity))
+        _raw.mhkv_store_remove_all(self._handle, bool(keep_capacity))
 
     def import_all(self, source: Store, /) -> int:
         """Copies every key and value of `source` into this store, replacing the keys this
@@ -393,7 +393,7 @@ class Store:
         in mode and encryption."""
         if not isinstance(source, Store):
             raise TypeError(f"A Store was expected, and not {type(source).__name__!r}.")
-        return int(_raw.swiftmmkv_store_import_all(self._handle, source._handle))
+        return int(_raw.mhkv_store_import_all(self._handle, source._handle))
 
     # MARK: - Exclusive access
 
@@ -431,7 +431,7 @@ class Store:
                     ...
         """
         files = self._files
-        is_locked = bool(_raw.swiftmmkv_store_lock_exclusive(self._handle))
+        is_locked = bool(_raw.mhkv_store_lock_exclusive(self._handle))
         _held.change(files, is_locked)
         try:
             yield is_locked
@@ -440,7 +440,7 @@ class Store:
                 # Counted before the unlock, which tells listeners from inside it, when
                 # the thread may hold the lock no more.
                 _held.change(files, -1)
-                if not _raw.swiftmmkv_store_unlock_exclusive(self._handle):
+                if not _raw.mhkv_store_unlock_exclusive(self._handle):
                     _held.change(files, 1)
                     raise RuntimeError(
                         "A store's exclusive lock must be given up on the thread that took "
@@ -685,7 +685,7 @@ class Store:
         reloading it and telling listeners what changed if so. Reads and writes make the same
         check, and a multi-process store watches by itself while it has listeners, so this is
         only needed to hear of a change at once."""
-        _raw.swiftmmkv_store_check_for_external_changes(self._handle)
+        _raw.mhkv_store_check_for_external_changes(self._handle)
 
     # MARK: - Suspension
 
@@ -704,17 +704,17 @@ class Store:
         Raises `RuntimeError` inside a `locked` block of the store.
         """
         self._refuse_inside_lock("suspended")
-        _raw.swiftmmkv_store_suspend(self._handle)
+        _raw.mhkv_store_suspend(self._handle)
 
     def resume(self) -> None:
         """Lets a suspended store take its file lock again, and tells listeners that any key
         may have changed."""
-        _raw.swiftmmkv_store_resume(self._handle)
+        _raw.mhkv_store_resume(self._handle)
 
     @property
     def suspended(self) -> bool:
         """Whether the store is suspended. A closed store is not."""
-        return bool(_raw.swiftmmkv_store_is_suspended(self._handle))
+        return bool(_raw.mhkv_store_is_suspended(self._handle))
 
     # MARK: - Maintenance
 
@@ -722,37 +722,37 @@ class Store:
     def byte_size(self) -> int:
         """The size of the store's file in bytes. The file grows as values are written, and
         removing a value does not shrink it: see `trim`."""
-        return int(_raw.swiftmmkv_store_byte_size(self._handle))
+        return int(_raw.mhkv_store_byte_size(self._handle))
 
     @property
     def used_byte_size(self) -> int:
         """The number of bytes of the store's file that hold data."""
-        return int(_raw.swiftmmkv_store_used_byte_size(self._handle))
+        return int(_raw.mhkv_store_used_byte_size(self._handle))
 
     def trim(self) -> None:
         """Rewrites the store's file without the space that removed and overwritten values
         left behind."""
-        _raw.swiftmmkv_store_trim(self._handle)
+        _raw.mhkv_store_trim(self._handle)
 
     def release_memory(self) -> None:
         """Lets go of the memory the store holds: its copy of its contents, and its mapping
         of its file. Nothing is lost, and the next read or write loads the file again, which
         costs as much as opening the store did. Listeners are told nothing."""
-        _raw.swiftmmkv_store_release_memory(self._handle)
+        _raw.mhkv_store_release_memory(self._handle)
 
     def sync(self) -> None:
         """Blocks until the store's contents are flushed to disk. The operating system
         flushes a memory-mapped file by itself, even if the process crashes, so this only
         matters when the machine may lose power. Raises `MMKVError` if the flush could not be
         confirmed, or if the store is closed or suspended."""
-        check(_raw.swiftmmkv_store_sync(self._handle))
+        check(_raw.mhkv_store_sync(self._handle))
 
     @property
     def expiry_enabled(self) -> bool:
         """Whether the store's file records when each key expires, which it does from the
         first write that expires until `disable_expiry`. A suspended store answers
         `False`."""
-        return bool(_raw.swiftmmkv_store_is_expiry_enabled(self._handle))
+        return bool(_raw.mhkv_store_is_expiry_enabled(self._handle))
 
     def disable_expiry(self) -> None:
         """Rewrites the store's file in the format it had before its first expiring write,
@@ -763,22 +763,22 @@ class Store:
         back. Raises `MMKVError` if the file cannot be rewritten, for example because the
         store is read-only.
         """
-        check(_raw.swiftmmkv_store_disable_expiry(self._handle))
+        check(_raw.mhkv_store_disable_expiry(self._handle))
 
     def rekey(self, encryption: Encryption | None, /) -> None:
         """Re-encrypts the store with `encryption`, or decrypts it with `None`. Raises
         `MMKVError` if it cannot, for example because the store is read-only."""
         if encryption is None:
-            check(_raw.swiftmmkv_store_rekey(self._handle, _raw.SWIFTMMKV_ENCRYPTION_NONE, None, 0))
+            check(_raw.mhkv_store_rekey(self._handle, _raw.MHKV_ENCRYPTION_NONE, None, 0))
         else:
             key = encryption.key
-            check(_raw.swiftmmkv_store_rekey(self._handle, int(encryption.cipher), key, len(key)))
+            check(_raw.mhkv_store_rekey(self._handle, int(encryption.cipher), key, len(key)))
 
     def back_up(self, to: StrPath, /) -> None:
         """Copies the store's files into the directory `to`, replacing a copy already
         there. The store's locks are held while its files are copied, so the backup holds
         every write that returned before it began. Raises `MMKVError` if it cannot."""
-        check(_raw.swiftmmkv_store_back_up(self._handle, _raw.c_string(os.fspath(to))))
+        check(_raw.mhkv_store_back_up(self._handle, _raw.c_string(os.fspath(to))))
 
     def restore(self, backup: StrPath, /) -> bool:
         """Replaces the store's contents with those of its copy in the directory `backup`,
@@ -787,7 +787,7 @@ class Store:
         checksum."""
         restored = c_bool(False)
         check(
-            _raw.swiftmmkv_store_restore(
+            _raw.mhkv_store_restore(
                 self._handle, _raw.c_string(os.fspath(backup)), byref(restored)
             )
         )
@@ -836,9 +836,9 @@ def open(directory: Configuration | StrPath, /, **options: Any) -> Store:
     handle = make_configuration_handle(configuration)
     try:
         store = c_void_p()
-        check(_raw.swiftmmkv_store_open(handle, byref(store)))
+        check(_raw.mhkv_store_open(handle, byref(store)))
     finally:
-        _raw.swiftmmkv_configuration_destroy(handle)
+        _raw.mhkv_configuration_destroy(handle)
     assert store.value is not None
     return Store._make(configuration, store.value)
 

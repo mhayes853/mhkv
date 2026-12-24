@@ -14,16 +14,16 @@ import pytest
 import mhkv
 from mhkv import Configuration, Directory, Encryption, MMKVError, Mode, Status, Store, _raw
 
-HEADER = Path(__file__).parents[2] / "swift" / "Sources" / "CSwiftMMKV" / "include" / "swiftmmkv.h"
+HEADER = Path(__file__).parents[2] / "swift" / "Sources" / "CMHKV" / "include" / "mhkv.h"
 
 
 def header_statuses() -> dict[str, int]:
-    """Each `SWIFTMMKV_` status of the header, without its prefix, and its value."""
+    """Each `MHKV_` status of the header, without its prefix, and its value."""
     source = HEADER.read_text()
-    section = source[source.index("// MARK: - Status") : source.index("swiftmmkv_status_message")]
+    section = source[source.index("// MARK: - Status") : source.index("mhkv_status_message")]
     return {
         name: int(value)
-        for name, value in re.findall(r"^#define SWIFTMMKV_([A-Z_]+) (\d+)$", section, re.MULTILINE)
+        for name, value in re.findall(r"^#define MHKV_([A-Z_]+) (\d+)$", section, re.MULTILINE)
     }
 
 
@@ -54,11 +54,11 @@ def open_in(opened: list[Store], directory: os.PathLike[str] | str, **options: o
 
 
 def test_an_error_has_its_status_code_and_message() -> None:
-    error = MMKVError(_raw.SWIFTMMKV_STORE_IS_OPEN)
+    error = MMKVError(_raw.MHKV_STORE_IS_OPEN)
 
     assert error.status is Status.STORE_IS_OPEN
-    assert error.code == _raw.SWIFTMMKV_STORE_IS_OPEN
-    assert error.message == _raw.swiftmmkv_status_message(error.code).decode("utf-8")
+    assert error.code == _raw.MHKV_STORE_IS_OPEN
+    assert error.message == _raw.mhkv_status_message(error.code).decode("utf-8")
     assert error.message
 
 
