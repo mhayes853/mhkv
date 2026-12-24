@@ -3,8 +3,17 @@ import Foundation
 
 let rowCount = 5_000
 
-func rewrite(_ root: URL, work: URL, generation: Int, compact: Bool) throws {
-  let store = try openSwift(root, shared: !compact)
+enum RewriteScenario: String {
+  case rewrite
+  case compact = "compact-on-write"
+  case partial = "partial-rewrite"
+  case interruptedRecovery = "interrupted-recovery"
+
+  var shared: Bool { self != .compact }
+}
+
+func rewrite(_ root: URL, work: URL, generation: Int, scenario: RewriteScenario) throws {
+  let store = try openSwift(root, shared: scenario.shared)
   if generation == 1 {
     for index in 0..<rowCount {
       let key = "row-\(index)"
@@ -26,7 +35,7 @@ func rewrite(_ root: URL, work: URL, generation: Int, compact: Bool) throws {
   }
 
   pauseAfterFlush(store, marker: work.appendingPathComponent("flushed"))
-  if compact {
+  if scenario == .compact {
     // Leave the logical contents unchanged. Each append takes at least one byte, so
     // the file size bounds the number of overwrites before we must run out of space.
     let key = "row-\(generation - 1)"

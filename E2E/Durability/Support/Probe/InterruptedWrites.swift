@@ -57,6 +57,6 @@ private func loseNextAppend(_ store: MMKVStore, source: URL, interrupted: URL) t
 
   try check(store.set(Int32(3), forKey: "third"), "append failed")
   let later = try Data(contentsOf: source.appendingPathComponent("store.crc"))
-  try checkMismatch(data: data, metadata: later)
+  try checkMismatch(data, against: metadata(later))
   try later.write(to: interrupted.appendingPathComponent("store.crc"))
 }

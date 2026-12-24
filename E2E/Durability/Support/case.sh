@@ -23,7 +23,7 @@ probe() {
 # Separate processes prevent an engine's instance cache from serving the verification reads.
 recover() {
   probe recover "$work/interrupted" "$@"
-  probe validate "$work/interrupted"
+  # The read-only probe validates the published checksum before opening the store.
   probe read "$work/interrupted" "$@"
   cp "$work/interrupted/store" "$work/interrupted/store.crc" "$work/clean/"
   probe reference "$work/clean" "$@"
@@ -51,40 +51,34 @@ kill_writer() {
   fi
 }
 
+kill_probe_at() {
+  local marker=$1 pid
+  shift
+  "$DURABILITY_PROBE" "$@" &
+  pid=$!
+  wait_for_marker "$marker" "$pid"
+  kill_writer "$pid"
+}
+
 # Keep the writer's files intact until we have checked the interruption on a frozen copy.
 rewrite_generations() {
-  local scenario=$1 writer generation checkpoint operation=rewrite fixture=rows
-  if [[ $scenario == compact-on-write ]]; then
-    operation=compact
-    fixture=single-process-rows
-  fi
+  local scenario=$1 generation checkpoint
   for ((generation=1; generation<=generations; generation++)); do
     echo "  $scenario $generation/$generations"
     checkpoint="$work/checkpoint-$generation"
     mkdir "$checkpoint"
-    "$DURABILITY_PROBE" "$operation" "$work/source" "$checkpoint" "$generation" &
-    writer=$!
-    wait_for_marker "$checkpoint/flushed" "$writer"
-    kill_writer "$writer"
+    kill_probe_at "$checkpoint/flushed" rewrite "$work/source" "$checkpoint" "$scenario" "$generation"
 
     cp "$work/source/"store{,.crc,.journal} "$work/interrupted/"
-    probe "check-$operation" "$work/interrupted" "$checkpoint"
-    case "$scenario" in
-      partial-rewrite)
-        probe partial-rewrite "$work/interrupted" "$checkpoint"
-        ;;
-      interrupted-recovery)
-        "$DURABILITY_PROBE" interrupt-recovery "$work/interrupted" "$checkpoint" &
-        writer=$!
-        wait_for_marker "$checkpoint/restored" "$writer"
-        kill_writer "$writer"
-        # The old data is valid again but the journal must still be active.
-        probe validate "$work/interrupted"
-        cmp "$work/source/store.crc" "$work/interrupted/store.crc"
-        cmp "$work/source/store.journal" "$work/interrupted/store.journal"
-        ;;
-    esac
-    recover "$fixture" "$generation"
+    probe check-rewrite "$work/interrupted" "$checkpoint" "$scenario"
+    if [[ $scenario == interrupted-recovery ]]; then
+      kill_probe_at "$checkpoint/restored" interrupt-recovery "$work/interrupted" "$checkpoint"
+      # The old data is valid again but the journal must still be active.
+      probe validate "$work/interrupted"
+      cmp "$work/source/store.crc" "$work/interrupted/store.crc"
+      cmp "$work/source/store.journal" "$work/interrupted/store.journal"
+    fi
+    recover "$scenario" "$generation"
 
     # Carry forward exactly what Swift recovered, including any remaining journal.
     rm -rf "$work/source" "$checkpoint"
@@ -103,13 +97,10 @@ verify_snapshot() {
 }
 
 checkpoint_generations() {
-  local kind=$1 generation writer
+  local kind=$1 generation
   for ((generation=1; generation<=generations; generation++)); do
     echo "  Checkpoint $generation/$generations"
-    "$DURABILITY_PROBE" checkpoint "$work/source" writer "$kind" "$generation" &
-    writer=$!
-    wait_for_marker "$work/source/synced-$generation" "$writer"
-    kill_writer "$writer"
+    kill_probe_at "$work/source/synced-$generation" checkpoint "$work/source" writer "$kind" "$generation"
     verify_snapshot checkpoint "$kind" "$generation"
   done
 }

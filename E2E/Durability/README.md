@@ -127,11 +127,10 @@ before recovery begins. These tests cannot establish behavior under physical pow
 ### Where C++ participates
 
 A fresh writable Swift process opens the interrupted copy with default discard recovery,
-checks the count and every expected value, syncs and closes. A separate probe verifies the
-published length and checksum, then a fresh read-only Swift process checks the recovered
-store. The script copies the data and `.crc` into a clean directory for a read-only C++
-process to verify. Swift alone handles the journal
-and interrupted files. See the [walkthrough of the original five experiments](../../Visuals/DurabilityTests/index.html).
+checks the count and every expected value, syncs and closes. A fresh read-only Swift process verifies the
+published length and checksum before reading the recovered store. The script copies the
+data and `.crc` into a clean directory for a read-only C++ process to verify. Swift alone
+handles the journal and interrupted files. See the [walkthrough of the original five experiments](../../Visuals/DurabilityTests/index.html).
 
 The optional [writers](writers.sh) control starts Swift and C++ on a healthy shared store
 in multi-process mode. Both must signal readiness before either starts writing. Each writes
