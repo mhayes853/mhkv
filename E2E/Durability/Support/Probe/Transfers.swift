@@ -1,5 +1,5 @@
 import Foundation
-import SwiftMMKV
+import MHKV
 
 private let accounts = (0..<100).map { "account-\($0)" }
 private let initialBalance: Int32 = 1_000

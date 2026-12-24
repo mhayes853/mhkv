@@ -3,7 +3,7 @@ plugins {
   id 'expo-module-gradle-plugin'
 }
 
-group = 'dev.swiftmmkv'
+group = 'dev.mhkv'
 version = '1.0.0'
 
 // The Swift half of this module is built by scripts/build-android-swift.sh, which leaves its

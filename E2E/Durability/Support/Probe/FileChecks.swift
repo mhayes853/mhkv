@@ -1,5 +1,5 @@
 import Foundation
-@_spi(DurabilityTesting) import SwiftMMKV
+@_spi(DurabilityTesting) import MHKV
 
 // Validate the published prefix without opening the store or running recovery again.
 private func metadata(_ bytes: Data) throws -> MMKVFileMetadata {

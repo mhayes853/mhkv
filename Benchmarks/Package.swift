@@ -7,32 +7,37 @@ import PackageDescription
 // dependency of the library. Run from this directory with `swift package benchmark`; see
 // README.md.
 let package = Package(
-  name: "swift-mmkv-benchmarks",
+  name: "mhkv-benchmarks",
   // package-benchmark needs macOS 15.
   platforms: [.macOS(.v15)],
   dependencies: [
-    .package(name: "swift-mmkv", path: ".."),
-    .package(name: "swift-mmkv-reference", path: "../Reference"),
+    .package(name: "mhkv", path: ".."),
+    .package(name: "mhkv-reference", path: "../Reference"),
     .package(url: "https://github.com/ordo-one/package-benchmark", from: "1.9.0")
   ],
   targets: [
     .executableTarget(
       name: "MMKVBenchmarks",
       dependencies: [
-        .product(name: "SwiftMMKV", package: "swift-mmkv"),
-        .product(name: "MMKVReference", package: "swift-mmkv-reference"),
+        .product(name: "MHKV", package: "mhkv"),
+        .product(name: "MMKVReference", package: "mhkv-reference"),
         .product(name: "Benchmark", package: "package-benchmark")
       ],
       path: "Benchmarks/MMKVBenchmarks",
       plugins: [.plugin(name: "BenchmarkPlugin", package: "package-benchmark")]
+    ),
+    .executableTarget(
+      name: "StringWrites",
+      dependencies: [.product(name: "MHKV", package: "mhkv")],
+      path: "Tools/StringWrites"
     ),
     // Measures memory rather than time, without package-benchmark, so that it also builds for
     // Android. Tools live outside the directory package-benchmark runs every executable in.
     .executableTarget(
       name: "MemoryReport",
       dependencies: [
-        .product(name: "SwiftMMKV", package: "swift-mmkv"),
-        .product(name: "MMKVReference", package: "swift-mmkv-reference"),
+        .product(name: "MHKV", package: "mhkv"),
+        .product(name: "MMKVReference", package: "mhkv-reference"),
         .target(name: "AndroidLibcxxShim", condition: .when(platforms: [.android])),
         .target(name: "GlibcMalloc", condition: .when(platforms: [.linux]))
       ],

@@ -1,6 +1,6 @@
 import Foundation
+import MHKV
 import MMKVReference
-import SwiftMMKV
 
 #if canImport(Darwin)
   import Darwin
@@ -340,7 +340,7 @@ struct Snapshot {
       self.peakFootprint = result == KERN_SUCCESS ? Int(info.ledger_phys_footprint_peak) : nil
     #else
       #if canImport(Glibc)
-        self.heapInUse = swiftmmkv_glibc_heap_in_use()
+        self.heapInUse = mhkv_glibc_heap_in_use()
       #else
         // Android's allocators count every allocated byte in `uordblks`, and every mapped one in
         // `hblkhd`.
@@ -392,7 +392,7 @@ private func kilobytes(_ bytes: Int) -> String {
 
 private func temporaryDirectory() -> String {
   let directory = FileManager.default.temporaryDirectory
-    .appendingPathComponent("swift-mmkv-memory-report")
+    .appendingPathComponent("mhkv-memory-report")
     .appendingPathComponent(UUID().uuidString)
   try! FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
   return directory.path

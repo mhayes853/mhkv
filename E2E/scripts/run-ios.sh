@@ -8,7 +8,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-bundle_id="dev.swiftmmkv.e2e"
+bundle_id="dev.mhkv.e2e"
 
 [ -d node_modules ] || npm install
 npx expo prebuild --platform ios

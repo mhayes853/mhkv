@@ -1,5 +1,5 @@
 import CJNI
-import SwiftMMKV
+import MHKV
 import Synchronization
 
 // The functions Kotlin's `NativeBridge` declares as `external`. Strings cross as UTF-8 byte
