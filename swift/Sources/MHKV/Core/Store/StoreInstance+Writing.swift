@@ -398,6 +398,7 @@ extension StoreState {
       futureUsage = avgItemSize * futureItemCount
     }
     let expectedUsage = lenNeeded + futureUsage
+    var nextGrowthDeadline: MonotonicInstant?
     // Double the file when the rewrite would not fit, or would leave too little room.
     if lenNeeded >= fileSize || (needSync && expectedUsage >= fileSize) {
       repeat {
@@ -412,34 +413,29 @@ extension StoreState {
       && self.crypter == nil && !self.enableKeyExpire
       && self.canReclaimQuarterOfFile(with: prepared)
     {
-      // Only appends reach here. Maintenance calls this function only when the
-      // rewritten data itself requires a larger file.
-      return self.compactWithAdaptiveGrowth(prepared)
-    }
-    return self.doFullWriteBack(prepared, needSync: needSync)
-  }
-
-  /// Grow on the second qualifying compaction within a second. Each rewrite
-  /// clears the deadline, so only the first successful one starts a new pair.
-  private mutating func compactWithAdaptiveGrowth(_ prepared: PreparedData) -> Bool {
-    let now = MonotonicInstant.now()
-    guard let deadline = self.adaptiveGrowthDeadline, now < deadline else {
-      guard self.doFullWriteBack(prepared) else { return false }
-      self.adaptiveGrowthDeadline = now.advanced(byNanoseconds: 1_000_000_000)
-      return true
-    }
-
-    let target = min(self.file.size * 2, self.adaptiveGrowthLimit)
-    if !self.file.truncate(to: target) {
-      // A denied extension leaves the original mapping usable. A failed remap
-      // invalidates it, so that write must fail and the next operation reloads.
-      self.file.cleanMayflyFD()
-      guard self.checkFileValid() else {
-        self.invalidateLoad()
-        return false
+      // Grow only if this is the second qualifying compaction within one second.
+      let now = MonotonicInstant.now()
+      if let deadline = self.adaptiveGrowthDeadline, now < deadline {
+        guard self.growForCompaction() else { return false }
+      } else {
+        nextGrowthDeadline = now.advanced(byNanoseconds: 1_000_000_000)
       }
     }
-    return self.doFullWriteBack(prepared)
+
+    guard self.doFullWriteBack(prepared, needSync: needSync) else { return false }
+    self.adaptiveGrowthDeadline = nextGrowthDeadline
+    return true
+  }
+
+  /// A denied extension can still compact in place. If remapping failed, the next
+  /// operation must reload the store before using its index.
+  private mutating func growForCompaction() -> Bool {
+    let target = min(self.file.size * 2, self.adaptiveGrowthLimit)
+    if self.file.truncate(to: target) { return true }
+    self.file.cleanMayflyFD()
+    if self.checkFileValid() { return true }
+    self.invalidateLoad()
+    return false
   }
 
   // MARK: - Full write-back

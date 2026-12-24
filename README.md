@@ -486,18 +486,16 @@ let events = try MMKVStore(
 )
 ```
 
-With `growth: .default`, the store grows to fit live records, the next write and a reserve
-for future appends. Adaptive growth starts at the same size. If writes fill the file twice
-within a second, the second compaction can double its size. Currently both compactions
-must reclaim at least a quarter of the file and leave room for the usual reserve.
-The `upTo` limit applies only to this extra growth and rounds down to whole pages.
-Both `expectedCapacity` and ordinary growth can exceed it.
+By default the file grows to fit live records, the next write and a reserve for future
+appends. Adaptive growth starts at the same size. When two compactions within a second
+can each reclaim at least a quarter of the file and leave the usual reserve, the second
+can double the file size. The `upTo` limit rounds down to whole pages and applies only
+to this extra growth. Ordinary growth and `expectedCapacity` can exceed it.
 
-This can reduce how often writes stall. Each rewrite still runs synchronously and uses
-the same recovery journal. Larger files can use more disk space and resident memory,
-and more records to replay can slow down reopening. The extra capacity persists across
-opens until you reclaim it with `trim()` or clear the store. Only writable single-process
-stores without encryption or key expiration use adaptive growth.
+Adaptive growth reduces how often a write has to compact the file. Compaction still
+runs synchronously. A larger file can use more disk space and memory and take longer
+to reopen. Use `trim()` to reclaim unused space. Adaptive growth applies only to
+writable single-process stores without encryption or key expiration.
 
 For bursts of writes, you can independently let a writable single-process store reclaim
 space between bursts.

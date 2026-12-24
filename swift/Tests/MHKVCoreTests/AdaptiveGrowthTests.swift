@@ -4,6 +4,20 @@ import Testing
 @testable import MHKV
 
 @Suite struct AdaptiveGrowthTests {
+  private func makeStore(_ configure: (inout StoreConfiguration) -> Void = { _ in })
+    -> StoreInstance
+  {
+    let root = temporaryDirectory()
+    var configuration = StoreConfiguration(
+      id: "store",
+      rootDirectory: root,
+      isMultiProcess: false,
+      growth: .adaptive(upTo: 2 * pageSize)
+    )
+    configure(&configuration)
+    return StoreInstance(configuration, root: root)
+  }
+
   // Fifteen records fit in a page. Write 16 triggers the first rewrite,
   // leaving the previous and current records. Write 30 triggers the second.
   private func overwrite(_ store: StoreInstance, byte: UInt8 = 65, expiry: UInt32 = 0) -> Bool {
@@ -92,9 +106,7 @@ import Testing
   }
 
   @Test func `An Expired Window Starts A New Pair`() throws {
-    var configuration = MMKVConfiguration.temporary()
-    configuration.growth = .adaptive(upTo: 2 * pageSize)
-    let store = try StoreRegistry.open(configuration)
+    let store = makeStore()
     defer { _ = store.close() }
     fill(store, count: 16)
     try setDeadline(store, to: MonotonicInstant(nanoseconds: 0))
@@ -106,10 +118,7 @@ import Testing
   }
 
   @Test func `Idle Compaction Breaks The Pair Without Growing`() throws {
-    var configuration = MMKVConfiguration.temporary()
-    configuration.growth = .adaptive(upTo: 2 * pageSize)
-    configuration.compaction = .opportunistic(after: .seconds(600))
-    let store = try StoreRegistry.open(configuration)
+    let store = makeStore { $0.compaction = .opportunistic(after: .seconds(600)) }
     defer { _ = store.close() }
     fill(store, count: 28)
     try setDeadline(store)
@@ -125,15 +134,14 @@ import Testing
 
   @Test(arguments: IneligibleStore.allCases)
   func `Stores Without Adaptive Growth Keep Their Original Size`(mode: IneligibleStore) {
-    let root = temporaryDirectory()
-    let configuration = StoreConfiguration(
-      id: "store",
-      rootDirectory: root,
-      isMultiProcess: mode == .shared,
-      growth: mode == .disabled ? .default : .adaptive(upTo: 2 * pageSize),
-      encryptionKey: mode == .encrypted ? [1, 2, 3] : nil
-    )
-    let store = StoreInstance(configuration, root: root)
+    let store = makeStore {
+      switch mode {
+      case .disabled: $0.growth = .default
+      case .shared: $0.isMultiProcess = true
+      case .encrypted: $0.encryptionKey = [1, 2, 3]
+      case .expiring: break  // Set an expiry on each write below.
+      }
+    }
     defer { _ = store.close() }
     fill(store, count: 30, expiry: mode == .expiring ? 3600 : 0)
     #expect(store.totalSize == pageSize)
@@ -158,15 +166,7 @@ import Testing
   }
 
   private func prepareResize(fileSystem: FileSystem) throws -> StoreInstance {
-    let root = temporaryDirectory()
-    let configuration = StoreConfiguration(
-      id: "store",
-      rootDirectory: root,
-      isMultiProcess: false,
-      growth: .adaptive(upTo: 2 * pageSize),
-      fileSystem: fileSystem
-    )
-    let store = StoreInstance(configuration, root: root)
+    let store = makeStore { $0.fileSystem = fileSystem }
     fill(store, count: 29)
     try setDeadline(store)
     return store
