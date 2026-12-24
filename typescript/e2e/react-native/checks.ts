@@ -1,3 +1,7 @@
+import { Schema } from 'effect';
+import { schemaKey } from 'mhkv-effect';
+import { valibotKey } from 'mhkv-valibot';
+import { zodKey } from 'mhkv-zod';
 import {
   createMMKV,
   defaultDirectory,
@@ -6,12 +10,15 @@ import {
   existsMMKV,
   Expiry,
   Key,
+  KeyCodingError,
   MMKVError,
   Mode,
   open,
   openTemporary,
   type StandardSchemaV1,
 } from 'react-native-mhkv';
+import * as v from 'valibot';
+import * as z from 'zod';
 
 export type CheckResult = {
   name: string;
@@ -129,8 +136,44 @@ const checks: [name: string, run: () => void][] = [
           default: { theme: 'light', fontSize: 16 },
         });
         expectEqual(store.get(settingsKey), { theme: 'light', fontSize: 16 }, 'default');
-        store.update(settingsKey, (cur) => ({ ...cur, theme: 'dark', fontSize: 20 }));
+        store.update(settingsKey, (cur) => ({ ...cur, theme: 'dark' as const, fontSize: 20 }));
         expectEqual(store.get(settingsKey), { theme: 'dark', fontSize: 20 }, 'updated');
+      } finally {
+        store.close();
+      }
+    },
+  ],
+  [
+    'Zod, Valibot and Effect schemas as keys',
+    () => {
+      const store = openTemporary();
+      try {
+        const date = new Date(5);
+        const epochDate = z.codec(z.number(), z.date(), {
+          decode: (ms) => new Date(ms),
+          encode: (d) => d.getTime(),
+        });
+        const viaZod = zodKey('zod', z.object({ at: epochDate }));
+        const viaValibot = valibotKey(Key.string('valibot'), v.picklist(['light', 'dark']));
+        const viaEffect = schemaKey('effect', Schema.Struct({ at: Schema.Date }));
+
+        expectEqual(store.set(viaZod, { at: date }), true, 'zod write');
+        expectEqual(store.getString('zod'), '{"at":5}', 'zod stored');
+        expectEqual(store.get(viaZod)?.at.getTime(), 5, 'zod read');
+        expectEqual(store.set(viaValibot, 'dark'), true, 'valibot write');
+        expectEqual(store.getString('valibot'), 'dark', 'valibot stored');
+        expectEqual(store.get(viaValibot), 'dark', 'valibot read');
+        expectEqual(store.set(viaEffect, { at: date }), true, 'effect write');
+        expectEqual(store.get(viaEffect)?.at.getTime(), 5, 'effect read');
+
+        store.setString('valibot', 'pink');
+        let failed = false;
+        try {
+          store.get(viaValibot);
+        } catch (error) {
+          failed = error instanceof KeyCodingError;
+        }
+        expectEqual(failed, true, 'invalid value');
       } finally {
         store.close();
       }

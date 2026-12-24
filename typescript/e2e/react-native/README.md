@@ -8,6 +8,7 @@ on iOS and Android (alongside the Swift↔`react-native-mmkv` interop app in [`E
 - Drop-in `react-native-mmkv` v4 API (`createMMKV`, `set`, `getString`/`getNumber`/`getBoolean`/`getBuffer`, `getAllKeys`, `addOnValueChangedListener`, `existsMMKV`, `deleteMMKV`)
 - All `mhkv.h` primitive types including `bigint` `int64`/`uint64` and `string[]`
 - Typed keys, `Key.json` with Standard Schema validation, and atomic `update()`
+- Zod, Valibot and Effect schemas as keys
 - `withExclusiveLock()` batching and `close()`-inside-lock safety
 - Encryption, `rekey`, expiry, `backUp`, and `restore`
 - React hooks (`useMMKVString`, `useMMKVKey`) updating synchronously via `useSyncExternalStore`
