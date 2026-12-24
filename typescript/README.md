@@ -6,7 +6,7 @@ shared zero-dependency core and pluggable runtime backends:
 - [`packages/mhkv-core`](packages/mhkv-core) — shared idiomatic API, raw backend contract (`MHKVRaw`), typed keys, JSON and Standard Schema values, and optional React hooks (`mhkv-core/react`).
 - [`packages/node-mhkv`](packages/node-mhkv) — Node.js, Bun, and Deno backend using a Node-API (N-API v8) C bridge over `libmhkv.{so,dylib}` built by [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh).
 - [`packages/react-native-mhkv`](packages/react-native-mhkv) — React Native (iOS & Android) backend using a pure C++ JSI TurboModule linking `MHKVC`, drop-in compatible with `react-native-mmkv` v4.
-- [`packages/mhkv-zod`](packages/mhkv-zod) — optional: typed keys from Zod schemas, on any backend.
+- [`packages/mhkv-zod`](packages/mhkv-zod) and [`packages/mhkv-valibot`](packages/mhkv-valibot) — optional: typed keys from Zod and Valibot schemas, on any backend.
 - [`e2e/react-native`](e2e/react-native) — dedicated Expo/React Native E2E test app.
 
 All backends reach MMKV solely through [`mhkv.h`](../swift/Sources/CMHKV/include/mhkv.h)
@@ -117,8 +117,8 @@ written:
   again on every read. Give an `encode` that undoes it.
 - A schema with asynchronous validation always fails, since reads and writes are synchronous.
 
-[`mhkv-zod`](packages/mhkv-zod) makes keys from the library's own schemas, keeps
-its errors, and stores through a plain key.
+[`mhkv-zod`](packages/mhkv-zod) and [`mhkv-valibot`](packages/mhkv-valibot) make keys from the library's own schemas, keep
+its errors, and store through a plain key.
 
 A key that has a coding throws a `KeyCodingError` when it fails, with the `key`, the `operation`
 (`'encode'` or `'decode'`), and what was thrown as its `cause`. Nothing is stored when encoding

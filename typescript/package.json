@@ -6,13 +6,14 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspace=mhkv-core && npm run build --workspace=node-mhkv && npm run build --workspace=react-native-mhkv && npm run build --workspace=mhkv-zod",
+    "build": "npm run build --workspace=mhkv-core && npm run build --workspace=node-mhkv && npm run build --workspace=react-native-mhkv && npm run build --workspace=mhkv-zod && npm run build --workspace=mhkv-valibot",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test:core": "npm run test --workspace=mhkv-core",
     "test:node": "npm run test --workspace=node-mhkv",
     "test:rn": "npm run test --workspace=react-native-mhkv",
     "test:zod": "npm run test --workspace=mhkv-zod",
-    "test": "npm run test:core && npm run test:node && npm run test:rn && npm run test:zod"
+    "test:valibot": "npm run test --workspace=mhkv-valibot",
+    "test": "npm run test:core && npm run test:node && npm run test:rn && npm run test:zod && npm run test:valibot"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
