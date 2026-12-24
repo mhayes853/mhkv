@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>SwiftMMKV · How the store prevents data loss</title>
+<title>MHKV · How the store prevents data loss</title>
 <style id="standalone">
 :root {
   color-scheme:dark;
@@ -88,7 +88,7 @@ footer a {display:inline-block;margin:5px 12px 0 0}
 <body>
 <main>
 <header>
-  <div class="eyebrow">SwiftMMKV · Data loss prevention</div>
+  <div class="eyebrow">MHKV · Data loss prevention</div>
   <h1>Which writes survive?</h1>
   <p>Choose a scenario, then use the buttons or arrow keys to step through it. The blocks show which records each file covers. A checksum (CRC) lets the reader check the data against the metadata.</p>
 </header>
@@ -167,13 +167,13 @@ footer a {display:inline-block;margin:5px 12px 0 0}
 </section>
 <footer>
   Regression tests in the repository<br>
-  <a href="../../swift/Tests/SwiftMMKVCoreTests/MemoryFileTests.swift">File growth</a>
-  <a href="../../swift/Tests/SwiftMMKVCoreTests/StoreDurabilityTests.swift">Sync and locks</a>
-  <a href="../../swift/Tests/SwiftMMKVCoreTests/RewriteJournalTests.swift">Rewrite recovery</a>
-  <a href="../../swift/Tests/SwiftMMKVTests/MMKVStoreEncryptionTests.swift">Encryption</a>
-  <a href="../../swift/Tests/SwiftMMKVTests/MMKVBackupTests.swift">Restore</a>
-  <a href="../../swift/Tests/SwiftMMKVCoreTests/BackupPublicationTests.swift">Backup publication</a>
-  <a href="../../swift/Tests/SwiftMMKVTests/MMKVDirectoryTests.swift">Store names</a>
+  <a href="../../swift/Tests/MHKVCoreTests/MemoryFileTests.swift">File growth</a>
+  <a href="../../swift/Tests/MHKVCoreTests/StoreDurabilityTests.swift">Sync and locks</a>
+  <a href="../../swift/Tests/MHKVCoreTests/RewriteJournalTests.swift">Rewrite recovery</a>
+  <a href="../../swift/Tests/MHKVTests/MMKVStoreEncryptionTests.swift">Encryption</a>
+  <a href="../../swift/Tests/MHKVTests/MMKVBackupTests.swift">Restore</a>
+  <a href="../../swift/Tests/MHKVCoreTests/BackupPublicationTests.swift">Backup publication</a>
+  <a href="../../swift/Tests/MHKVTests/MMKVDirectoryTests.swift">Store names</a>
 </footer>
 </main>
 <script>

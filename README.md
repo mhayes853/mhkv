@@ -1,4 +1,4 @@
-# swift-mmkv
+# mhkv
 
 > [!IMPORTANT]
 > This README is currently slop.
@@ -12,7 +12,7 @@ It exists for teams moving an app from React Native to native code. A store writ
 Swift, in the same app and at the same time, without converting any data.
 
 ```swift
-import SwiftMMKV
+import MHKV
 
 let store = try MMKVStore(
   MMKVConfiguration(
@@ -32,10 +32,10 @@ let volume = store["volume", as: Double.self] ?? 1
 
 ```swift
 dependencies: [
-  .package(url: "https://github.com/mhayes853/swift-mmkv", branch: "main")
+  .package(url: "https://github.com/mhayes853/mhkv", branch: "main")
 ],
 targets: [
-  .target(name: "App", dependencies: [.product(name: "SwiftMMKV", package: "swift-mmkv")])
+  .target(name: "App", dependencies: [.product(name: "MHKV", package: "mhkv")])
 ]
 ```
 
@@ -501,7 +501,7 @@ Call `try store.sync()` when a write needs to survive a power loss. It flushes t
 confirming the size and checksum in the metadata, even after `releaseMemory()`. A
 `.syncFailed` error means the flush could not be confirmed. You can retry it. Suspended and
 closed stores throw their usual errors. In C, check the status returned by
-`swiftmmkv_store_sync` (ABI version 3).
+`mhkv_store_sync` (ABI version 3).
 
 A store also keeps its contents in memory. `releaseMemory()` lets go of that, and of the store's
 mapping of its file, without losing anything: the next read or write loads the file again. Call
@@ -675,7 +675,7 @@ A listener is given one batch for each change, and a batch is one of three kinds
   each once. An operation is one call, or everything the body of a `withExclusiveLock` does, so
   a body that writes three keys is one batch of three, delivered after all three are written.
 - `externalKeys` holds the keys another process, or another copy of MMKV, set or removed. A
-  multi-process store watches for external changes automatically while it has listeners—using push notifications between `swift-mmkv` instances (Darwin notifications on
+  multi-process store watches for external changes automatically while it has listeners—using push notifications between `mhkv` instances (Darwin notifications on
   Apple platforms and `inotify` on Linux and Android) and lock-free metadata polling (every
   250 ms by default) for other writers such as `react-native-mmkv`. Configure this with
   `MMKVConfiguration.externalChanges` (`.default`, `.notificationsOnly`,
@@ -1053,7 +1053,7 @@ a store:
 
 ```swift
 .package(
-  url: "https://github.com/mhayes853/swift-mmkv",
+  url: "https://github.com/mhayes853/mhkv",
   branch: "main",
   traits: ["Foundation", "Sharing"]
 )
@@ -1112,13 +1112,13 @@ The `Logging` trait, off by default, sends MMKV's log messages to
 
 ```swift
 .package(
-  url: "https://github.com/mhayes853/swift-mmkv",
+  url: "https://github.com/mhayes853/mhkv",
   branch: "main",
   traits: ["Foundation", "Logging"]
 )
 ```
 
-Messages go to `Logger(label: "swift-mmkv")`, which is made when the first one is logged, so
+Messages go to `Logger(label: "mhkv")`, which is made when the first one is logged, so
 bootstrap your logging system before using a store. Or assign a logger of your own:
 
 ```swift
@@ -1140,7 +1140,7 @@ The `UUIDV7` trait, off by default, makes
 
 ```swift
 .package(
-  url: "https://github.com/mhayes853/swift-mmkv",
+  url: "https://github.com/mhayes853/mhkv",
   branch: "main",
   traits: ["Foundation", "UUIDV7"]
 )
@@ -1170,7 +1170,7 @@ its raw value is one:
 
 ```swift
 .package(
-  url: "https://github.com/mhayes853/swift-mmkv",
+  url: "https://github.com/mhayes853/mhkv",
   branch: "main",
   traits: ["Foundation", "Tagged"]
 )
@@ -1204,8 +1204,8 @@ either way. The trait does not need the `Foundation` trait.
 
 ## The C interface
 
-Other languages can use the package through a C interface. The `SwiftMMKVC` product implements
-the functions that [`swiftmmkv.h`](swift/Sources/CSwiftMMKV/include/swiftmmkv.h) declares, and the
+Other languages can use the package through a C interface. The `MHKVC` product implements
+the functions that [`mhkv.h`](swift/Sources/CMHKV/include/mhkv.h) declares, and the
 header documents each of them.
 
 A binding in another language uses the same interface as one library.
@@ -1214,28 +1214,28 @@ at run time, or with `--static` as a static library to link into the binding's o
 [`BINDINGS.md`](BINDINGS.md) says what a binding provides.
 
 ```c
-#include "swiftmmkv.h"
+#include "mhkv.h"
 
-swiftmmkv_configuration *configuration =
-  swiftmmkv_configuration_create("/path/to/app/files/mmkv", SWIFTMMKV_MODE_SINGLE_PROCESS);
-swiftmmkv_store *store = NULL;
-swiftmmkv_status status = swiftmmkv_store_open(configuration, &store);
-swiftmmkv_configuration_destroy(configuration);
-if (status != SWIFTMMKV_OK) {
-  fprintf(stderr, "%s\n", swiftmmkv_status_message(status));
+mhkv_configuration *configuration =
+  mhkv_configuration_create("/path/to/app/files/mmkv", MHKV_MODE_SINGLE_PROCESS);
+mhkv_store *store = NULL;
+mhkv_status status = mhkv_store_open(configuration, &store);
+mhkv_configuration_destroy(configuration);
+if (status != MHKV_OK) {
+  fprintf(stderr, "%s\n", mhkv_status_message(status));
   return;
 }
 
-swiftmmkv_store_set_string(store, "username", "blob", SWIFTMMKV_EXPIRY_DEFAULT);
-swiftmmkv_store_set_string(store, "otp", "123456", swiftmmkv_expiry_after(30));
+mhkv_store_set_string(store, "username", "blob", MHKV_EXPIRY_DEFAULT);
+mhkv_store_set_string(store, "otp", "123456", mhkv_expiry_after(30));
 
 char username[64];
 size_t length = 0;
-if (swiftmmkv_store_get_string(store, "username", username, sizeof username, &length)
+if (mhkv_store_get_string(store, "username", username, sizeof username, &length)
     && length < sizeof username) {
   printf("%s\n", username);
 }
-swiftmmkv_store_destroy(store);
+mhkv_store_destroy(store);
 ```
 
 A string, a run of bytes, or a list of strings is copied into a buffer the caller owns, so the
@@ -1245,10 +1245,10 @@ a larger one. Bytes and strings go from the store's file to the buffer in a sing
 
 ```c
 size_t count = 0;
-if (swiftmmkv_store_get_bytes(store, "avatar", buffer, capacity, &count) && count > capacity) {
+if (mhkv_store_get_bytes(store, "avatar", buffer, capacity, &count) && count > capacity) {
   buffer = realloc(buffer, count);
   capacity = count;
-  swiftmmkv_store_get_bytes(store, "avatar", buffer, capacity, &count);
+  mhkv_store_get_bytes(store, "avatar", buffer, capacity, &count);
 }
 ```
 
@@ -1259,12 +1259,12 @@ are left to each language to build in its own idiom.
 
 - Strings are NUL-terminated UTF-8, and bytes are a pointer and a count. A list of strings is
   its strings end to end, each with its terminator, and a size in bytes.
-- A function that can fail returns a `swiftmmkv_status`, which `swiftmmkv_status_message`
+- A function that can fail returns a `mhkv_status`, which `mhkv_status_message`
   describes.
 - A handle is released with the function that matches the one that made it.
 - A callback takes a context pointer, and an optional function that releases the context once
   the callback can no longer be called.
-- A change listener is given a `swiftmmkv_change_batch` for each operation that changes the
+- A change listener is given a `mhkv_change_batch` for each operation that changes the
   store: the keys the operation wrote or removed, and whether the change came from outside. The
   batch is lent for the length of the call, and the values are read from the store.
 

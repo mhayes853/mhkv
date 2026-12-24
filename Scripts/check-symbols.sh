@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Fails if the library's C code defines a strong global symbol without the `swiftmmkv` prefix.
+# Fails if the library's C code defines a strong global symbol without the `mhkv` prefix.
 #
 # Usage: Scripts/check-symbols.sh [build-directory] [nm]
 #
 # Run after `swift build`. The C code is ported from MMKV, and a symbol under the name MMKV
 # gives it would collide with the copy of MMKV that react-native-mmkv links into the same app.
-# The fix is to rename it in `swift/Sources/CSwiftMMKVCrypto`.
+# The fix is to rename it in `swift/Sources/CMHKVCrypto`.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,10 +14,10 @@ nm="${2:-nm}"
 
 objects=()
 while IFS= read -r object; do objects+=("$object"); done < <(
-  find "$build" -name '*.o' -path '*CSwiftMMKVCrypto*' ! -path '*Tests*'
+  find "$build" -name '*.o' -path '*CMHKVCrypto*' ! -path '*Tests*'
 )
 if [ "${#objects[@]}" -eq 0 ]; then
-  echo "No CSwiftMMKVCrypto objects under $build. Run swift build first." >&2
+  echo "No CMHKVCrypto objects under $build. Run swift build first." >&2
   exit 2
 fi
 
@@ -31,9 +31,9 @@ else
     | awk 'NF == 3 && $2 !~ /^[WwVv]$/ {print $3}' || true)
 fi
 
-unprefixed=$(printf '%s\n' "$strong" | grep -v 'swiftmmkv' | sort -u || true)
+unprefixed=$(printf '%s\n' "$strong" | grep -v 'mhkv' | sort -u || true)
 if [ -n "$unprefixed" ]; then
-  echo "Global symbols in the library's C code without the swiftmmkv prefix:" >&2
+  echo "Global symbols in the library's C code without the mhkv prefix:" >&2
   printf '%s\n' "$unprefixed" >&2
   exit 1
 fi

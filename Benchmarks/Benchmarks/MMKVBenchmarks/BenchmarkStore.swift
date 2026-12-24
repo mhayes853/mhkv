@@ -1,5 +1,5 @@
+import MHKV
 import MMKVReference
-import SwiftMMKV
 
 /// What the benchmarks do to a store, so that every scenario runs the same code against the
 /// library and against MMKV's C++ core.

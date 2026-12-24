@@ -1,5 +1,5 @@
 import Foundation
-@_spi(DurabilityTesting) import SwiftMMKV
+@_spi(DurabilityTesting) import MHKV
 
 let rowCount = 5_000
 

@@ -1,5 +1,5 @@
 import Foundation
-import SwiftMMKV
+import MHKV
 
 private enum Operation {
   case put([UInt8])

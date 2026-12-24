@@ -28,7 +28,7 @@ if [ "$(uname -s)" = Linux ]; then
     exit 1
   fi
 fi
-"${CC:-cc}" "$root/Scripts/test-c-library.c" -I "$output" -L "$output" -lswiftmmkv \
+"${CC:-cc}" "$root/Scripts/test-c-library.c" -I "$output" -L "$output" -lmhkv \
   -Wl,-rpath,"$output" -o "$output/test-shared"
 "$output/test-shared"
 echo "A program linked with the shared library runs."
