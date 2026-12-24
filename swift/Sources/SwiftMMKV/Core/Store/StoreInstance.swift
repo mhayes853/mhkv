@@ -244,11 +244,9 @@ struct StoreState: ~Copyable {
       roundUp(max(configuration.expectedCapacity, 0), toMultipleOf: pageSize)
     )
     self.expectedCapacity = expectedCapacity
-    // Never round an optional increase past the requested ceiling. Record offsets
-    // and lengths are 32-bit, so larger mappings buy no additional append space.
-    let limit = min(configuration.growth.adaptiveLimit ?? 0, Int(UInt32.max))
     self.adaptiveGrowthLimit =
-      configuration.isReadOnly || configuration.isMultiProcess ? 0 : limit - limit % pageSize
+      configuration.isReadOnly || configuration.isMultiProcess
+      ? 0 : configuration.growth.adaptiveLimit
     self.file = MemoryFile(
       path: paths.data,
       expectedCapacity: expectedCapacity,

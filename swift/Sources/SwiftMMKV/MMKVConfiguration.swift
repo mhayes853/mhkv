@@ -159,14 +159,10 @@ extension MMKVConfiguration {
 
   /// How the store grows when a write runs out of room. The first open selects the policy.
   public struct Growth: Sendable, Hashable {
-    let adaptiveLimit: Int?
-
-    private init(adaptiveLimit: Int?) {
-      self.adaptiveLimit = adaptiveLimit
-    }
+    let adaptiveLimit: Int
 
     /// Grow to fit the live records, the incoming write and room for future appends.
-    public static let `default` = Self(adaptiveLimit: nil)
+    public static let `default` = Self(adaptiveLimit: 0)
 
     /// Reserve extra room when repeated overwrites cause frequent compactions.
     ///
@@ -178,7 +174,9 @@ extension MMKVConfiguration {
     ///   proactively, rounded down to whole pages. Nonpositive values disable extra
     ///   growth. The initial capacity and ordinary growth can still exceed this size.
     public static func adaptive(upTo capacity: Int) -> Self {
-      Self(adaptiveLimit: max(0, capacity))
+      // Record offsets are 32-bit. Round down so the mapping stays within the budget.
+      let limit = min(max(0, capacity), Int(UInt32.max))
+      return Self(adaptiveLimit: limit - limit % pageSize)
     }
   }
 

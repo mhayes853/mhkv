@@ -19,12 +19,22 @@ import Testing
     }
   }
 
-  // Keep an existing window open even on a slow test machine.
-  private func extendWindow(_ store: StoreInstance) throws {
+  // Control the window without sleeping or relying on the speed of the test machine.
+  private func setDeadline(_ store: StoreInstance, to deadline: MonotonicInstant = .distantFuture)
+    throws
+  {
     try store.state.withLock { state in
       try #require(state.adaptiveGrowthDeadline != nil)
-      state.adaptiveGrowthDeadline = .distantFuture
+      state.adaptiveGrowthDeadline = deadline
     }
+  }
+
+  @Test func `Growth Uses Whole Pages And Fits Record Offsets`() {
+    typealias Growth = MMKVConfiguration.Growth
+    #expect(Growth.adaptive(upTo: -1) == .default)
+    #expect(Growth.adaptive(upTo: pageSize - 1) == .default)
+    #expect(Growth.adaptive(upTo: 3 * pageSize - 1) == .adaptive(upTo: 2 * pageSize))
+    #expect(Growth.adaptive(upTo: .max).adaptiveLimit == Int(UInt32.max) + 1 - pageSize)
   }
 
   @Test func `The First Open Selects Growth Independently Of Compaction`() throws {
@@ -56,14 +66,14 @@ import Testing
     let store = try StoreRegistry.open(configuration)
     fill(store, count: 16)
     #expect(store.totalSize == pageSize)
-    try extendWindow(store)
+    try setDeadline(store)
     fill(store, count: 14)
     #expect(store.totalSize == 2 * pageSize)
     #expect(store.state.withLock { $0.adaptiveGrowthDeadline == nil })
     // With two pages the record headers can displace one record on smaller pages.
     fill(store, count: 30)
     #expect(store.totalSize == 2 * pageSize)
-    try extendWindow(store)
+    try setDeadline(store)
     fill(store, count: 130)
     #expect(store.totalSize == 3 * pageSize)
     #expect(overwrite(store, byte: 66))
@@ -87,11 +97,10 @@ import Testing
     let store = try StoreRegistry.open(configuration)
     defer { _ = store.close() }
     fill(store, count: 16)
-    try extendWindow(store)
-    store.state.withLock { $0.adaptiveGrowthDeadline = MonotonicInstant(nanoseconds: 0) }
+    try setDeadline(store, to: MonotonicInstant(nanoseconds: 0))
     fill(store, count: 14)
     #expect(store.totalSize == pageSize)
-    try extendWindow(store)
+    try setDeadline(store)
     store.clearMemoryCache()
     #expect(store.state.withLock { $0.adaptiveGrowthDeadline == nil })
   }
@@ -103,41 +112,30 @@ import Testing
     let store = try StoreRegistry.open(configuration)
     defer { _ = store.close() }
     fill(store, count: 28)
-    try extendWindow(store)
+    try setDeadline(store)
     store.state.withLock { $0.pendingCompaction?.earliest = MonotonicInstant(nanoseconds: 0) }
     store.compactIfIdle()
     #expect(store.state.withLock { $0.adaptiveGrowthDeadline == nil })
     #expect(store.totalSize == pageSize)
   }
 
-  @Test(arguments: [
-    MMKVConfiguration.Growth.default, .adaptive(upTo: -1), .adaptive(upTo: pageSize - 1)
-  ])
-  func `Default And Insufficient Budgets Preserve The Original Size`(
-    growth: MMKVConfiguration.Growth
-  ) throws {
-    var configuration = MMKVConfiguration.temporary()
-    configuration.growth = growth
-    let store = try StoreRegistry.open(configuration)
-    defer { _ = store.close() }
-    fill(store, count: 30)
-    #expect(store.totalSize == pageSize)
-    #expect(store.state.withLock { $0.adaptiveGrowthDeadline == nil })
+  enum IneligibleStore: CaseIterable {
+    case disabled, shared, encrypted, expiring
   }
 
-  @Test(arguments: ["shared", "encrypted", "expiring"])
-  func `Only Plain Single Process Stores Without Expiry Grow Proactively`(mode: String) {
+  @Test(arguments: IneligibleStore.allCases)
+  func `Stores Without Adaptive Growth Keep Their Original Size`(mode: IneligibleStore) {
     let root = temporaryDirectory()
     let configuration = StoreConfiguration(
       id: "store",
       rootDirectory: root,
-      isMultiProcess: mode == "shared",
-      growth: .adaptive(upTo: 2 * pageSize),
-      encryptionKey: mode == "encrypted" ? [1, 2, 3] : nil
+      isMultiProcess: mode == .shared,
+      growth: mode == .disabled ? .default : .adaptive(upTo: 2 * pageSize),
+      encryptionKey: mode == .encrypted ? [1, 2, 3] : nil
     )
     let store = StoreInstance(configuration, root: root)
     defer { _ = store.close() }
-    fill(store, count: 30, expiry: mode == "expiring" ? 3600 : 0)
+    fill(store, count: 30, expiry: mode == .expiring ? 3600 : 0)
     #expect(store.totalSize == pageSize)
     #expect(store.state.withLock { $0.adaptiveGrowthDeadline == nil })
   }
@@ -170,7 +168,7 @@ import Testing
     )
     let store = StoreInstance(configuration, root: root)
     fill(store, count: 29)
-    try extendWindow(store)
+    try setDeadline(store)
     return store
   }
 
