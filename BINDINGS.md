@@ -57,6 +57,9 @@ A binding has a raw layer and an idiomatic layer.
 **The idiomatic layer** is what users are expected to write against.
 
 - Everything the raw layer can do **must** be possible from it.
+- What the Swift interface also offers **should** keep its Swift name, in the language's own
+  spelling. For example, `hasChangeCandidate(forKey:)` is `has_change_candidate` in Python and
+  Rust, and `HasChangeCandidate` in Go.
 - It **should** read as though it were written for the language, and follow the language's
   naming, its standard interfaces, and its usual way to release a resource.
 
@@ -72,7 +75,7 @@ A binding has a raw layer and an idiomatic layer.
 | Keys | String keys always work. Typed keys, which pair a name with a type and optionally a default, sit beside them. | Key objects, descriptors, property delegates |
 | Coding | Values of the user's own types go through the language's serialization, chosen by the caller. No list of supported types is built in. | `serde`, `kotlinx.serialization`, dataclasses |
 | Exclusive lock | It is scoped to a block. No bare lock and unlock pair is exposed. A block that took nothing, because the store is suspended or closed, is told apart from one that did. | Closure, context manager, lambda, guard |
-| Changes | A listener receives one batch per operation, with its keys and whether the change was external. A batch reads values from the store. | Callback, plus `Flow`, async iterator, `Stream` |
+| Changes | A listener receives one batch per operation, with its kind, its keys, the reason for a whole-store change, and whether the change was external. A batch says whether it has a change candidate for a key or under a prefix, and reads values from the store. | Callback, plus `Flow`, async iterator, `Stream` |
 | Subscriptions | Each returns a handle that cancels it, and cancelling twice is harmless. | Handle object, context manager, RAII |
 | Expiry | It is an explicit argument of a write, and never a default. | Optional parameter |
 | Directories, backup, maintenance | They are exposed as the header groups them. | Methods on a directory or store object |
