@@ -81,8 +81,7 @@ pub const MHKV_RECOVERY_RECOVER: mhkv_recovery = 1;
 /// The data protection a store's files are given on Apple platforms.
 pub type mhkv_file_protection = i32;
 
-pub const MHKV_FILE_PROTECTION_COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION:
-    mhkv_file_protection = 0;
+pub const MHKV_FILE_PROTECTION_COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION: mhkv_file_protection = 0;
 pub const MHKV_FILE_PROTECTION_NONE: mhkv_file_protection = 1;
 pub const MHKV_FILE_PROTECTION_UNCHANGED: mhkv_file_protection = 2;
 
@@ -103,8 +102,7 @@ pub struct mhkv_store {
 // MARK: - Exclusive Access
 
 /// Callback invoked with exclusive access to a store.
-pub type mhkv_locked_callback =
-    extern "C" fn(context: *mut c_void, store: *mut mhkv_store);
+pub type mhkv_locked_callback = extern "C" fn(context: *mut c_void, store: *mut mhkv_store);
 
 // MARK: - Changes
 
@@ -204,10 +202,7 @@ extern "C" {
     ) -> *mut mhkv_configuration;
     pub fn mhkv_configuration_create_temporary() -> *mut mhkv_configuration;
     pub fn mhkv_configuration_destroy(configuration: *mut mhkv_configuration);
-    pub fn mhkv_configuration_set_id(
-        configuration: *mut mhkv_configuration,
-        id: *const c_char,
-    );
+    pub fn mhkv_configuration_set_id(configuration: *mut mhkv_configuration, id: *const c_char);
     pub fn mhkv_configuration_set_directory(
         configuration: *mut mhkv_configuration,
         directory: *const c_char,
@@ -218,10 +213,7 @@ extern "C" {
         capacity: usize,
         out_length: *mut usize,
     );
-    pub fn mhkv_configuration_set_mode(
-        configuration: *mut mhkv_configuration,
-        mode: mhkv_mode,
-    );
+    pub fn mhkv_configuration_set_mode(configuration: *mut mhkv_configuration, mode: mhkv_mode);
     pub fn mhkv_configuration_set_read_only(
         configuration: *mut mhkv_configuration,
         read_only: bool,
@@ -235,6 +227,10 @@ extern "C" {
     pub fn mhkv_configuration_set_expected_capacity(
         configuration: *mut mhkv_configuration,
         bytes: usize,
+    );
+    pub fn mhkv_configuration_set_opportunistic_compaction(
+        configuration: *mut mhkv_configuration,
+        idle_seconds: c_double,
     );
     pub fn mhkv_configuration_set_recovery(
         configuration: *mut mhkv_configuration,
@@ -418,21 +414,14 @@ extern "C" {
 
     // Removal
     pub fn mhkv_store_remove(store: *mut mhkv_store, key: *const c_char) -> bool;
-    pub fn mhkv_store_remove_many(
-        store: *mut mhkv_store,
-        keys: *const c_char,
-        size: usize,
-    );
+    pub fn mhkv_store_remove_many(store: *mut mhkv_store, keys: *const c_char, size: usize);
     pub fn mhkv_store_remove_under(
         store: *mut mhkv_store,
         prefix: *const c_char,
         separator: *const c_char,
     );
     pub fn mhkv_store_remove_all(store: *mut mhkv_store, keeping_capacity: bool);
-    pub fn mhkv_store_import_all(
-        store: *mut mhkv_store,
-        source: *mut mhkv_store,
-    ) -> usize;
+    pub fn mhkv_store_import_all(store: *mut mhkv_store, source: *mut mhkv_store) -> usize;
 
     // Exclusive Access
     pub fn mhkv_store_with_exclusive_lock(
@@ -500,10 +489,7 @@ extern "C" {
         key: *const c_void,
         key_count: usize,
     ) -> mhkv_status;
-    pub fn mhkv_store_back_up(
-        store: *mut mhkv_store,
-        backup: *const c_char,
-    ) -> mhkv_status;
+    pub fn mhkv_store_back_up(store: *mut mhkv_store, backup: *const c_char) -> mhkv_status;
     pub fn mhkv_store_restore(
         store: *mut mhkv_store,
         backup: *const c_char,

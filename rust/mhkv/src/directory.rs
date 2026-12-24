@@ -111,38 +111,26 @@ impl Directory {
         check_abi_version()?;
         let c_dir = path_to_cstring(&self.path)?;
         let mut count: usize = 0;
-        let status =
-            unsafe { raw::mhkv_directory_remove_all_stores(c_dir.as_ptr(), &mut count) };
+        let status = unsafe { raw::mhkv_directory_remove_all_stores(c_dir.as_ptr(), &mut count) };
         Error::from_status(status)?;
         Ok(count)
     }
 
     /// Copies the files of store `id` into `backup_dir`, returning whether the store existed.
     pub fn back_up_store(&self, id: &str, backup_dir: impl AsRef<Path>) -> Result<bool> {
-        self.backup_store_op(
-            id,
-            backup_dir.as_ref(),
-            raw::mhkv_directory_back_up_store,
-        )
+        self.backup_store_op(id, backup_dir.as_ref(), raw::mhkv_directory_back_up_store)
     }
 
     /// Copies every store in this directory into `backup_dir`, returning the number backed up.
     ///
     /// On partial failure, returns [`Error::StoresNotBackedUp`].
     pub fn back_up_all_stores(&self, backup_dir: impl AsRef<Path>) -> Result<usize> {
-        self.backup_all_op(
-            backup_dir.as_ref(),
-            raw::mhkv_directory_back_up_all_stores,
-        )
+        self.backup_all_op(backup_dir.as_ref(), raw::mhkv_directory_back_up_all_stores)
     }
 
     /// Overwrites store `id` with its copy in `backup_dir`, returning whether `backup_dir` held one.
     pub fn restore_store(&self, id: &str, backup_dir: impl AsRef<Path>) -> Result<bool> {
-        self.backup_store_op(
-            id,
-            backup_dir.as_ref(),
-            raw::mhkv_directory_restore_store,
-        )
+        self.backup_store_op(id, backup_dir.as_ref(), raw::mhkv_directory_restore_store)
     }
 
     /// Overwrites stores in this directory with their copies in `backup_dir`, returning the
@@ -150,10 +138,7 @@ impl Directory {
     ///
     /// On partial failure, returns [`Error::StoresNotRestored`].
     pub fn restore_all_stores(&self, backup_dir: impl AsRef<Path>) -> Result<usize> {
-        self.backup_all_op(
-            backup_dir.as_ref(),
-            raw::mhkv_directory_restore_all_stores,
-        )
+        self.backup_all_op(backup_dir.as_ref(), raw::mhkv_directory_restore_all_stores)
     }
 }
 

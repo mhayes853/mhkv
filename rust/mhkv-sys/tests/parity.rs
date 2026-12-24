@@ -194,16 +194,13 @@ fn raw_smoke_test() {
 }
 
 #[test]
-fn external_changes_and_change_candidates() {
+fn configuration_values_and_change_candidates() {
     unsafe {
         let directory = std::env::temp_dir().join(format!("mhkv-sys-{}", std::process::id()));
         let directory = CString::new(directory.to_str().unwrap()).unwrap();
         for (value, expected) in [
             (MHKV_EXTERNAL_CHANGES_DEFAULT, MHKV_OK),
-            (
-                mhkv_external_changes_notifications_only(),
-                MHKV_OK,
-            ),
+            (mhkv_external_changes_notifications_only(), MHKV_OK),
             (mhkv_external_changes_polling(0.5, false), MHKV_OK),
             (mhkv_external_changes_manual(), MHKV_OK),
             (
@@ -211,9 +208,23 @@ fn external_changes_and_change_candidates() {
                 MHKV_INVALID_ARGUMENT,
             ),
         ] {
-            let cfg =
-                mhkv_configuration_create(directory.as_ptr(), MHKV_MODE_MULTI_PROCESS);
+            let cfg = mhkv_configuration_create(directory.as_ptr(), MHKV_MODE_MULTI_PROCESS);
             mhkv_configuration_set_external_changes(cfg, value);
+            let mut store: *mut mhkv_store = ptr::null_mut();
+            assert_eq!(mhkv_store_open(cfg, &mut store), expected);
+            mhkv_configuration_destroy(cfg);
+            if expected == MHKV_OK {
+                mhkv_store_close(store);
+                mhkv_store_destroy(store);
+            }
+        }
+        for (idle_seconds, expected) in [
+            (0.5, MHKV_OK),
+            (0.0, MHKV_INVALID_ARGUMENT),
+            (f64::NAN, MHKV_INVALID_ARGUMENT),
+        ] {
+            let cfg = mhkv_configuration_create(directory.as_ptr(), MHKV_MODE_SINGLE_PROCESS);
+            mhkv_configuration_set_opportunistic_compaction(cfg, idle_seconds);
             let mut store: *mut mhkv_store = ptr::null_mut();
             assert_eq!(mhkv_store_open(cfg, &mut store), expected);
             mhkv_configuration_destroy(cfg);

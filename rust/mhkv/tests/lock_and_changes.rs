@@ -4,7 +4,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use mhkv::{Config, DefaultKey, Error, Key, Mode, Store};
+use mhkv::{
+    ChangeKind, Config, DefaultKey, Error, ExternalChanges, Key, Mode, Store, WholeStoreReason,
+};
 
 const COUNTER: DefaultKey<i64> = DefaultKey::new("counter", 0);
 const TOKEN: Key<String> = Key::new("token");
@@ -213,20 +215,28 @@ fn subscribe_key_under_observe_and_iterators() {
     store.set("c2", 2_i32);
     store.set("c1", 3_i32);
     let batch = changes.try_next().expect("coalesced batch");
-    let batch_keys: HashSet<_> = batch.keys().iter().cloned().collect();
     assert_eq!(
-        batch_keys,
-        HashSet::from(["c1".to_string(), "c2".to_string()])
+        batch.kind(),
+        &ChangeKind::LocalKeys(vec!["c1".into(), "c2".into()])
     );
+    assert!(changes.try_next().is_none());
 
-    // A batch with no keys, such as a restore's, leaves the coalesced batch with none.
+    // A whole-store batch is not merged with the keys that wait before it.
     let backup = Config::temporary();
     store.back_up(backup.directory()).unwrap();
     store.set("c3", 1_i32);
     assert!(store.restore(backup.directory()).unwrap());
+    let batch = changes.try_next().expect("batch of the write");
+    // The local key written before the restore is still told of, in a batch of its own.
+    assert_eq!(batch.kind(), &ChangeKind::LocalKeys(vec!["c3".into()]));
     let batch = changes.try_next().expect("batch of the restore");
+    assert_eq!(
+        batch.kind(),
+        &ChangeKind::WholeStore(WholeStoreReason::RestoredFromBackup)
+    );
     assert!(batch.keys().is_empty());
     assert!(!batch.is_external());
+    assert!(changes.try_next().is_none());
 
     // Values iterator delivers initial, skips to newest, and ends on close.
     let mut vals = store.values_for(&TOKEN);
@@ -285,4 +295,118 @@ fn multithreaded_concurrent_access() {
     assert_eq!(store.get_key(&COUNTER), 8 * 50);
     assert!(notify_count.load(Ordering::Relaxed) >= 8 * 50);
     store.close().unwrap();
+}
+
+/// Not a test of its own: `write_elsewhere` runs it in another process, to write a store.
+#[test]
+fn writer_process() {
+    let Ok(directory) = std::env::var("MHKV_TEST_WRITER_DIRECTORY") else {
+        return;
+    };
+    let store = Store::open(&Config::new(directory, Mode::MultiProcess)).unwrap();
+    for key in std::env::var("MHKV_TEST_WRITER_KEYS").unwrap().split(',') {
+        assert!(store.set(key, "elsewhere"));
+    }
+    store.close().unwrap();
+}
+
+/// Writes `keys` to the default store of `directory` from another process.
+fn write_elsewhere(directory: &std::path::Path, keys: &str) {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "writer_process"])
+        .env("MHKV_TEST_WRITER_DIRECTORY", directory)
+        .env("MHKV_TEST_WRITER_KEYS", keys)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+}
+
+#[test]
+fn external_changes_say_when_a_store_hears_of_another_process() {
+    let open = |external_changes| {
+        let config = Config::temporary()
+            .mode(Mode::MultiProcess)
+            .external_changes(external_changes);
+        let store = Store::open(&config).unwrap();
+        // The first write gives the store contents to compare with.
+        assert!(store.set("mine", 1_i32));
+        let changes = store.changes();
+        (config, store, changes)
+    };
+    let external =
+        |keys: &[&str]| ChangeKind::ExternalKeys(keys.iter().map(ToString::to_string).collect());
+
+    // Whichever way the store watches, it hears of the change without being used.
+    for watching in [
+        ExternalChanges::Default,
+        ExternalChanges::polling(Duration::from_millis(20)),
+        ExternalChanges::Polling {
+            every: Duration::from_millis(20),
+            notifications: false,
+        },
+        ExternalChanges::NotificationsOnly,
+    ] {
+        let (config, store, mut changes) = open(watching);
+        write_elsewhere(config.directory(), "theirs");
+        let batch = changes
+            .recv_timeout(Duration::from_secs(10))
+            .unwrap_or_else(|| panic!("{watching:?} should notice the change"));
+        assert_eq!(batch.kind(), &external(&["theirs"]));
+        assert!(batch.is_external());
+        assert!(batch.has_change_candidate("theirs"));
+        assert!(!batch.has_change_candidate("mine"));
+        store.close().unwrap();
+    }
+
+    // A manual store hears of it once it is asked to check, after the default poll would have.
+    let (config, store, mut changes) = open(ExternalChanges::Manual);
+    write_elsewhere(config.directory(), "a.b,c");
+    assert!(changes.recv_timeout(Duration::from_millis(700)).is_none());
+    store.check_for_external_changes();
+    let batch = changes
+        .try_next()
+        .expect("the check should find the change");
+    assert_eq!(batch.kind(), &external(&["a.b", "c"]));
+    assert!(batch.has_change_candidates_under("a"));
+    assert!(!batch.has_change_candidates_under("b"));
+
+    // Waiting batches stay apart by kind, in the order the first of each came.
+    write_elsewhere(config.directory(), "x");
+    assert!(store.set("p", 1_i32));
+    write_elsewhere(config.directory(), "y,x");
+    assert!(store.set("q", 1_i32));
+    assert_eq!(
+        [changes.try_next(), changes.try_next()].map(|batch| batch.unwrap().kind().clone()),
+        [
+            external(&["x", "y"]),
+            ChangeKind::LocalKeys(vec!["p".into(), "q".into()])
+        ]
+    );
+    assert!(changes.try_next().is_none());
+    store.close().unwrap();
+}
+
+#[test]
+fn whole_store_batches_say_why() {
+    let store = Store::open(&Config::temporary().mode(Mode::MultiProcess)).unwrap();
+    let kinds = Arc::new(Mutex::new(Vec::new()));
+    let kinds_cb = Arc::clone(&kinds);
+    let _sub = store.subscribe(move |batch| {
+        assert!(batch.has_change_candidate("anything"));
+        assert!(batch.has_change_candidates_under("any"));
+        kinds_cb
+            .lock()
+            .unwrap()
+            .push((batch.kind().clone(), batch.is_external()));
+    });
+    store.suspend().unwrap();
+    store.resume();
+    store.close().unwrap();
+    assert_eq!(
+        *kinds.lock().unwrap(),
+        [
+            (ChangeKind::WholeStore(WholeStoreReason::Resumed), true),
+            (ChangeKind::WholeStore(WholeStoreReason::Closed), false),
+        ]
+    );
 }

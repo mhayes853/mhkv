@@ -80,7 +80,7 @@ Configuration is passed as a `&Config` value to `Store::open`; there is no globa
 
 ```rust
 use std::time::Duration;
-use mhkv::{Config, Encryption, Expiry, FileProtection, Mode, Recovery, Store};
+use mhkv::{Config, Encryption, Expiry, ExternalChanges, FileProtection, Mode, Recovery, Store};
 
 let config = Config::new("/var/lib/app/mmkv", Mode::MultiProcess)
     .id("session")
@@ -90,10 +90,35 @@ let config = Config::new("/var/lib/app/mmkv", Mode::MultiProcess)
     .file_protection(FileProtection::Unchanged)
     .compare_before_set(true)
     .item_size_limit(64 * 1024)
-    .default_expiry(Expiry::after(Duration::from_secs(3600)));
+    .default_expiry(Expiry::after(Duration::from_secs(3600)))
+    .external_changes(ExternalChanges::polling(Duration::from_secs(1)));
 
 let store = Store::open(&config)?;
 ```
+
+A multi-process store watches for changes made by other processes while it has listeners:
+
+| `external_changes(...)` | How the store watches |
+| --- | --- |
+| `ExternalChanges::Default` | Notifications between `mhkv` processes, and a check every 250 ms for other writers |
+| `ExternalChanges::NotificationsOnly` | Notifications alone, with no timer |
+| `ExternalChanges::polling(every)` | Notifications, and a check every `every` |
+| `ExternalChanges::Polling { every, notifications: false }` | The check alone |
+| `ExternalChanges::Manual` | Only on reads, writes, and `store.check_for_external_changes()` |
+
+A writable single-process store can reclaim space while it is idle, on top of when a write runs out
+of room. That moves stalls out of a burst of writes, at the cost of more disk writes:
+
+```rust
+use mhkv::Compaction;
+
+let config = Config::new("/var/lib/app/mmkv", Mode::SingleProcess)
+    .compaction(Compaction::opportunistic()); // once idle for 500 ms
+let config = config.compaction(Compaction::Opportunistic { after: Duration::from_secs(5) });
+```
+
+An interval of zero, in either option, fails the open with `Error::InvalidArgument`, and one shorter
+than 1 ms counts as 1 ms.
 
 For tests and short-lived stores:
 
@@ -260,27 +285,34 @@ underlying unlock failed.
 ## Change listeners, subscriptions, and streams
 
 ```rust
-let sub = store.subscribe(|batch| {
-    for key in batch.keys() {
-        println!("changed: {key} = {:?}", batch.get::<String>(key));
-    }
-    if batch.is_external() {
-        println!("changed externally");
-    }
+use mhkv::{ChangeKind, WholeStoreReason};
+
+let sub = store.subscribe(|batch| match batch.kind() {
+    ChangeKind::LocalKeys(keys) => println!("changed here: {keys:?}"),
+    ChangeKind::ExternalKeys(keys) => println!("changed elsewhere: {keys:?}"),
+    ChangeKind::WholeStore(WholeStoreReason::Closed) => println!("closed"),
+    ChangeKind::WholeStore(reason) => println!("anything may have changed: {reason:?}"),
 });
 // Dropping `sub` cancels it automatically; call `sub.cancel()` early or `sub.detach()` to keep it.
 ```
 
-- `batch.keys()` names the keys that were set or removed, here or by another process. A batch with
-  no keys says any key may have changed: the store was closed, resumed or restored, or another
-  process changed keys the store could not identify.
+- `batch.kind()` says what changed: keys one operation set or removed here, keys another process
+  did, or a change that may have touched any key, with its `WholeStoreReason` (`ExternalChange`,
+  `Resumed`, `RestoredFromBackup`, or `Closed`). `batch.keys()` and `batch.is_external()` answer
+  for every kind, and a whole-store change has no keys.
+- `batch.has_change_candidate(key)` and `batch.has_change_candidates_under(prefix)` (or
+  `has_change_candidates_under_with_separator`) say whether a batch may have changed a key or
+  anything under a prefix, which a whole-store change always may.
+- A batch reads from its store: `batch.get`, `batch.get_key`, and `batch.get_converted`.
 - While it has listeners, a multi-process store watches for changes made by other processes by
-  itself, and tells of them on a thread of its own.
+  itself, and tells of them on a thread of its own. `Config::external_changes` says how.
 - Narrow with `subscribe_key`, `subscribe_under`, and `subscribe_under_with_separator`.
 - Follow a key's value (immediately plus on each change) with `observe`, `observe_converted`, or
   `observe_key`.
-- Iterate with `store.changes()` (coalescing pending batches) or `store.values` /
-  `store.values_for` (skipping to the newest value). Both implement blocking `Iterator` in core
+- Iterate with `store.changes()` or `store.values` / `store.values_for`. A consumer of `values` that
+  falls behind skips to the newest value. One of `changes()` misses no key: waiting batches merge
+  into one of local keys, one of external keys, and one whole-store batch per reason, in the order
+  the first of each came. A waiting whole-store batch takes the place of waiting external keys. Both implement blocking `Iterator` in core
   and `futures_core::Stream` when the `stream` feature is enabled.
 
 ## Directories, backups, maintenance, and suspension

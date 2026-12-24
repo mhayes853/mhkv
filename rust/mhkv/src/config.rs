@@ -1,6 +1,7 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::ptr;
+use std::time::Duration;
 
 use mhkv_sys as raw;
 
@@ -53,9 +54,7 @@ impl Encryption {
         Self::Aes256(key.as_ref().to_vec())
     }
 
-    pub(crate) fn to_raw_parts(
-        &self,
-    ) -> (raw::mhkv_encryption, *const std::ffi::c_void, usize) {
+    pub(crate) fn to_raw_parts(&self) -> (raw::mhkv_encryption, *const std::ffi::c_void, usize) {
         match self {
             Self::None => (raw::MHKV_ENCRYPTION_NONE, ptr::null(), 0),
             Self::Aes128(key) => (raw::MHKV_ENCRYPTION_AES128, bytes_ptr(key), key.len()),
@@ -117,6 +116,89 @@ impl FileProtection {
     }
 }
 
+/// When a store reclaims the space left by overwritten or removed records.
+///
+/// Every store also compacts synchronously when a write runs out of room. The first open of a
+/// store selects its policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Compaction {
+    /// Compact as needed by store operations, without scheduling background work.
+    #[default]
+    OnDemand,
+    /// Also try to reclaim space between bursts of activity, without shrinking the file.
+    /// [`Compaction::opportunistic`] waits for the usual 500 ms.
+    ///
+    /// Reads and writes arriving during a rewrite wait for it to finish. This can move stalls out
+    /// of a burst at the cost of more disk writes. Read-only and multi-process stores ignore this
+    /// option.
+    Opportunistic {
+        /// How long the store must have been idle. Shorter than 1 ms counts as 1 ms, and
+        /// [`Duration::ZERO`] fails the open with
+        /// [`Error::InvalidArgument`](crate::Error::InvalidArgument).
+        after: Duration,
+    },
+}
+
+impl Compaction {
+    /// Also tries to compact a nearly full store after at least 500 ms of inactivity.
+    pub const fn opportunistic() -> Self {
+        Self::Opportunistic {
+            after: Duration::from_millis(500),
+        }
+    }
+}
+
+/// How a multi-process store watches for changes made by another process or another copy of MMKV.
+///
+/// Watching runs only while the store has at least one active listener, pauses while the store is
+/// suspended, and stops when the store is closed. Single-process stores ignore this option.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ExternalChanges {
+    /// Cross-process notifications between `mhkv` instances, plus polling every 250 ms for other
+    /// writers.
+    #[default]
+    Default,
+    /// Cross-process notifications between `mhkv` instances, with no polling timer.
+    NotificationsOnly,
+    /// Polls the store's mapped metadata. [`ExternalChanges::polling`] also uses notifications.
+    Polling {
+        /// How long to wait between checks. Shorter than 1 ms counts as 1 ms, and
+        /// [`Duration::ZERO`] fails the open with
+        /// [`Error::InvalidArgument`](crate::Error::InvalidArgument).
+        every: Duration,
+        /// Whether to also post and listen for cross-process notifications.
+        notifications: bool,
+    },
+    /// Checks only on reads, writes, and
+    /// [`Store::check_for_external_changes`](crate::Store::check_for_external_changes).
+    Manual,
+}
+
+impl ExternalChanges {
+    /// Polls every `every`, and also posts and listens for cross-process notifications.
+    pub const fn polling(every: Duration) -> Self {
+        Self::Polling {
+            every,
+            notifications: true,
+        }
+    }
+
+    pub(crate) fn to_raw(self) -> raw::mhkv_external_changes {
+        // SAFETY: these functions only build a plain value.
+        unsafe {
+            match self {
+                Self::Default => raw::MHKV_EXTERNAL_CHANGES_DEFAULT,
+                Self::NotificationsOnly => raw::mhkv_external_changes_notifications_only(),
+                Self::Polling {
+                    every,
+                    notifications,
+                } => raw::mhkv_external_changes_polling(every.as_secs_f64(), notifications),
+                Self::Manual => raw::mhkv_external_changes_manual(),
+            }
+        }
+    }
+}
+
 /// Configuration for opening a [`Store`](crate::Store).
 ///
 /// Pass a `&Config` to [`Store::open`](crate::Store::open). Configuration is never global.
@@ -128,11 +210,13 @@ pub struct Config {
     read_only: bool,
     encryption: Encryption,
     expected_capacity: usize,
+    compaction: Compaction,
     recovery: Recovery,
     file_protection: FileProtection,
     compare_before_set: bool,
     item_size_limit: usize,
     default_expiry: Option<Expiry>,
+    external_changes: ExternalChanges,
 }
 
 impl Config {
@@ -148,11 +232,13 @@ impl Config {
             read_only: false,
             encryption: Encryption::None,
             expected_capacity: 0,
+            compaction: Compaction::OnDemand,
             recovery: Recovery::Discard,
             file_protection: FileProtection::CompleteUntilFirstUserAuthentication,
             compare_before_set: false,
             item_size_limit: 0,
             default_expiry: None,
+            external_changes: ExternalChanges::Default,
         }
     }
 
@@ -230,6 +316,14 @@ impl Config {
         self
     }
 
+    /// Sets when the store reclaims the space left by overwritten or removed records.
+    ///
+    /// Only writable single-process stores compact opportunistically.
+    pub fn compaction(mut self, compaction: Compaction) -> Self {
+        self.compaction = compaction;
+        self
+    }
+
     /// Sets what to do if the store's file fails its integrity check on load.
     pub fn recovery(mut self, recovery: Recovery) -> Self {
         self.recovery = recovery;
@@ -263,14 +357,20 @@ impl Config {
         self
     }
 
+    /// Sets how a multi-process store watches for changes made by another process or another copy
+    /// of MMKV.
+    pub fn external_changes(mut self, external_changes: ExternalChanges) -> Self {
+        self.external_changes = external_changes;
+        self
+    }
+
     /// Materializes a temporary C `mhkv_configuration` wrapped in an RAII guard.
     pub(crate) fn to_raw(&self) -> Result<RawConfigGuard> {
         let dir_c = path_to_cstring(&self.directory)?;
         let id_c = to_cstring(&self.id).ok_or(crate::Error::InvalidString)?;
 
         // SAFETY: `dir_c` is a valid NUL-terminated UTF-8 C string.
-        let ptr =
-            unsafe { raw::mhkv_configuration_create(dir_c.as_ptr(), self.mode.to_raw()) };
+        let ptr = unsafe { raw::mhkv_configuration_create(dir_c.as_ptr(), self.mode.to_raw()) };
         let guard = RawConfigGuard(ptr);
 
         unsafe {
@@ -279,16 +379,17 @@ impl Config {
             let (enc_kind, key_ptr, key_len) = self.encryption.to_raw_parts();
             raw::mhkv_configuration_set_encryption(guard.0, enc_kind, key_ptr, key_len);
             raw::mhkv_configuration_set_expected_capacity(guard.0, self.expected_capacity);
+            if let Compaction::Opportunistic { after } = self.compaction {
+                raw::mhkv_configuration_set_opportunistic_compaction(guard.0, after.as_secs_f64());
+            }
             raw::mhkv_configuration_set_recovery(guard.0, self.recovery.to_raw());
-            raw::mhkv_configuration_set_file_protection(
-                guard.0,
-                self.file_protection.to_raw(),
-            );
+            raw::mhkv_configuration_set_file_protection(guard.0, self.file_protection.to_raw());
             raw::mhkv_configuration_set_compare_before_set(guard.0, self.compare_before_set);
             raw::mhkv_configuration_set_item_size_limit(guard.0, self.item_size_limit);
             if let Some(exp) = self.default_expiry {
                 raw::mhkv_configuration_set_default_expiry(guard.0, exp.to_raw());
             }
+            raw::mhkv_configuration_set_external_changes(guard.0, self.external_changes.to_raw());
         }
 
         Ok(guard)

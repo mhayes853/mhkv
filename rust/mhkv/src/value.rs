@@ -142,9 +142,7 @@ impl<'a> ValueWriter<'a> {
 
     /// Writes a `u32`.
     pub fn set_u32(&mut self, value: u32) -> bool {
-        unsafe {
-            raw::mhkv_store_set_uint32(self.store, self.key.as_ptr(), value, self.expiry)
-        }
+        unsafe { raw::mhkv_store_set_uint32(self.store, self.key.as_ptr(), value, self.expiry) }
     }
 
     /// Writes an `i64`.
@@ -154,9 +152,7 @@ impl<'a> ValueWriter<'a> {
 
     /// Writes a `u64`.
     pub fn set_u64(&mut self, value: u64) -> bool {
-        unsafe {
-            raw::mhkv_store_set_uint64(self.store, self.key.as_ptr(), value, self.expiry)
-        }
+        unsafe { raw::mhkv_store_set_uint64(self.store, self.key.as_ptr(), value, self.expiry) }
     }
 
     /// Writes an `f32`.
@@ -166,9 +162,7 @@ impl<'a> ValueWriter<'a> {
 
     /// Writes an `f64`.
     pub fn set_f64(&mut self, value: f64) -> bool {
-        unsafe {
-            raw::mhkv_store_set_double(self.store, self.key.as_ptr(), value, self.expiry)
-        }
+        unsafe { raw::mhkv_store_set_double(self.store, self.key.as_ptr(), value, self.expiry) }
     }
 
     /// Writes a UTF-8 string. Returns `false` if `value` contains an interior NUL byte.
@@ -177,12 +171,7 @@ impl<'a> ValueWriter<'a> {
             return false;
         };
         unsafe {
-            raw::mhkv_store_set_string(
-                self.store,
-                self.key.as_ptr(),
-                c_val.as_ptr(),
-                self.expiry,
-            )
+            raw::mhkv_store_set_string(self.store, self.key.as_ptr(), c_val.as_ptr(), self.expiry)
         }
     }
 

@@ -1,9 +1,9 @@
 use std::collections::HashSet;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use mhkv::{
-    Config, Directory, Encryption, Expiry, FileProtection, Mode, Number, ReadValue, Recovery,
-    Store, ValueReader, ValueWriter, WriteValue,
+    Compaction, Config, Directory, Encryption, Expiry, ExternalChanges, FileProtection, Mode,
+    Number, ReadValue, Recovery, Store, ValueReader, ValueWriter, WriteValue,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -307,4 +307,65 @@ fn closed_store_remains_usable_and_drop_does_not_close() {
 
     // Now the files can be removed.
     assert!(dir.remove_store("life").unwrap());
+}
+
+#[test]
+fn compaction_reclaims_space_only_when_opted_in() {
+    let open = |compaction| Store::open(&Config::temporary().compaction(compaction)).unwrap();
+    let idle = open(Compaction::Opportunistic {
+        after: Duration::from_millis(10),
+    });
+    let on_demand = open(Compaction::OnDemand);
+
+    // Overwriting one value fills most of the file with space that can be reclaimed.
+    let size = idle.byte_size();
+    let value = |byte: u8| vec![byte; size / 6];
+    for store in [&idle, &on_demand] {
+        for byte in 0..5 {
+            assert!(store.set("key", value(byte)));
+        }
+        assert!(store.used_byte_size() > size / 2);
+    }
+
+    let limit = Instant::now() + Duration::from_secs(10);
+    while idle.used_byte_size() > size / 2 && Instant::now() < limit {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(idle.used_byte_size() < size / 2);
+    assert_eq!(idle.byte_size(), size);
+    assert_eq!(idle.get::<Vec<u8>>("key"), Some(value(4)));
+    assert!(on_demand.used_byte_size() > size / 2);
+
+    idle.close().unwrap();
+    on_demand.close().unwrap();
+}
+
+#[test]
+fn intervals_of_zero_fail_the_open() {
+    let compaction = |after| Config::temporary().compaction(Compaction::Opportunistic { after });
+    let polling = |every| {
+        Config::temporary()
+            .mode(Mode::MultiProcess)
+            .external_changes(ExternalChanges::polling(every))
+    };
+    for config in [compaction(Duration::ZERO), polling(Duration::ZERO)] {
+        assert!(matches!(
+            Store::open(&config),
+            Err(mhkv::Error::InvalidArgument)
+        ));
+    }
+    for interval in [Duration::from_nanos(1), Duration::MAX] {
+        for config in [compaction(interval), polling(interval)] {
+            Store::open(&config).unwrap().close().unwrap();
+        }
+    }
+
+    assert_eq!(Compaction::default(), Compaction::OnDemand);
+    assert_eq!(
+        Compaction::opportunistic(),
+        Compaction::Opportunistic {
+            after: Duration::from_millis(500)
+        }
+    );
+    assert_eq!(ExternalChanges::default(), ExternalChanges::Default);
 }

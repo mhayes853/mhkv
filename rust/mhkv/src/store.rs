@@ -465,9 +465,7 @@ impl Store {
                 packed.push(0);
             }
         }
-        unsafe {
-            raw::mhkv_store_remove_many(self.as_raw(), bytes_ptr(&packed), packed.len())
-        };
+        unsafe { raw::mhkv_store_remove_many(self.as_raw(), bytes_ptr(&packed), packed.len()) };
     }
 
     /// Removes `prefix` and every key under it separated by `"."`.
@@ -710,8 +708,7 @@ impl Store {
             on_release,
         });
         let raw_ctx = Box::into_raw(ctx).cast::<c_void>();
-        let release =
-            Some(release_context::<ChangeCallbackContext> as raw::mhkv_context_release);
+        let release = Some(release_context::<ChangeCallbackContext> as raw::mhkv_context_release);
 
         let sub_ptr = match prepared {
             PreparedFilter::All => unsafe {
@@ -841,9 +838,7 @@ impl Store {
     /// Copies the store's files into `backup_dir`, replacing any existing copy there.
     pub fn back_up(&self, backup_dir: impl AsRef<Path>) -> Result<()> {
         let c_backup = path_to_cstring(backup_dir.as_ref())?;
-        Error::from_status(unsafe {
-            raw::mhkv_store_back_up(self.as_raw(), c_backup.as_ptr())
-        })
+        Error::from_status(unsafe { raw::mhkv_store_back_up(self.as_raw(), c_backup.as_ptr()) })
     }
 
     /// Replaces the store's contents with its copy in `backup_dir`.
@@ -853,9 +848,8 @@ impl Store {
     pub fn restore(&self, backup_dir: impl AsRef<Path>) -> Result<bool> {
         let c_backup = path_to_cstring(backup_dir.as_ref())?;
         let mut restored = false;
-        let status = unsafe {
-            raw::mhkv_store_restore(self.as_raw(), c_backup.as_ptr(), &mut restored)
-        };
+        let status =
+            unsafe { raw::mhkv_store_restore(self.as_raw(), c_backup.as_ptr(), &mut restored) };
         Error::from_status(status)?;
         Ok(restored)
     }

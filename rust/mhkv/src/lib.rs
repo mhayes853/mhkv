@@ -39,8 +39,12 @@ use std::ffi::{c_char, c_void};
 
 use mhkv_sys as raw;
 
-pub use crate::changes::{ChangeBatch, Changes, Subscription, Values};
-pub use crate::config::{Config, Encryption, FileProtection, Mode, Recovery};
+pub use crate::changes::{
+    ChangeBatch, ChangeKind, Changes, Subscription, Values, WholeStoreReason,
+};
+pub use crate::config::{
+    Compaction, Config, Encryption, ExternalChanges, FileProtection, Mode, Recovery,
+};
 pub use crate::converter::{BytesConverter, Converter, TextConverter};
 pub use crate::directory::Directory;
 pub use crate::error::{Error, Result, Status};
