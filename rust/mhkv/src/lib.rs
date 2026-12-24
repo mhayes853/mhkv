@@ -1,7 +1,7 @@
 //! Idiomatic Rust bindings for `mhkv`, a Swift implementation of Tencent's MMKV
 //! memory-mapped key-value store.
 //!
-//! Stores written through this crate are wire-compatible with Swift's `SwiftMMKV`, Go, Python,
+//! Stores written through this crate are wire-compatible with Swift's `MHKV`, Go, Python,
 //! and `react-native-mmkv`.
 //!
 //! # Quick start
@@ -72,11 +72,11 @@ pub enum IntegrityFailureKind {
 }
 
 impl IntegrityFailureKind {
-    const fn from_raw(kind: raw::swiftmmkv_integrity_failure_kind) -> Self {
+    const fn from_raw(kind: raw::mhkv_integrity_failure_kind) -> Self {
         match kind {
-            raw::SWIFTMMKV_INTEGRITY_FAILURE_CHECKSUM => Self::Checksum,
-            raw::SWIFTMMKV_INTEGRITY_FAILURE_FILE_LENGTH => Self::FileLength,
-            raw::SWIFTMMKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY => Self::WrongEncryptionKey,
+            raw::MHKV_INTEGRITY_FAILURE_CHECKSUM => Self::Checksum,
+            raw::MHKV_INTEGRITY_FAILURE_FILE_LENGTH => Self::FileLength,
+            raw::MHKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY => Self::WrongEncryptionKey,
             other => Self::Other(other),
         }
     }
@@ -99,7 +99,7 @@ type IntegrityHandlerBox = Box<dyn Fn(IntegrityFailure) + Send + Sync>;
 extern "C" fn integrity_trampoline(
     context: *mut c_void,
     id: *const c_char,
-    kind: raw::swiftmmkv_integrity_failure_kind,
+    kind: raw::mhkv_integrity_failure_kind,
 ) {
     catch_callback_panic(|| {
         if context.is_null() {
@@ -131,7 +131,7 @@ pub fn subscribe_to_integrity_failures(
     let ctx = Box::into_raw(boxed).cast::<c_void>();
     // SAFETY: `ctx` is owned by the C registration until `release_context` runs.
     let sub_ptr = unsafe {
-        raw::swiftmmkv_subscribe_to_integrity_failures(
+        raw::mhkv_subscribe_to_integrity_failures(
             ctx,
             integrity_trampoline,
             Some(release_context::<IntegrityHandlerBox>),

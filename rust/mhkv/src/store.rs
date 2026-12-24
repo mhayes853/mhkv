@@ -70,19 +70,19 @@ fn is_locked_on_current_thread(id: &StoreIdentity) -> bool {
 }
 
 pub(crate) struct StoreInner {
-    ptr: NonNull<raw::swiftmmkv_store>,
+    ptr: NonNull<raw::mhkv_store>,
     identity: StoreIdentity,
-    detached_subscriptions: Mutex<Vec<*mut raw::swiftmmkv_subscription>>,
+    detached_subscriptions: Mutex<Vec<*mut raw::mhkv_subscription>>,
 }
 
-// SAFETY: `swiftmmkv.h` guarantees every function on `swiftmmkv_store` is thread-safe unless
+// SAFETY: `mhkv.h` guarantees every function on `mhkv_store` is thread-safe unless
 // explicitly noted (exclusive lock thread affinity and close/suspend inside lock, which this
 // crate enforces).
 unsafe impl Send for StoreInner {}
 unsafe impl Sync for StoreInner {}
 
 impl StoreInner {
-    pub(crate) fn retain_detached_subscription(&self, sub: *mut raw::swiftmmkv_subscription) {
+    pub(crate) fn retain_detached_subscription(&self, sub: *mut raw::mhkv_subscription) {
         self.detached_subscriptions
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -99,10 +99,10 @@ impl Drop for StoreInner {
             .unwrap_or_else(|e| e.into_inner());
         for &sub in subs.iter() {
             // SAFETY: Each detached subscription pointer was validly allocated and never cancelled.
-            unsafe { raw::swiftmmkv_subscription_cancel(sub) };
+            unsafe { raw::mhkv_subscription_cancel(sub) };
         }
         // SAFETY: `self.ptr` is uniquely owned by this `StoreInner` and has not been destroyed.
-        unsafe { raw::swiftmmkv_store_destroy(self.ptr.as_ptr()) };
+        unsafe { raw::mhkv_store_destroy(self.ptr.as_ptr()) };
     }
 }
 
@@ -136,9 +136,9 @@ impl Store {
     pub fn open(config: &Config) -> Result<Self> {
         check_abi_version()?;
         let raw_cfg = config.to_raw()?;
-        let mut out_store: *mut raw::swiftmmkv_store = ptr::null_mut();
+        let mut out_store: *mut raw::mhkv_store = ptr::null_mut();
         // SAFETY: `raw_cfg.0` is valid and `out_store` is a valid out pointer.
-        let status = unsafe { raw::swiftmmkv_store_open(raw_cfg.0, &mut out_store) };
+        let status = unsafe { raw::mhkv_store_open(raw_cfg.0, &mut out_store) };
         Error::from_status(status)?;
         let ptr = NonNull::new(out_store).ok_or(Error::OpenFailed)?;
         // Canonicalize after open because open creates the directory if it did not exist.
@@ -158,7 +158,7 @@ impl Store {
     }
 
     #[inline]
-    pub(crate) fn as_raw(&self) -> *mut raw::swiftmmkv_store {
+    pub(crate) fn as_raw(&self) -> *mut raw::mhkv_store {
         self.inner.ptr.as_ptr()
     }
 
@@ -203,7 +203,7 @@ impl Store {
         let c_key = to_cstring(key)?;
         let mut out_size: usize = 0;
         // SAFETY: `self.as_raw()` and `c_key` are valid.
-        unsafe { raw::swiftmmkv_store_value_size(self.as_raw(), c_key.as_ptr(), &mut out_size) }
+        unsafe { raw::mhkv_store_value_size(self.as_raw(), c_key.as_ptr(), &mut out_size) }
             .then_some(out_size)
     }
 
@@ -385,12 +385,12 @@ impl Store {
         let Some(c_key) = to_cstring(key.as_key_name()) else {
             return false;
         };
-        unsafe { raw::swiftmmkv_store_contains(self.as_raw(), c_key.as_ptr()) }
+        unsafe { raw::mhkv_store_contains(self.as_raw(), c_key.as_ptr()) }
     }
 
     /// Returns the number of keys currently stored.
     pub fn len(&self) -> usize {
-        unsafe { raw::swiftmmkv_store_count(self.as_raw()) }
+        unsafe { raw::mhkv_store_count(self.as_raw()) }
     }
 
     /// Returns `true` if the store contains no keys.
@@ -401,7 +401,7 @@ impl Store {
     /// Returns all keys currently in the store.
     pub fn keys(&self) -> HashSet<String> {
         read_packed_strings_buffer(|buf, cap, out_size, out_count| {
-            unsafe { raw::swiftmmkv_store_keys(self.as_raw(), buf, cap, out_size, out_count) };
+            unsafe { raw::mhkv_store_keys(self.as_raw(), buf, cap, out_size, out_count) };
             true
         })
         .unwrap_or_default()
@@ -426,7 +426,7 @@ impl Store {
         let sep_ptr = c_sep.as_ref().map_or(ptr::null(), |s| s.as_ptr());
         read_packed_strings_buffer(|buf, cap, out_size, out_count| {
             unsafe {
-                raw::swiftmmkv_store_keys_under(
+                raw::mhkv_store_keys_under(
                     self.as_raw(),
                     c_prefix.as_ptr(),
                     sep_ptr,
@@ -450,7 +450,7 @@ impl Store {
         let Some(c_key) = to_cstring(key.as_key_name()) else {
             return false;
         };
-        unsafe { raw::swiftmmkv_store_remove(self.as_raw(), c_key.as_ptr()) }
+        unsafe { raw::mhkv_store_remove(self.as_raw(), c_key.as_ptr()) }
     }
 
     /// Removes all keys in `keys` in a single operation.
@@ -466,7 +466,7 @@ impl Store {
             }
         }
         unsafe {
-            raw::swiftmmkv_store_remove_many(self.as_raw(), bytes_ptr(&packed), packed.len())
+            raw::mhkv_store_remove_many(self.as_raw(), bytes_ptr(&packed), packed.len())
         };
     }
 
@@ -485,7 +485,7 @@ impl Store {
             return;
         };
         let sep_ptr = c_sep.as_ref().map_or(ptr::null(), |s| s.as_ptr());
-        unsafe { raw::swiftmmkv_store_remove_under(self.as_raw(), c_prefix.as_ptr(), sep_ptr) };
+        unsafe { raw::mhkv_store_remove_under(self.as_raw(), c_prefix.as_ptr(), sep_ptr) };
     }
 
     /// Removes every key and value from the store.
@@ -493,13 +493,13 @@ impl Store {
     /// When `keeping_capacity` is `true`, the backing file keeps its current size (faster and
     /// avoids regrowing). When `false`, the file shrinks back to its initial size.
     pub fn remove_all(&self, keeping_capacity: bool) {
-        unsafe { raw::swiftmmkv_store_remove_all(self.as_raw(), keeping_capacity) };
+        unsafe { raw::mhkv_store_remove_all(self.as_raw(), keeping_capacity) };
     }
 
     /// Copies every key and value from `source` into `self`, replacing existing keys, and
     /// returns the number of keys copied.
     pub fn import_all(&self, source: &Store) -> usize {
-        unsafe { raw::swiftmmkv_store_import_all(self.as_raw(), source.as_raw()) }
+        unsafe { raw::mhkv_store_import_all(self.as_raw(), source.as_raw()) }
     }
 
     // MARK: - Exclusive Access
@@ -514,7 +514,7 @@ impl Store {
     /// outermost guard unlocks.
     pub fn lock(&self) -> Option<ExclusiveGuard<'_>> {
         // SAFETY: `self.as_raw()` is valid.
-        if !unsafe { raw::swiftmmkv_store_lock_exclusive(self.as_raw()) } {
+        if !unsafe { raw::mhkv_store_lock_exclusive(self.as_raw()) } {
             return None;
         }
         increment_lock_depth(&self.inner.identity);
@@ -711,14 +711,14 @@ impl Store {
         });
         let raw_ctx = Box::into_raw(ctx).cast::<c_void>();
         let release =
-            Some(release_context::<ChangeCallbackContext> as raw::swiftmmkv_context_release);
+            Some(release_context::<ChangeCallbackContext> as raw::mhkv_context_release);
 
         let sub_ptr = match prepared {
             PreparedFilter::All => unsafe {
-                raw::swiftmmkv_store_subscribe(self.as_raw(), raw_ctx, change_trampoline, release)
+                raw::mhkv_store_subscribe(self.as_raw(), raw_ctx, change_trampoline, release)
             },
             PreparedFilter::Key(c_key) => unsafe {
-                raw::swiftmmkv_store_subscribe_key(
+                raw::mhkv_store_subscribe_key(
                     self.as_raw(),
                     c_key.as_ptr(),
                     raw_ctx,
@@ -729,7 +729,7 @@ impl Store {
             PreparedFilter::Under(c_prefix, c_sep) => {
                 let sep_ptr = c_sep.as_ref().map_or(ptr::null(), |s| s.as_ptr());
                 unsafe {
-                    raw::swiftmmkv_store_subscribe_under(
+                    raw::mhkv_store_subscribe_under(
                         self.as_raw(),
                         c_prefix.as_ptr(),
                         sep_ptr,
@@ -747,14 +747,14 @@ impl Store {
     /// Checks whether another process or another copy of MMKV changed the store, reloading and
     /// notifying listeners if so.
     pub fn check_for_external_changes(&self) {
-        unsafe { raw::swiftmmkv_store_check_for_external_changes(self.as_raw()) };
+        unsafe { raw::mhkv_store_check_for_external_changes(self.as_raw()) };
     }
 
     // MARK: - Suspension & Closing
 
     /// Returns whether the store is currently suspended.
     pub fn is_suspended(&self) -> bool {
-        unsafe { raw::swiftmmkv_store_is_suspended(self.as_raw()) }
+        unsafe { raw::mhkv_store_is_suspended(self.as_raw()) }
     }
 
     /// Suspends the store, turning away new operations and waiting for in-flight ones to release
@@ -765,18 +765,18 @@ impl Store {
         if is_locked_on_current_thread(&self.inner.identity) {
             return Err(Error::Locked);
         }
-        unsafe { raw::swiftmmkv_store_suspend(self.as_raw()) };
+        unsafe { raw::mhkv_store_suspend(self.as_raw()) };
         Ok(())
     }
 
     /// Resumes a suspended store and notifies listeners of an external change.
     pub fn resume(&self) {
-        unsafe { raw::swiftmmkv_store_resume(self.as_raw()) };
+        unsafe { raw::mhkv_store_resume(self.as_raw()) };
     }
 
     /// Returns whether the store has been closed.
     pub fn is_closed(&self) -> bool {
-        unsafe { raw::swiftmmkv_store_is_closed(self.as_raw()) }
+        unsafe { raw::mhkv_store_is_closed(self.as_raw()) }
     }
 
     /// Explicitly closes the store, releasing its memory and files so it can be removed or
@@ -788,7 +788,7 @@ impl Store {
         if is_locked_on_current_thread(&self.inner.identity) {
             return Err(Error::Locked);
         }
-        unsafe { raw::swiftmmkv_store_close(self.as_raw()) };
+        unsafe { raw::mhkv_store_close(self.as_raw()) };
         Ok(())
     }
 
@@ -796,53 +796,53 @@ impl Store {
 
     /// Returns the total size of the store's backing file in bytes.
     pub fn byte_size(&self) -> usize {
-        unsafe { raw::swiftmmkv_store_byte_size(self.as_raw()) }
+        unsafe { raw::mhkv_store_byte_size(self.as_raw()) }
     }
 
     /// Returns the number of bytes in the store's backing file currently holding live data.
     pub fn used_byte_size(&self) -> usize {
-        unsafe { raw::swiftmmkv_store_used_byte_size(self.as_raw()) }
+        unsafe { raw::mhkv_store_used_byte_size(self.as_raw()) }
     }
 
     /// Rewrites the store's file without space left behind by removed and overwritten values.
     pub fn trim(&self) {
-        unsafe { raw::swiftmmkv_store_trim(self.as_raw()) };
+        unsafe { raw::mhkv_store_trim(self.as_raw()) };
     }
 
     /// Releases the store's in-memory cache and file mapping without losing data.
     ///
     /// The next read or write reloads the file automatically.
     pub fn release_memory(&self) {
-        unsafe { raw::swiftmmkv_store_release_memory(self.as_raw()) };
+        unsafe { raw::mhkv_store_release_memory(self.as_raw()) };
     }
 
     /// Blocks until the store's contents are flushed to disk, or returns
     /// [`Error::SyncFailed`] if the flush could not be confirmed.
     pub fn sync(&self) -> Result<()> {
-        Error::from_status(unsafe { raw::swiftmmkv_store_sync(self.as_raw()) })
+        Error::from_status(unsafe { raw::mhkv_store_sync(self.as_raw()) })
     }
 
     /// Returns whether the store's file format currently tracks per-key expiries.
     pub fn is_expiry_enabled(&self) -> bool {
-        unsafe { raw::swiftmmkv_store_is_expiry_enabled(self.as_raw()) }
+        unsafe { raw::mhkv_store_is_expiry_enabled(self.as_raw()) }
     }
 
     /// Rewrites the store's file without per-key expiries (dropping already-expired keys).
     pub fn disable_expiry(&self) -> Result<()> {
-        Error::from_status(unsafe { raw::swiftmmkv_store_disable_expiry(self.as_raw()) })
+        Error::from_status(unsafe { raw::mhkv_store_disable_expiry(self.as_raw()) })
     }
 
     /// Re-encrypts the store with `encryption`, or decrypts it with [`Encryption::None`].
     pub fn rekey(&self, encryption: &Encryption) -> Result<()> {
         let (kind, ptr, len) = encryption.to_raw_parts();
-        Error::from_status(unsafe { raw::swiftmmkv_store_rekey(self.as_raw(), kind, ptr, len) })
+        Error::from_status(unsafe { raw::mhkv_store_rekey(self.as_raw(), kind, ptr, len) })
     }
 
     /// Copies the store's files into `backup_dir`, replacing any existing copy there.
     pub fn back_up(&self, backup_dir: impl AsRef<Path>) -> Result<()> {
         let c_backup = path_to_cstring(backup_dir.as_ref())?;
         Error::from_status(unsafe {
-            raw::swiftmmkv_store_back_up(self.as_raw(), c_backup.as_ptr())
+            raw::mhkv_store_back_up(self.as_raw(), c_backup.as_ptr())
         })
     }
 
@@ -854,7 +854,7 @@ impl Store {
         let c_backup = path_to_cstring(backup_dir.as_ref())?;
         let mut restored = false;
         let status = unsafe {
-            raw::swiftmmkv_store_restore(self.as_raw(), c_backup.as_ptr(), &mut restored)
+            raw::mhkv_store_restore(self.as_raw(), c_backup.as_ptr(), &mut restored)
         };
         Error::from_status(status)?;
         Ok(restored)
@@ -892,7 +892,7 @@ pub struct ExclusiveGuard<'a> {
 
 impl<'a> ExclusiveGuard<'a> {
     /// Explicitly releases the exclusive lock, returning [`Error::LockThreadMismatch`] if
-    /// `swiftmmkv_store_unlock_exclusive` reported that this thread did not hold it.
+    /// `mhkv_store_unlock_exclusive` reported that this thread did not hold it.
     pub fn unlock(mut self) -> Result<()> {
         if !self.release_inner() {
             return Err(Error::LockThreadMismatch);
@@ -904,7 +904,7 @@ impl<'a> ExclusiveGuard<'a> {
         self.unlocked = true;
         decrement_lock_depth(&self.store.inner.identity);
         // SAFETY: `self.store` is valid for `'a`.
-        unsafe { raw::swiftmmkv_store_unlock_exclusive(self.store.as_raw()) }
+        unsafe { raw::mhkv_store_unlock_exclusive(self.store.as_raw()) }
     }
 }
 

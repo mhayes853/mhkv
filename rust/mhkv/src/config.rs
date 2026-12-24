@@ -23,10 +23,10 @@ pub enum Mode {
 }
 
 impl Mode {
-    pub(crate) const fn to_raw(self) -> raw::swiftmmkv_mode {
+    pub(crate) const fn to_raw(self) -> raw::mhkv_mode {
         match self {
-            Self::SingleProcess => raw::SWIFTMMKV_MODE_SINGLE_PROCESS,
-            Self::MultiProcess => raw::SWIFTMMKV_MODE_MULTI_PROCESS,
+            Self::SingleProcess => raw::MHKV_MODE_SINGLE_PROCESS,
+            Self::MultiProcess => raw::MHKV_MODE_MULTI_PROCESS,
         }
     }
 }
@@ -55,11 +55,11 @@ impl Encryption {
 
     pub(crate) fn to_raw_parts(
         &self,
-    ) -> (raw::swiftmmkv_encryption, *const std::ffi::c_void, usize) {
+    ) -> (raw::mhkv_encryption, *const std::ffi::c_void, usize) {
         match self {
-            Self::None => (raw::SWIFTMMKV_ENCRYPTION_NONE, ptr::null(), 0),
-            Self::Aes128(key) => (raw::SWIFTMMKV_ENCRYPTION_AES128, bytes_ptr(key), key.len()),
-            Self::Aes256(key) => (raw::SWIFTMMKV_ENCRYPTION_AES256, bytes_ptr(key), key.len()),
+            Self::None => (raw::MHKV_ENCRYPTION_NONE, ptr::null(), 0),
+            Self::Aes128(key) => (raw::MHKV_ENCRYPTION_AES128, bytes_ptr(key), key.len()),
+            Self::Aes256(key) => (raw::MHKV_ENCRYPTION_AES256, bytes_ptr(key), key.len()),
         }
     }
 }
@@ -85,10 +85,10 @@ pub enum Recovery {
 }
 
 impl Recovery {
-    pub(crate) const fn to_raw(self) -> raw::swiftmmkv_recovery {
+    pub(crate) const fn to_raw(self) -> raw::mhkv_recovery {
         match self {
-            Self::Discard => raw::SWIFTMMKV_RECOVERY_DISCARD,
-            Self::Recover => raw::SWIFTMMKV_RECOVERY_RECOVER,
+            Self::Discard => raw::MHKV_RECOVERY_DISCARD,
+            Self::Recover => raw::MHKV_RECOVERY_RECOVER,
         }
     }
 }
@@ -106,13 +106,13 @@ pub enum FileProtection {
 }
 
 impl FileProtection {
-    pub(crate) const fn to_raw(self) -> raw::swiftmmkv_file_protection {
+    pub(crate) const fn to_raw(self) -> raw::mhkv_file_protection {
         match self {
             Self::CompleteUntilFirstUserAuthentication => {
-                raw::SWIFTMMKV_FILE_PROTECTION_COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION
+                raw::MHKV_FILE_PROTECTION_COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION
             }
-            Self::None => raw::SWIFTMMKV_FILE_PROTECTION_NONE,
-            Self::Unchanged => raw::SWIFTMMKV_FILE_PROTECTION_UNCHANGED,
+            Self::None => raw::MHKV_FILE_PROTECTION_NONE,
+            Self::Unchanged => raw::MHKV_FILE_PROTECTION_UNCHANGED,
         }
     }
 }
@@ -162,20 +162,20 @@ impl Config {
     /// [`Store::open`](crate::Store::open).
     pub fn temporary() -> Self {
         assert_abi_version();
-        // SAFETY: `swiftmmkv_configuration_create_temporary` returns a newly allocated config.
-        let raw_cfg = unsafe { raw::swiftmmkv_configuration_create_temporary() };
+        // SAFETY: `mhkv_configuration_create_temporary` returns a newly allocated config.
+        let raw_cfg = unsafe { raw::mhkv_configuration_create_temporary() };
         assert!(
             !raw_cfg.is_null(),
-            "swiftmmkv_configuration_create_temporary returned NULL"
+            "mhkv_configuration_create_temporary returned NULL"
         );
         let dir = read_string_buffer(|buf, cap, out_len| {
             // SAFETY: `raw_cfg` is valid and `out_len` is non-null.
-            unsafe { raw::swiftmmkv_configuration_directory(raw_cfg, buf, cap, out_len) };
+            unsafe { raw::mhkv_configuration_directory(raw_cfg, buf, cap, out_len) };
             true
         })
         .unwrap_or_default();
         // SAFETY: `raw_cfg` is uniquely owned here.
-        unsafe { raw::swiftmmkv_configuration_destroy(raw_cfg) };
+        unsafe { raw::mhkv_configuration_destroy(raw_cfg) };
         Self::new(dir, Mode::SingleProcess)
     }
 
@@ -263,31 +263,31 @@ impl Config {
         self
     }
 
-    /// Materializes a temporary C `swiftmmkv_configuration` wrapped in an RAII guard.
+    /// Materializes a temporary C `mhkv_configuration` wrapped in an RAII guard.
     pub(crate) fn to_raw(&self) -> Result<RawConfigGuard> {
         let dir_c = path_to_cstring(&self.directory)?;
         let id_c = to_cstring(&self.id).ok_or(crate::Error::InvalidString)?;
 
         // SAFETY: `dir_c` is a valid NUL-terminated UTF-8 C string.
         let ptr =
-            unsafe { raw::swiftmmkv_configuration_create(dir_c.as_ptr(), self.mode.to_raw()) };
+            unsafe { raw::mhkv_configuration_create(dir_c.as_ptr(), self.mode.to_raw()) };
         let guard = RawConfigGuard(ptr);
 
         unsafe {
-            raw::swiftmmkv_configuration_set_id(guard.0, id_c.as_ptr());
-            raw::swiftmmkv_configuration_set_read_only(guard.0, self.read_only);
+            raw::mhkv_configuration_set_id(guard.0, id_c.as_ptr());
+            raw::mhkv_configuration_set_read_only(guard.0, self.read_only);
             let (enc_kind, key_ptr, key_len) = self.encryption.to_raw_parts();
-            raw::swiftmmkv_configuration_set_encryption(guard.0, enc_kind, key_ptr, key_len);
-            raw::swiftmmkv_configuration_set_expected_capacity(guard.0, self.expected_capacity);
-            raw::swiftmmkv_configuration_set_recovery(guard.0, self.recovery.to_raw());
-            raw::swiftmmkv_configuration_set_file_protection(
+            raw::mhkv_configuration_set_encryption(guard.0, enc_kind, key_ptr, key_len);
+            raw::mhkv_configuration_set_expected_capacity(guard.0, self.expected_capacity);
+            raw::mhkv_configuration_set_recovery(guard.0, self.recovery.to_raw());
+            raw::mhkv_configuration_set_file_protection(
                 guard.0,
                 self.file_protection.to_raw(),
             );
-            raw::swiftmmkv_configuration_set_compare_before_set(guard.0, self.compare_before_set);
-            raw::swiftmmkv_configuration_set_item_size_limit(guard.0, self.item_size_limit);
+            raw::mhkv_configuration_set_compare_before_set(guard.0, self.compare_before_set);
+            raw::mhkv_configuration_set_item_size_limit(guard.0, self.item_size_limit);
             if let Some(exp) = self.default_expiry {
-                raw::swiftmmkv_configuration_set_default_expiry(guard.0, exp.to_raw());
+                raw::mhkv_configuration_set_default_expiry(guard.0, exp.to_raw());
             }
         }
 
@@ -295,11 +295,11 @@ impl Config {
     }
 }
 
-pub(crate) struct RawConfigGuard(pub(crate) *mut raw::swiftmmkv_configuration);
+pub(crate) struct RawConfigGuard(pub(crate) *mut raw::mhkv_configuration);
 
 impl Drop for RawConfigGuard {
     fn drop(&mut self) {
-        // SAFETY: `self.0` was created by `swiftmmkv_configuration_create` and is owned here.
-        unsafe { raw::swiftmmkv_configuration_destroy(self.0) };
+        // SAFETY: `self.0` was created by `mhkv_configuration_create` and is owned here.
+        unsafe { raw::mhkv_configuration_destroy(self.0) };
     }
 }

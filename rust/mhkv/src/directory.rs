@@ -52,7 +52,7 @@ impl Directory {
             *const c_char,
             *const c_char,
             *mut bool,
-        ) -> raw::swiftmmkv_status,
+        ) -> raw::mhkv_status,
     ) -> Result<bool> {
         check_abi_version()?;
         let c_dir = path_to_cstring(&self.path)?;
@@ -67,7 +67,7 @@ impl Directory {
     fn backup_all_op(
         &self,
         backup_dir: &Path,
-        f: unsafe extern "C" fn(*const c_char, *const c_char, *mut usize) -> raw::swiftmmkv_status,
+        f: unsafe extern "C" fn(*const c_char, *const c_char, *mut usize) -> raw::mhkv_status,
     ) -> Result<usize> {
         check_abi_version()?;
         let c_dir = path_to_cstring(&self.path)?;
@@ -80,12 +80,12 @@ impl Directory {
 
     /// Returns whether this directory holds a store with identifier `id`.
     pub fn contains_store(&self, id: &str) -> bool {
-        self.query_store(id, raw::swiftmmkv_directory_contains_store)
+        self.query_store(id, raw::mhkv_directory_contains_store)
     }
 
     /// Returns whether the store with identifier `id` has files matching their checksum.
     pub fn is_store_valid(&self, id: &str) -> bool {
-        self.query_store(id, raw::swiftmmkv_directory_is_store_valid)
+        self.query_store(id, raw::mhkv_directory_is_store_valid)
     }
 
     /// Deletes the files of store `id`, returning whether there were any files to remove.
@@ -97,7 +97,7 @@ impl Directory {
         let c_id = to_cstring(id).ok_or(Error::InvalidString)?;
         let mut removed = false;
         let status = unsafe {
-            raw::swiftmmkv_directory_remove_store(c_dir.as_ptr(), c_id.as_ptr(), &mut removed)
+            raw::mhkv_directory_remove_store(c_dir.as_ptr(), c_id.as_ptr(), &mut removed)
         };
         Error::from_status(status)?;
         Ok(removed)
@@ -112,7 +112,7 @@ impl Directory {
         let c_dir = path_to_cstring(&self.path)?;
         let mut count: usize = 0;
         let status =
-            unsafe { raw::swiftmmkv_directory_remove_all_stores(c_dir.as_ptr(), &mut count) };
+            unsafe { raw::mhkv_directory_remove_all_stores(c_dir.as_ptr(), &mut count) };
         Error::from_status(status)?;
         Ok(count)
     }
@@ -122,7 +122,7 @@ impl Directory {
         self.backup_store_op(
             id,
             backup_dir.as_ref(),
-            raw::swiftmmkv_directory_back_up_store,
+            raw::mhkv_directory_back_up_store,
         )
     }
 
@@ -132,7 +132,7 @@ impl Directory {
     pub fn back_up_all_stores(&self, backup_dir: impl AsRef<Path>) -> Result<usize> {
         self.backup_all_op(
             backup_dir.as_ref(),
-            raw::swiftmmkv_directory_back_up_all_stores,
+            raw::mhkv_directory_back_up_all_stores,
         )
     }
 
@@ -141,7 +141,7 @@ impl Directory {
         self.backup_store_op(
             id,
             backup_dir.as_ref(),
-            raw::swiftmmkv_directory_restore_store,
+            raw::mhkv_directory_restore_store,
         )
     }
 
@@ -152,7 +152,7 @@ impl Directory {
     pub fn restore_all_stores(&self, backup_dir: impl AsRef<Path>) -> Result<usize> {
         self.backup_all_op(
             backup_dir.as_ref(),
-            raw::swiftmmkv_directory_restore_all_stores,
+            raw::mhkv_directory_restore_all_stores,
         )
     }
 }

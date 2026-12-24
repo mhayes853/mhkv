@@ -10,16 +10,16 @@ use crate::error::{Error, Result};
 
 static ABI_CHECKED: OnceLock<std::result::Result<(), (u32, u32)>> = OnceLock::new();
 
-/// Verifies once per process that the linked `libswiftmmkv` ABI version matches the
+/// Verifies once per process that the linked `libmhkv` ABI version matches the
 /// header `mhkv-sys` was compiled against.
 pub(crate) fn check_abi_version() -> Result<()> {
     let result = ABI_CHECKED.get_or_init(|| {
-        // SAFETY: `swiftmmkv_abi_version` takes no arguments and is always safe to call.
-        let actual = unsafe { raw::swiftmmkv_abi_version() };
-        if actual == raw::SWIFTMMKV_ABI_VERSION {
+        // SAFETY: `mhkv_abi_version` takes no arguments and is always safe to call.
+        let actual = unsafe { raw::mhkv_abi_version() };
+        if actual == raw::MHKV_ABI_VERSION {
             Ok(())
         } else {
-            Err((raw::SWIFTMMKV_ABI_VERSION, actual))
+            Err((raw::MHKV_ABI_VERSION, actual))
         }
     });
     match *result {
@@ -96,7 +96,7 @@ pub(crate) fn unpack_strings(buf: &[u8], count: usize) -> Vec<String> {
         .collect()
 }
 
-/// Reads a NUL-terminated string using the `swiftmmkv.h` "Buffers" convention, retrying when the
+/// Reads a NUL-terminated string using the `mhkv.h` "Buffers" convention, retrying when the
 /// buffer is too small and checking the reported length on every attempt.
 pub(crate) fn read_string_buffer<F>(mut call: F) -> Option<String>
 where
@@ -108,7 +108,7 @@ where
         if !call(buf.as_mut_ptr().cast(), buf.len(), &mut out_len) {
             return None;
         }
-        // Per swiftmmkv.h: `out_length` excludes the NUL terminator, so the string was copied
+        // Per mhkv.h: `out_length` excludes the NUL terminator, so the string was copied
         // if and only if `out_length < capacity`.
         if out_len < buf.len() {
             return Some(String::from_utf8_lossy(&buf[..out_len]).into_owned());
@@ -117,7 +117,7 @@ where
     }
 }
 
-/// Reads a byte buffer using the `swiftmmkv.h` "Buffers" convention into a caller-provided `Vec`,
+/// Reads a byte buffer using the `mhkv.h` "Buffers" convention into a caller-provided `Vec`,
 /// resizing as needed and retrying if a concurrent writer grew the value.
 pub(crate) fn read_bytes_into_buffer<F>(dst: &mut Vec<u8>, mut call: F) -> Option<usize>
 where
@@ -133,7 +133,7 @@ where
             dst.clear();
             return None;
         }
-        // Per swiftmmkv.h: bytes were copied if and only if `out_count <= capacity`.
+        // Per mhkv.h: bytes were copied if and only if `out_count <= capacity`.
         if out_count <= dst.len() {
             dst.truncate(out_count);
             return Some(out_count);
@@ -142,7 +142,7 @@ where
     }
 }
 
-/// Reads a packed string list using the `swiftmmkv.h` "Buffers" convention, retrying if a
+/// Reads a packed string list using the `mhkv.h` "Buffers" convention, retrying if a
 /// concurrent writer grew the list.
 pub(crate) fn read_packed_strings_buffer<F>(mut call: F) -> Option<Vec<String>>
 where
@@ -160,7 +160,7 @@ where
         ) {
             return None;
         }
-        // Per swiftmmkv.h: list was copied if and only if `out_size <= capacity`.
+        // Per mhkv.h: list was copied if and only if `out_size <= capacity`.
         if out_size <= buf.len() {
             return Some(unpack_strings(&buf[..out_size], out_count));
         }

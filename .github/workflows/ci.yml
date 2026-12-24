@@ -187,7 +187,7 @@ jobs:
           build-tests: false
           run-tests: false
 
-  # The Rust binding, statically linked against libswiftmmkv.a, with bidirectional Swift interop.
+  # The Rust binding, statically linked against libmhkv.a, with bidirectional Swift interop.
   rust-linux:
     name: Rust (Linux)
     runs-on: ubuntu-latest
@@ -209,7 +209,7 @@ jobs:
           components: rustfmt, clippy
 
       - name: Name the directory the two languages share stores in
-        run: echo "SWIFTMMKV_INTEROP_DIRECTORY=$RUNNER_TEMP/swiftmmkv-interop" >> "$GITHUB_ENV"
+        run: echo "MHKV_INTEROP_DIRECTORY=$RUNNER_TEMP/mhkv-interop" >> "$GITHUB_ENV"
 
       - name: Write stores from Swift for Rust to read
         run: swift test --filter BindingInteropTests
@@ -230,7 +230,7 @@ jobs:
 
       - name: Read the stores Rust wrote from Swift
         env:
-          SWIFTMMKV_INTEROP_BINDING_STORES: written-by-rust
+          MHKV_INTEROP_BINDING_STORES: written-by-rust
         run: swift test --filter BindingInteropTests
 
       - name: Build standalone Rust test binary and verify no Swift runtime dependency
@@ -285,7 +285,7 @@ jobs:
           components: rustfmt, clippy
 
       - name: Name the directory the two languages share stores in
-        run: echo "SWIFTMMKV_INTEROP_DIRECTORY=$RUNNER_TEMP/swiftmmkv-interop" >> "$GITHUB_ENV"
+        run: echo "MHKV_INTEROP_DIRECTORY=$RUNNER_TEMP/mhkv-interop" >> "$GITHUB_ENV"
 
       - name: Write stores from Swift for Rust to read
         run: swift test --filter BindingInteropTests
@@ -306,5 +306,5 @@ jobs:
 
       - name: Read the stores Rust wrote from Swift
         env:
-          SWIFTMMKV_INTEROP_BINDING_STORES: written-by-rust
+          MHKV_INTEROP_BINDING_STORES: written-by-rust
         run: swift test --filter BindingInteropTests

@@ -12,19 +12,19 @@ fn main() {
         .expect("mhkv-sys must live at <repo>/rust/mhkv-sys")
         .to_path_buf();
 
-    let header = repo_root.join("swift/Sources/CSwiftMMKV/include/swiftmmkv.h");
+    let header = repo_root.join("swift/Sources/CMHKV/include/mhkv.h");
     let build_script = repo_root.join("Scripts/build-c-library.sh");
 
-    println!("cargo:rerun-if-env-changed=SWIFTMMKV_LIB_DIR");
+    println!("cargo:rerun-if-env-changed=MHKV_LIB_DIR");
     println!("cargo:rerun-if-changed={}", header.display());
     println!("cargo:rerun-if-changed={}", build_script.display());
 
-    let lib_dir = if let Ok(prebuilt) = env::var("SWIFTMMKV_LIB_DIR") {
+    let lib_dir = if let Ok(prebuilt) = env::var("MHKV_LIB_DIR") {
         let dir = PathBuf::from(prebuilt);
-        let lib = dir.join("libswiftmmkv.a");
+        let lib = dir.join("libmhkv.a");
         assert!(
             lib.is_file(),
-            "SWIFTMMKV_LIB_DIR={} does not contain libswiftmmkv.a",
+            "MHKV_LIB_DIR={} does not contain libmhkv.a",
             dir.display()
         );
         dir
@@ -50,7 +50,7 @@ fn main() {
     };
 
     println!("cargo:rustc-link-search=native={}", lib_dir.display());
-    println!("cargo:rustc-link-lib=static=swiftmmkv");
+    println!("cargo:rustc-link-lib=static=mhkv");
 
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     match target_os.as_str() {

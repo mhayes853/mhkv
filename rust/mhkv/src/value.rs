@@ -16,18 +16,18 @@ const MAX_SAFE_INT_F64: f64 = 9_007_199_254_740_992.0; // 2^53
 ///
 /// Passed to [`ReadValue::read`] and [`Converter::read`](crate::Converter::read).
 pub struct ValueReader<'a> {
-    store: *mut raw::swiftmmkv_store,
+    store: *mut raw::mhkv_store,
     key: &'a CString,
 }
 
 impl<'a> ValueReader<'a> {
-    pub(crate) fn new(store: *mut raw::swiftmmkv_store, key: &'a CString) -> Self {
+    pub(crate) fn new(store: *mut raw::mhkv_store, key: &'a CString) -> Self {
         Self { store, key }
     }
 
     fn read_scalar<T: Default>(
         &self,
-        f: unsafe extern "C" fn(*mut raw::swiftmmkv_store, *const std::ffi::c_char, *mut T) -> bool,
+        f: unsafe extern "C" fn(*mut raw::mhkv_store, *const std::ffi::c_char, *mut T) -> bool,
     ) -> Option<T> {
         let mut out = T::default();
         // SAFETY: `self.store` and `self.key` are valid for the lifetime of this reader.
@@ -36,43 +36,43 @@ impl<'a> ValueReader<'a> {
 
     /// Reads a `bool`.
     pub fn bool(&self) -> Option<bool> {
-        self.read_scalar(raw::swiftmmkv_store_get_bool)
+        self.read_scalar(raw::mhkv_store_get_bool)
     }
 
     /// Reads an `i32`.
     pub fn i32(&self) -> Option<i32> {
-        self.read_scalar(raw::swiftmmkv_store_get_int32)
+        self.read_scalar(raw::mhkv_store_get_int32)
     }
 
     /// Reads a `u32`.
     pub fn u32(&self) -> Option<u32> {
-        self.read_scalar(raw::swiftmmkv_store_get_uint32)
+        self.read_scalar(raw::mhkv_store_get_uint32)
     }
 
     /// Reads an `i64`.
     pub fn i64(&self) -> Option<i64> {
-        self.read_scalar(raw::swiftmmkv_store_get_int64)
+        self.read_scalar(raw::mhkv_store_get_int64)
     }
 
     /// Reads a `u64`.
     pub fn u64(&self) -> Option<u64> {
-        self.read_scalar(raw::swiftmmkv_store_get_uint64)
+        self.read_scalar(raw::mhkv_store_get_uint64)
     }
 
     /// Reads an `f32`.
     pub fn f32(&self) -> Option<f32> {
-        self.read_scalar(raw::swiftmmkv_store_get_float)
+        self.read_scalar(raw::mhkv_store_get_float)
     }
 
     /// Reads an `f64`.
     pub fn f64(&self) -> Option<f64> {
-        self.read_scalar(raw::swiftmmkv_store_get_double)
+        self.read_scalar(raw::mhkv_store_get_double)
     }
 
     /// Reads a UTF-8 `String`.
     pub fn string(&self) -> Option<String> {
         read_string_buffer(|buf, cap, out_len| unsafe {
-            raw::swiftmmkv_store_get_string(self.store, self.key.as_ptr(), buf, cap, out_len)
+            raw::mhkv_store_get_string(self.store, self.key.as_ptr(), buf, cap, out_len)
         })
     }
 
@@ -86,14 +86,14 @@ impl<'a> ValueReader<'a> {
     /// Reads raw bytes into `dst`, reusing its allocation, and returns the byte count.
     pub fn bytes_into(&self, dst: &mut Vec<u8>) -> Option<usize> {
         read_bytes_into_buffer(dst, |buf, cap, out_count| unsafe {
-            raw::swiftmmkv_store_get_bytes(self.store, self.key.as_ptr(), buf, cap, out_count)
+            raw::mhkv_store_get_bytes(self.store, self.key.as_ptr(), buf, cap, out_count)
         })
     }
 
     /// Reads a list of strings.
     pub fn strings(&self) -> Option<Vec<String>> {
         read_packed_strings_buffer(|buf, cap, out_size, out_count| unsafe {
-            raw::swiftmmkv_store_get_strings(
+            raw::mhkv_store_get_strings(
                 self.store,
                 self.key.as_ptr(),
                 buf,
@@ -116,13 +116,13 @@ impl<'a> ValueReader<'a> {
 ///
 /// Passed to [`WriteValue::write`] and [`Converter::write`](crate::Converter::write).
 pub struct ValueWriter<'a> {
-    store: *mut raw::swiftmmkv_store,
+    store: *mut raw::mhkv_store,
     key: &'a CString,
-    expiry: raw::swiftmmkv_expiry,
+    expiry: raw::mhkv_expiry,
 }
 
 impl<'a> ValueWriter<'a> {
-    pub(crate) fn new(store: *mut raw::swiftmmkv_store, key: &'a CString, expiry: Expiry) -> Self {
+    pub(crate) fn new(store: *mut raw::mhkv_store, key: &'a CString, expiry: Expiry) -> Self {
         Self {
             store,
             key,
@@ -132,42 +132,42 @@ impl<'a> ValueWriter<'a> {
 
     /// Writes a `bool`.
     pub fn set_bool(&mut self, value: bool) -> bool {
-        unsafe { raw::swiftmmkv_store_set_bool(self.store, self.key.as_ptr(), value, self.expiry) }
+        unsafe { raw::mhkv_store_set_bool(self.store, self.key.as_ptr(), value, self.expiry) }
     }
 
     /// Writes an `i32`.
     pub fn set_i32(&mut self, value: i32) -> bool {
-        unsafe { raw::swiftmmkv_store_set_int32(self.store, self.key.as_ptr(), value, self.expiry) }
+        unsafe { raw::mhkv_store_set_int32(self.store, self.key.as_ptr(), value, self.expiry) }
     }
 
     /// Writes a `u32`.
     pub fn set_u32(&mut self, value: u32) -> bool {
         unsafe {
-            raw::swiftmmkv_store_set_uint32(self.store, self.key.as_ptr(), value, self.expiry)
+            raw::mhkv_store_set_uint32(self.store, self.key.as_ptr(), value, self.expiry)
         }
     }
 
     /// Writes an `i64`.
     pub fn set_i64(&mut self, value: i64) -> bool {
-        unsafe { raw::swiftmmkv_store_set_int64(self.store, self.key.as_ptr(), value, self.expiry) }
+        unsafe { raw::mhkv_store_set_int64(self.store, self.key.as_ptr(), value, self.expiry) }
     }
 
     /// Writes a `u64`.
     pub fn set_u64(&mut self, value: u64) -> bool {
         unsafe {
-            raw::swiftmmkv_store_set_uint64(self.store, self.key.as_ptr(), value, self.expiry)
+            raw::mhkv_store_set_uint64(self.store, self.key.as_ptr(), value, self.expiry)
         }
     }
 
     /// Writes an `f32`.
     pub fn set_f32(&mut self, value: f32) -> bool {
-        unsafe { raw::swiftmmkv_store_set_float(self.store, self.key.as_ptr(), value, self.expiry) }
+        unsafe { raw::mhkv_store_set_float(self.store, self.key.as_ptr(), value, self.expiry) }
     }
 
     /// Writes an `f64`.
     pub fn set_f64(&mut self, value: f64) -> bool {
         unsafe {
-            raw::swiftmmkv_store_set_double(self.store, self.key.as_ptr(), value, self.expiry)
+            raw::mhkv_store_set_double(self.store, self.key.as_ptr(), value, self.expiry)
         }
     }
 
@@ -177,7 +177,7 @@ impl<'a> ValueWriter<'a> {
             return false;
         };
         unsafe {
-            raw::swiftmmkv_store_set_string(
+            raw::mhkv_store_set_string(
                 self.store,
                 self.key.as_ptr(),
                 c_val.as_ptr(),
@@ -189,7 +189,7 @@ impl<'a> ValueWriter<'a> {
     /// Writes raw bytes.
     pub fn set_bytes(&mut self, value: &[u8]) -> bool {
         unsafe {
-            raw::swiftmmkv_store_set_bytes(
+            raw::mhkv_store_set_bytes(
                 self.store,
                 self.key.as_ptr(),
                 bytes_ptr(value),
@@ -205,7 +205,7 @@ impl<'a> ValueWriter<'a> {
             return false;
         };
         unsafe {
-            raw::swiftmmkv_store_set_strings(
+            raw::mhkv_store_set_strings(
                 self.store,
                 self.key.as_ptr(),
                 bytes_ptr(&packed),

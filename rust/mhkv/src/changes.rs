@@ -20,18 +20,18 @@ use crate::value::ReadValue;
 /// early (cancelling more than once is harmless), or [`Subscription::detach`] to keep the
 /// subscription active until the store is dropped or closed.
 pub struct Subscription {
-    raw: AtomicPtr<raw::swiftmmkv_subscription>,
+    raw: AtomicPtr<raw::mhkv_subscription>,
     owner: Option<Arc<StoreInner>>,
 }
 
-// SAFETY: `swiftmmkv_subscription_cancel` may be called from any thread, and `raw` is accessed
+// SAFETY: `mhkv_subscription_cancel` may be called from any thread, and `raw` is accessed
 // atomically via `swap` so cancellation happens at most once.
 unsafe impl Send for Subscription {}
 unsafe impl Sync for Subscription {}
 
 impl Subscription {
     pub(crate) fn new(
-        ptr: *mut raw::swiftmmkv_subscription,
+        ptr: *mut raw::mhkv_subscription,
         owner: Option<Arc<StoreInner>>,
     ) -> Self {
         Self {
@@ -44,9 +44,9 @@ impl Subscription {
     pub fn cancel(&self) {
         let ptr = self.raw.swap(ptr::null_mut(), Ordering::AcqRel);
         if !ptr.is_null() {
-            // SAFETY: `ptr` was returned by a `swiftmmkv_*subscribe*` function and has not been
+            // SAFETY: `ptr` was returned by a `mhkv_*subscribe*` function and has not been
             // cancelled before.
-            unsafe { raw::swiftmmkv_subscription_cancel(ptr) };
+            unsafe { raw::mhkv_subscription_cancel(ptr) };
         }
     }
 
@@ -168,7 +168,7 @@ impl Drop for ChangeCallbackContext {
 
 pub(crate) extern "C" fn change_trampoline(
     context: *mut c_void,
-    batch_ptr: *const raw::swiftmmkv_change_batch,
+    batch_ptr: *const raw::mhkv_change_batch,
 ) {
     catch_callback_panic(|| {
         if context.is_null() || batch_ptr.is_null() {

@@ -25,20 +25,20 @@ pub enum LogLevel {
 }
 
 impl LogLevel {
-    pub(crate) const fn to_raw(self) -> raw::swiftmmkv_log_level {
+    pub(crate) const fn to_raw(self) -> raw::mhkv_log_level {
         match self {
-            Self::Info => raw::SWIFTMMKV_LOG_INFO,
-            Self::Warning => raw::SWIFTMMKV_LOG_WARNING,
-            Self::Error => raw::SWIFTMMKV_LOG_ERROR,
-            Self::None => raw::SWIFTMMKV_LOG_NONE,
+            Self::Info => raw::MHKV_LOG_INFO,
+            Self::Warning => raw::MHKV_LOG_WARNING,
+            Self::Error => raw::MHKV_LOG_ERROR,
+            Self::None => raw::MHKV_LOG_NONE,
         }
     }
 
-    pub(crate) const fn from_raw(level: raw::swiftmmkv_log_level) -> Self {
+    pub(crate) const fn from_raw(level: raw::mhkv_log_level) -> Self {
         match level {
-            raw::SWIFTMMKV_LOG_INFO => Self::Info,
-            raw::SWIFTMMKV_LOG_WARNING => Self::Warning,
-            raw::SWIFTMMKV_LOG_ERROR => Self::Error,
+            raw::MHKV_LOG_INFO => Self::Info,
+            raw::MHKV_LOG_WARNING => Self::Warning,
+            raw::MHKV_LOG_ERROR => Self::Error,
             _ => Self::None,
         }
     }
@@ -63,20 +63,20 @@ pub struct LogMessage<'a> {
 pub fn minimum_level() -> LogLevel {
     assert_abi_version();
     // SAFETY: Pure query with no preconditions.
-    LogLevel::from_raw(unsafe { raw::swiftmmkv_log_minimum_level() })
+    LogLevel::from_raw(unsafe { raw::mhkv_log_minimum_level() })
 }
 
 /// Sets the least severe log level emitted by MMKV.
 pub fn set_minimum_level(level: LogLevel) {
     assert_abi_version();
-    unsafe { raw::swiftmmkv_log_set_minimum_level(level.to_raw()) };
+    unsafe { raw::mhkv_log_set_minimum_level(level.to_raw()) };
 }
 
 type LogHandlerBox = Box<dyn Fn(LogMessage<'_>) + Send + Sync>;
 
 extern "C" fn log_trampoline(
     context: *mut c_void,
-    level: raw::swiftmmkv_log_level,
+    level: raw::mhkv_log_level,
     text: *const c_char,
     file: *const c_char,
     function: *const c_char,
@@ -112,7 +112,7 @@ pub fn set_handler(handler: impl Fn(LogMessage<'_>) + Send + Sync + 'static) {
     let boxed: Box<LogHandlerBox> = Box::new(Box::new(handler));
     let ctx = Box::into_raw(boxed).cast::<c_void>();
     unsafe {
-        raw::swiftmmkv_log_set_handler(
+        raw::mhkv_log_set_handler(
             ctx,
             Some(log_trampoline),
             Some(release_context::<LogHandlerBox>),
@@ -123,7 +123,7 @@ pub fn set_handler(handler: impl Fn(LogMessage<'_>) + Send + Sync + 'static) {
 /// Restores MMKV's default logging destination (stderr, or logcat on Android).
 pub fn reset_handler() {
     assert_abi_version();
-    unsafe { raw::swiftmmkv_log_set_handler(ptr::null_mut(), None, None) };
+    unsafe { raw::mhkv_log_set_handler(ptr::null_mut(), None, None) };
 }
 
 /// Bridges all MMKV log messages into the `log` crate under the `"mhkv"` target.

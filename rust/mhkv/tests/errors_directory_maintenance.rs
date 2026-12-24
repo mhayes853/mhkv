@@ -32,7 +32,7 @@ fn triggerable_status_errors() {
     let err = Store::open(&Config::new("", Mode::SingleProcess)).unwrap_err();
     assert_eq!(err, Error::OpenFailed);
     assert_eq!(err.status(), Some(Status::OpenFailed));
-    assert_eq!(err.status_code(), Some(mhkv_sys::SWIFTMMKV_OPEN_FAILED));
+    assert_eq!(err.status_code(), Some(mhkv_sys::MHKV_OPEN_FAILED));
 
     let err = Store::open(&dir.config(Mode::SingleProcess).id("")).unwrap_err();
     assert_eq!(err, Error::OpenFailed);

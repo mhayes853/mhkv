@@ -2,13 +2,13 @@ use std::env;
 
 use mhkv::{Config, Encryption, Mode, Number, Store};
 
-/// Bidirectional interop test matching `swift/Tests/SwiftMMKVTests/BindingInteropTests.swift`.
+/// Bidirectional interop test matching `swift/Tests/MHKVTests/BindingInteropTests.swift`.
 ///
-/// Skipped unless `SWIFTMMKV_INTEROP_DIRECTORY` is set.
+/// Skipped unless `MHKV_INTEROP_DIRECTORY` is set.
 #[test]
 fn swift_interop() {
-    let Ok(dir) = env::var("SWIFTMMKV_INTEROP_DIRECTORY") else {
-        eprintln!("skipping swift_interop: SWIFTMMKV_INTEROP_DIRECTORY is not set");
+    let Ok(dir) = env::var("MHKV_INTEROP_DIRECTORY") else {
+        eprintln!("skipping swift_interop: MHKV_INTEROP_DIRECTORY is not set");
         return;
     };
     if dir.is_empty() {

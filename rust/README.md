@@ -3,8 +3,8 @@
 Rust bindings for [mhkv](https://github.com/mhayes853/mhkv), a Swift
 implementation of [MMKV](https://github.com/Tencent/MMKV), Tencent's memory-mapped key-value store.
 
-The crate reaches MMKV exclusively through the C interface of `SwiftMMKVC`
-([`swiftmmkv.h`](../swift/Sources/CSwiftMMKV/include/swiftmmkv.h)), so stores written from Rust can be
+The crate reaches MMKV exclusively through the C interface of `MHKVC`
+([`mhkv.h`](../swift/Sources/CMHKV/include/mhkv.h)), so stores written from Rust can be
 read from Swift, Go, Python, and [react-native-mmkv](https://github.com/mrousavy/react-native-mmkv)
 without converting any data. The core crate depends on nothing beyond the Rust standard library.
 
@@ -33,19 +33,19 @@ fn main() -> mhkv::Result<()> {
 
 The workspace contains two crates:
 
-- `mhkv-sys`: raw `extern "C"` bindings mirroring `swiftmmkv.h` one-to-one.
+- `mhkv-sys`: raw `extern "C"` bindings mirroring `mhkv.h` one-to-one.
 - `mhkv`: safe, idiomatic Rust API built on `mhkv-sys`.
 
-`mhkv-sys`'s `build.rs` builds and links `libswiftmmkv.a` statically using
+`mhkv-sys`'s `build.rs` builds and links `libmhkv.a` statically using
 [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh) `--static` (or uses a prebuilt
-directory when `SWIFTMMKV_LIB_DIR` is set). On Linux, `libswiftmmkv.a` bundles the static Swift
+directory when `MHKV_LIB_DIR` is set). On Linux, `libmhkv.a` bundles the static Swift
 runtime so compiled Rust binaries need no Swift installation at run time; on macOS the system
 provides `/usr/lib/swift`.
 
 Requirements:
 
 - Rust 1.83 or later
-- Swift 6.3 or later toolchain (at build time, unless using `SWIFTMMKV_LIB_DIR`)
+- Swift 6.3 or later toolchain (at build time, unless using `MHKV_LIB_DIR`)
 - zlib headers (`zlib1g-dev` and `binutils` on Debian/Ubuntu)
 - On macOS, set `MACOSX_DEPLOYMENT_TARGET=13.0` (matching the Swift package's macOS 13 minimum
   deployment target; this workspace sets it in `.cargo/config.toml`)
@@ -69,7 +69,7 @@ Optional Cargo features on `mhkv`:
 - `log`: adds `logging::bridge_to_log()` to route MMKV log messages into the `log` crate.
 - `stream`: implements `futures_core::Stream` for `Changes` and `Values<T>`.
 
-On first use, `mhkv` compares `swiftmmkv_abi_version()` with the `SWIFTMMKV_ABI_VERSION`
+On first use, `mhkv` compares `mhkv_abi_version()` with the `MHKV_ABI_VERSION`
 constant it was built against and fails with `Error::AbiMismatch` (or panics on infallible entry
 points) if they disagree.
 
@@ -114,7 +114,7 @@ contents and listeners, and the first opener's configuration wins.
   files in this process so the store can be removed or restored over.
 - A closed store remains usable: reads return `None`, writes return `false`, `keys()` is empty,
   and fallible operations return `Err(Error::StoreIsClosed)`. Closing twice is harmless.
-- Dropping the last `Store` clone frees the C handle (`swiftmmkv_store_destroy`) without closing
+- Dropping the last `Store` clone frees the C handle (`mhkv_store_destroy`) without closing
   the store's files.
 - Calling `store.close()` or `store.suspend()` while the current thread holds an exclusive lock on
   the store returns `Err(Error::Locked)` without calling C.
@@ -221,7 +221,7 @@ let loaded: Option<Settings> = store.get_key(&settings_key)?;
 
 ## Errors
 
-Every non-`SWIFTMMKV_OK` status maps to a variant of the `#[non_exhaustive]` `Error` enum,
+Every non-`MHKV_OK` status maps to a variant of the `#[non_exhaustive]` `Error` enum,
 carrying the underlying status via `err.status()` and `err.status_code()`:
 
 ```rust

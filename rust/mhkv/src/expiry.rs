@@ -24,7 +24,7 @@ enum ExpiryRepr {
 pub struct Expiry(ExpiryRepr);
 
 impl Expiry {
-    /// Use the store's configured default expiry (`SWIFTMMKV_EXPIRY_DEFAULT`).
+    /// Use the store's configured default expiry (`MHKV_EXPIRY_DEFAULT`).
     pub const DEFAULT: Self = Self(ExpiryRepr::Default);
 
     /// Keep the value until it is explicitly removed.
@@ -60,15 +60,15 @@ impl Expiry {
         Self(ExpiryRepr::AtUnixSeconds(seconds_since_1970))
     }
 
-    /// Converts this expiry to the C library's opaque `swiftmmkv_expiry` bit representation.
-    pub(crate) fn to_raw(self) -> raw::swiftmmkv_expiry {
+    /// Converts this expiry to the C library's opaque `mhkv_expiry` bit representation.
+    pub(crate) fn to_raw(self) -> raw::mhkv_expiry {
         assert_abi_version();
         match self.0 {
-            ExpiryRepr::Default => raw::SWIFTMMKV_EXPIRY_DEFAULT,
+            ExpiryRepr::Default => raw::MHKV_EXPIRY_DEFAULT,
             // SAFETY: These pure C functions take plain values and have no preconditions.
-            ExpiryRepr::Never => unsafe { raw::swiftmmkv_expiry_never() },
-            ExpiryRepr::AfterSeconds(s) => unsafe { raw::swiftmmkv_expiry_after(s) },
-            ExpiryRepr::AtUnixSeconds(s) => unsafe { raw::swiftmmkv_expiry_at(s) },
+            ExpiryRepr::Never => unsafe { raw::mhkv_expiry_never() },
+            ExpiryRepr::AfterSeconds(s) => unsafe { raw::mhkv_expiry_after(s) },
+            ExpiryRepr::AtUnixSeconds(s) => unsafe { raw::mhkv_expiry_at(s) },
         }
     }
 }

@@ -6,12 +6,12 @@ use std::ptr;
 
 use mhkv_sys::*;
 
-/// Parses `swiftmmkv.h` and checks that every declared function and `#define SWIFTMMKV_*`
+/// Parses `mhkv.h` and checks that every declared function and `#define MHKV_*`
 /// constant is declared in `mhkv-sys/src/lib.rs`.
 #[test]
 fn header_parity() {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let header_path = manifest_dir.join("../../swift/Sources/CSwiftMMKV/include/swiftmmkv.h");
+    let header_path = manifest_dir.join("../../swift/Sources/CMHKV/include/mhkv.h");
     let lib_rs_path = manifest_dir.join("src/lib.rs");
 
     let header = fs::read_to_string(&header_path)
@@ -24,14 +24,14 @@ fn header_parity() {
 
     assert!(
         !header_functions.is_empty(),
-        "parsed zero functions from swiftmmkv.h"
+        "parsed zero functions from mhkv.h"
     );
 
     let missing_functions: Vec<_> = header_functions.difference(&rust_functions).collect();
     let extra_functions: Vec<_> = rust_functions.difference(&header_functions).collect();
     assert!(
         missing_functions.is_empty() && extra_functions.is_empty(),
-        "function mismatch between swiftmmkv.h and mhkv-sys:\n  missing: {missing_functions:?}\n  extra: {extra_functions:?}"
+        "function mismatch between mhkv.h and mhkv-sys:\n  missing: {missing_functions:?}\n  extra: {extra_functions:?}"
     );
 
     let header_constants = parse_header_constants(&header);
@@ -41,7 +41,7 @@ fn header_parity() {
     let extra_constants: Vec<_> = rust_constants.difference(&header_constants).collect();
     assert!(
         missing_constants.is_empty() && extra_constants.is_empty(),
-        "constant mismatch between swiftmmkv.h and mhkv-sys:\n  missing: {missing_constants:?}\n  extra: {extra_constants:?}"
+        "constant mismatch between mhkv.h and mhkv-sys:\n  missing: {missing_constants:?}\n  extra: {extra_constants:?}"
     );
 }
 
@@ -87,7 +87,7 @@ fn parse_header_functions(header: &str) -> BTreeSet<String> {
                 .rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '_')
                 .next()
                 .unwrap_or("");
-            if name.starts_with("swiftmmkv_") {
+            if name.starts_with("mhkv_") {
                 functions.insert(name.to_string());
             }
         }
@@ -115,7 +115,7 @@ fn parse_header_constants(header: &str) -> BTreeSet<String> {
         let trimmed = line.trim();
         if let Some(rest) = trimmed.strip_prefix("#define ") {
             if let Some(name) = rest.split_whitespace().next() {
-                if name.starts_with("SWIFTMMKV_") && name != "SWIFTMMKV_H" {
+                if name.starts_with("MHKV_") && name != "MHKV_H" {
                     constants.insert(name.to_string());
                 }
             }
@@ -131,7 +131,7 @@ fn parse_rust_constants(lib_rs: &str) -> BTreeSet<String> {
         if let Some(rest) = trimmed.strip_prefix("pub const ") {
             if let Some((name, _)) = rest.split_once(':') {
                 let name = name.trim();
-                if name.starts_with("SWIFTMMKV_") {
+                if name.starts_with("MHKV_") {
                     constants.insert(name.to_string());
                 }
             }
@@ -143,33 +143,33 @@ fn parse_rust_constants(lib_rs: &str) -> BTreeSet<String> {
 #[test]
 fn raw_smoke_test() {
     unsafe {
-        assert_eq!(swiftmmkv_abi_version(), SWIFTMMKV_ABI_VERSION);
+        assert_eq!(mhkv_abi_version(), MHKV_ABI_VERSION);
 
-        let msg = CStr::from_ptr(swiftmmkv_status_message(SWIFTMMKV_OK))
+        let msg = CStr::from_ptr(mhkv_status_message(MHKV_OK))
             .to_str()
             .unwrap();
         assert!(!msg.is_empty());
 
-        let cfg = swiftmmkv_configuration_create_temporary();
+        let cfg = mhkv_configuration_create_temporary();
         assert!(!cfg.is_null());
 
-        let mut store: *mut swiftmmkv_store = ptr::null_mut();
-        let status = swiftmmkv_store_open(cfg, &mut store);
-        swiftmmkv_configuration_destroy(cfg);
-        assert_eq!(status, SWIFTMMKV_OK);
+        let mut store: *mut mhkv_store = ptr::null_mut();
+        let status = mhkv_store_open(cfg, &mut store);
+        mhkv_configuration_destroy(cfg);
+        assert_eq!(status, MHKV_OK);
         assert!(!store.is_null());
 
         let key = CString::new("greeting").unwrap();
         let val = CString::new("hello from rust").unwrap();
-        assert!(swiftmmkv_store_set_string(
+        assert!(mhkv_store_set_string(
             store,
             key.as_ptr(),
             val.as_ptr(),
-            SWIFTMMKV_EXPIRY_DEFAULT,
+            MHKV_EXPIRY_DEFAULT,
         ));
 
         let mut len: usize = 0;
-        assert!(swiftmmkv_store_get_string(
+        assert!(mhkv_store_get_string(
             store,
             key.as_ptr(),
             ptr::null_mut(),
@@ -178,7 +178,7 @@ fn raw_smoke_test() {
         ));
         let mut buf = vec![0u8; len + 1];
         let mut len2: usize = 0;
-        assert!(swiftmmkv_store_get_string(
+        assert!(mhkv_store_get_string(
             store,
             key.as_ptr(),
             buf.as_mut_ptr().cast(),
@@ -188,8 +188,8 @@ fn raw_smoke_test() {
         assert_eq!(len2, len);
         assert_eq!(&buf[..len2], b"hello from rust");
 
-        swiftmmkv_store_close(store);
-        swiftmmkv_store_destroy(store);
+        mhkv_store_close(store);
+        mhkv_store_destroy(store);
     }
 }
 
@@ -199,52 +199,52 @@ fn external_changes_and_change_candidates() {
         let directory = std::env::temp_dir().join(format!("mhkv-sys-{}", std::process::id()));
         let directory = CString::new(directory.to_str().unwrap()).unwrap();
         for (value, expected) in [
-            (SWIFTMMKV_EXTERNAL_CHANGES_DEFAULT, SWIFTMMKV_OK),
+            (MHKV_EXTERNAL_CHANGES_DEFAULT, MHKV_OK),
             (
-                swiftmmkv_external_changes_notifications_only(),
-                SWIFTMMKV_OK,
+                mhkv_external_changes_notifications_only(),
+                MHKV_OK,
             ),
-            (swiftmmkv_external_changes_polling(0.5, false), SWIFTMMKV_OK),
-            (swiftmmkv_external_changes_manual(), SWIFTMMKV_OK),
+            (mhkv_external_changes_polling(0.5, false), MHKV_OK),
+            (mhkv_external_changes_manual(), MHKV_OK),
             (
-                swiftmmkv_external_changes_polling(f64::NAN, true),
-                SWIFTMMKV_INVALID_ARGUMENT,
+                mhkv_external_changes_polling(f64::NAN, true),
+                MHKV_INVALID_ARGUMENT,
             ),
         ] {
             let cfg =
-                swiftmmkv_configuration_create(directory.as_ptr(), SWIFTMMKV_MODE_MULTI_PROCESS);
-            swiftmmkv_configuration_set_external_changes(cfg, value);
-            let mut store: *mut swiftmmkv_store = ptr::null_mut();
-            assert_eq!(swiftmmkv_store_open(cfg, &mut store), expected);
-            swiftmmkv_configuration_destroy(cfg);
-            if expected == SWIFTMMKV_OK {
-                swiftmmkv_store_close(store);
-                swiftmmkv_store_destroy(store);
+                mhkv_configuration_create(directory.as_ptr(), MHKV_MODE_MULTI_PROCESS);
+            mhkv_configuration_set_external_changes(cfg, value);
+            let mut store: *mut mhkv_store = ptr::null_mut();
+            assert_eq!(mhkv_store_open(cfg, &mut store), expected);
+            mhkv_configuration_destroy(cfg);
+            if expected == MHKV_OK {
+                mhkv_store_close(store);
+                mhkv_store_destroy(store);
             }
         }
         let mut removed = 0;
-        swiftmmkv_directory_remove_all_stores(directory.as_ptr(), &mut removed);
+        mhkv_directory_remove_all_stores(directory.as_ptr(), &mut removed);
         let _ = fs::remove_dir(directory.to_str().unwrap());
 
         let named = CString::new("settings.theme").unwrap();
         let prefix = CString::new("settings").unwrap();
         let keys = [named.as_ptr()];
-        let batch = swiftmmkv_change_batch {
-            kind: SWIFTMMKV_CHANGE_LOCAL_KEYS,
-            whole_store_reason: SWIFTMMKV_WHOLE_STORE_REASON_NONE,
+        let batch = mhkv_change_batch {
+            kind: MHKV_CHANGE_LOCAL_KEYS,
+            whole_store_reason: MHKV_WHOLE_STORE_REASON_NONE,
             is_external: false,
             keys: keys.as_ptr(),
             key_count: keys.len(),
         };
-        assert!(swiftmmkv_change_batch_has_change_candidate(
+        assert!(mhkv_change_batch_has_change_candidate(
             &batch,
             named.as_ptr()
         ));
-        assert!(!swiftmmkv_change_batch_has_change_candidate(
+        assert!(!mhkv_change_batch_has_change_candidate(
             &batch,
             prefix.as_ptr()
         ));
-        assert!(swiftmmkv_change_batch_has_change_candidates_under(
+        assert!(mhkv_change_batch_has_change_candidates_under(
             &batch,
             prefix.as_ptr(),
             ptr::null()
