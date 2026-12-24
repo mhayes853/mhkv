@@ -12,15 +12,18 @@ import { resolveDirectoryPath, type MMKVDirectory } from './directory.js';
 import { MMKVError, throwIfNotOk } from './errors.js';
 import { encodeExpiry } from './expiry.js';
 import {
-  decodeJsonString,
-  encodeJsonValue,
+  decodeJson,
+  encodeJson,
   isMMKVKey,
   KEY_READ,
   KEY_WRITE,
+  type AnyJsonOptions,
   type JsonKeyOptions,
   type KeyResult,
   type MMKVKey,
-  type SchemaJsonKeyOptions,
+  type SchemaJsonReadOptions,
+  type SchemaOutput,
+  type StandardSchemaV1,
   type WriteOptions,
 } from './keys.js';
 import {
@@ -183,7 +186,7 @@ export class MMKVStore implements Iterable<string>, Disposable {
     value: T,
     options?: WriteOptions & { readonly replacer?: (key: string, value: unknown) => unknown },
   ): boolean {
-    return this.setString(key, encodeJsonValue(value, options?.replacer), options);
+    return this.setString(key, encodeJson(key, value, { replacer: options?.replacer }), options);
   }
 
   // Unified set: accepts typed Key<T> OR react-native-mmkv plain primitives.
@@ -253,11 +256,14 @@ export class MMKVStore implements Iterable<string>, Disposable {
   valueSize(key: string): number | undefined {
     return this.#raw.mhkv_store_value_size(this.#handle, key);
   }
-  getJSON<T>(key: string, options: SchemaJsonKeyOptions<T>): T | undefined;
+  getJSON<S extends StandardSchemaV1<any, any>>(
+    key: string,
+    options: SchemaJsonReadOptions<S>,
+  ): SchemaOutput<S> | undefined;
   getJSON<T = unknown>(key: string, options?: JsonKeyOptions<T>): T | undefined;
-  getJSON<T>(key: string, options?: SchemaJsonKeyOptions<T> | JsonKeyOptions<T>): T | undefined {
+  getJSON<T>(key: string, options?: AnyJsonOptions<T>): T | undefined {
     const raw = this.getString(key);
-    return raw === undefined ? undefined : decodeJsonString<T>(raw, options);
+    return raw === undefined ? undefined : decodeJson<T>(key, raw, options);
   }
 
   get<T>(key: MMKVKey<T, true, boolean>): T;

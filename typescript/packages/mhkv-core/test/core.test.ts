@@ -4,9 +4,11 @@ import {
   createMHKV,
   Expiry,
   Key,
+  KeyCodingError,
   MMKVError,
   Mode,
   MHKV_ABI_VERSION,
+  SchemaValidationError,
   type StandardSchemaV1,
   type ChangeBatch,
   type Compaction,
@@ -396,13 +398,137 @@ test('typed keys, JSON convenience keys, Standard Schema, and custom coded keys'
   assert.deepEqual(store.getJSON('oneoff'), { a: 1, b: [2, 3] });
 
   // Custom binary codec.
-  const pairKey = Key.coded('pair', {
-    storage: 'bytes',
+  const pairKey = Key.coded(Key.bytes('pair'), {
     encode: ([a, b]: [number, number]) => new Uint8Array([a, b]),
     decode: (bytes) => [bytes[0] ?? 0, bytes[1] ?? 0] as [number, number],
   });
   store.set(pairKey, [7, 42]);
   assert.deepEqual(store.get(pairKey), [7, 42]);
+});
+
+/** A schema of two types, which stands in for a library's. */
+function schemaOf<Input, Output = Input>(
+  validate: (value: unknown) => Output | undefined,
+): StandardSchemaV1<Input, Output> {
+  return {
+    '~standard': {
+      version: 1,
+      vendor: 'test',
+      validate(value) {
+        const output = validate(value);
+        return output === undefined ? { issues: [{ message: 'not valid' }] } : { value: output };
+      },
+    },
+  };
+}
+
+function codingErrorFrom(body: () => unknown): KeyCodingError {
+  try {
+    body();
+  } catch (error) {
+    assert.ok(error instanceof KeyCodingError, String(error));
+    return error;
+  }
+  throw new assert.AssertionError({ message: 'expected a KeyCodingError' });
+}
+
+test('a schema key turns an invalid value away before it is stored', () => {
+  const store = createMHKV(createMockRaw()).openTemporary();
+  const count = Key.json('count', {
+    schema: schemaOf<number>((v) => (typeof v === 'number' && v >= 0 ? v : undefined)),
+  });
+
+  assert.equal(store.set(count, 3), true);
+  const encodeError = codingErrorFrom(() => store.set(count, -1));
+  assert.equal(encodeError.key, 'count');
+  assert.equal(encodeError.operation, 'encode');
+  assert.ok(encodeError.cause instanceof SchemaValidationError);
+  assert.deepEqual(encodeError.cause.issues, [{ message: 'not valid' }]);
+  // JSON has no NaN or Infinity, so the schema is given what a read would find.
+  codingErrorFrom(() => store.set(count, Infinity));
+  assert.equal(store.get(count), 3);
+
+  // An update that fails gives up the lock and leaves the value.
+  codingErrorFrom(() => store.update(count, () => -1));
+  assert.equal(store.update(count, (c) => (c ?? 0) + 1), true);
+  assert.equal(store.get(count), 4);
+
+  store.setString('count', '-1');
+  assert.equal(codingErrorFrom(() => store.get(count)).operation, 'decode');
+  store.setString('count', '{');
+  assert.ok(codingErrorFrom(() => store.get(count)).cause instanceof SyntaxError);
+  assert.equal(codingErrorFrom(() => store.getJSON('count')).key, 'count');
+  assert.equal(codingErrorFrom(() => store.setJSON('count', undefined)).operation, 'encode');
+});
+
+test('a schema key encodes an output that is not an input', () => {
+  const store = createMHKV(createMockRaw()).openTemporary();
+  const dateSchema = schemaOf<string, Date>((v) =>
+    typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v) : undefined,
+  );
+  const at = Key.json('at', { schema: dateSchema, encode: (date) => date.toISOString() });
+
+  assert.equal(store.set(at, new Date(5)), true);
+  assert.equal(store.getString('at'), '"1970-01-01T00:00:00.005Z"');
+  assert.deepEqual(store.get(at), new Date(5));
+
+  // @ts-expect-error A Date is not what the schema reads, so `encode` is required.
+  Key.json('at', { schema: dateSchema });
+  // @ts-expect-error JSON cannot hold what the schema reads.
+  Key.json('at', { schema: schemaOf<{ at: Date }>(() => undefined) });
+  // @ts-expect-error The default is an output.
+  Key.json('at', { schema: dateSchema, encode: (date) => date.toISOString(), default: 'now' });
+
+  // An interface, an optional property and an unknown one are all JSON.
+  interface Profile {
+    readonly name: string;
+    readonly nickname?: string;
+    readonly links: readonly Profile[];
+    readonly extra?: unknown;
+  }
+  const profile = Key.json('profile', {
+    schema: schemaOf<Profile>((v) => v as Profile),
+    default: { name: 'blob', links: [] },
+  });
+  assert.equal(store.get(profile).name, 'blob');
+
+  const asynchronous: StandardSchemaV1<number> = {
+    '~standard': { version: 1, vendor: 'test', validate: async (v) => ({ value: v as number }) },
+  };
+  const error = codingErrorFrom(() => store.set(Key.json('n', { schema: asynchronous }), 1));
+  assert.match(error.message, /asynchronous/);
+  assert.equal(store.contains('n'), false);
+});
+
+test('Key.json and Key.coded turn other types into ones a store holds', () => {
+  const store = createMHKV(createMockRaw()).openTemporary();
+
+  const tags = Key.json('tags', {
+    encode: (set: Set<string>) => [...set],
+    decode: (json) => new Set(json as string[]),
+    default: new Set<string>(),
+  });
+  assert.equal(store.update(tags, (set) => new Set([...set, 'a'])), true);
+  assert.equal(store.getString('tags'), '["a"]');
+  assert.deepEqual(store.get(tags), new Set(['a']));
+
+  const createdAt = Key.coded(Key.double('createdAt'), {
+    encode: (date: Date) => date.getTime(),
+    decode: (ms) => new Date(ms),
+  });
+  assert.equal(store.set(createdAt, new Date(5)), true);
+  assert.equal(store.getDouble('createdAt'), 5);
+  assert.deepEqual(store.get(createdAt), new Date(5));
+
+  // A name alone stores a string as it is, without JSON's quotes.
+  const url = Key.coded('url', { encode: (u: URL) => u.href, decode: (href) => new URL(href) });
+  assert.equal(store.set(url, new URL('https://example.com/')), true);
+  assert.equal(store.getString('url'), 'https://example.com/');
+  store.setString('url', 'nope');
+  assert.equal(codingErrorFrom(() => store.get(url)).operation, 'decode');
+
+  // @ts-expect-error A key with a default would hide a missing value from the coding.
+  Key.coded(Key.double('d', { default: 1 }), { encode: (n: number) => n, decode: (n) => n });
 });
 
 test('withExclusiveLock guards against close, suspend, async callbacks, and unlock mismatch', () => {

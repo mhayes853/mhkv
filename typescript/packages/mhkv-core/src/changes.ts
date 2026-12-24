@@ -1,10 +1,13 @@
 import {
-  decodeJsonString,
+  decodeJson,
   KEY_READ,
+  type AnyJsonOptions,
   type JsonKeyOptions,
   type KeyValueReader,
   type MMKVKey,
-  type SchemaJsonKeyOptions,
+  type SchemaJsonReadOptions,
+  type SchemaOutput,
+  type StandardSchemaV1,
 } from './keys.js';
 import {
   MHKV_CHANGE_EXTERNAL_KEYS,
@@ -63,7 +66,10 @@ interface ChangeBatchBase extends KeyValueReader {
   hasChangeCandidatesUnder(prefix: string, options?: { readonly separator?: string }): boolean;
   getNumber(key: string): number | undefined;
   getBuffer(key: string): ArrayBuffer | undefined;
-  getJSON<T>(key: string, options: SchemaJsonKeyOptions<T>): T | undefined;
+  getJSON<S extends StandardSchemaV1<any, any>>(
+    key: string,
+    options: SchemaJsonReadOptions<S>,
+  ): SchemaOutput<S> | undefined;
   getJSON<T = unknown>(key: string, options?: JsonKeyOptions<T>): T | undefined;
   get<T>(key: MMKVKey<T, true, boolean>): T;
   get<T>(key: MMKVKey<T, false, boolean>): T | undefined;
@@ -198,9 +204,9 @@ export function createChangeBatch(
     getBytes: (key) => store.getBytes(key),
     getBuffer: (key) => store.getBuffer(key),
     getStrings: (key) => store.getStrings(key),
-    getJSON<T>(key: string, options?: SchemaJsonKeyOptions<T> | JsonKeyOptions<T>): T | undefined {
+    getJSON<T>(key: string, options?: AnyJsonOptions<T>): T | undefined {
       const raw = store.getString(key);
-      return raw === undefined ? undefined : decodeJsonString<T>(raw, options);
+      return raw === undefined ? undefined : decodeJson<T>(key, raw, options);
     },
     get<T>(key: MMKVKey<T, boolean, boolean>) {
       return key[KEY_READ](store) as T;

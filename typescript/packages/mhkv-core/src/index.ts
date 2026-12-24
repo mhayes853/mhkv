@@ -36,13 +36,24 @@ export {
 
 export {
   Key,
+  KeyCodingError,
+  SchemaValidationError,
   isMMKVKey,
-  type CodedKeyOptions,
+  type IsJson,
   type JsonKeyOptions,
   type KeyResult,
+  type KeyTarget,
   type MMKVKey,
+  type PlainKey,
+  type SchemaEncode,
+  type SchemaInput,
   type SchemaJsonKeyOptions,
+  type SchemaJsonReadOptions,
+  type SchemaOutput,
+  type StandardSchemaIssue,
+  type StandardSchemaResult,
   type StandardSchemaV1,
+  type ValueCoding,
   type WriteOptions,
 } from './keys.js';
 

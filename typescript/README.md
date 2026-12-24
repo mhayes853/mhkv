@@ -3,7 +3,7 @@
 TypeScript bindings for [mhkv](https://github.com/mhayes853/mhkv), split into a
 shared zero-dependency core and pluggable runtime backends:
 
-- [`packages/mhkv-core`](packages/mhkv-core) — shared idiomatic API, raw backend contract (`MHKVRaw`), typed keys & JSON/Standard Schema codecs, and optional React hooks (`mhkv-core/react`).
+- [`packages/mhkv-core`](packages/mhkv-core) — shared idiomatic API, raw backend contract (`MHKVRaw`), typed keys, JSON and Standard Schema values, and optional React hooks (`mhkv-core/react`).
 - [`packages/node-mhkv`](packages/node-mhkv) — Node.js, Bun, and Deno backend using a Node-API (N-API v8) C bridge over `libmhkv.{so,dylib}` built by [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh).
 - [`packages/react-native-mhkv`](packages/react-native-mhkv) — React Native (iOS & Android) backend using a pure C++ JSI TurboModule linking `MHKVC`, drop-in compatible with `react-native-mmkv` v4.
 - [`e2e/react-native`](e2e/react-native) — dedicated Expo/React Native E2E test app.
@@ -86,9 +86,40 @@ rely on it to check a key that somebody typed. See
 [Docs/swift-core-migration.md](../Docs/swift-core-migration.md).
 
 ### Typed keys & caller-chosen coding
-`Key.*` constructs typed keys (with optional `{ default }`), `Key.json` adds JSON serialization
-with optional Standard Schema (`Zod`, `Valibot`, `ArkType`, etc.) validation and zero runtime
-dependencies, and `Key.coded` accepts any caller-provided string or `Uint8Array` serializer.
+`Key.string`, `Key.double`, `Key.bytes` and the rest pair a name with the type stored under it, and
+optionally a `{ default }`. Two more kinds of key hold types of your own:
+
+```ts
+// Stored as JSON. `encode` and `decode` are for a type JSON cannot hold.
+const tags = Key.json('tags', {
+  encode: (set: Set<string>) => [...set],
+  decode: (json) => new Set(json as string[]),
+});
+
+// Stored through a plain key, so `store.getDouble('createdAt')` and other languages read it too.
+const createdAt = Key.coded(Key.double('createdAt'), {
+  encode: (date: Date) => date.getTime(),
+  decode: (ms) => new Date(ms),
+});
+```
+
+`Key.coded` with a name alone stores a string as it is, without JSON's quotes.
+
+`Key.json(name, { schema })` takes any [Standard Schema](https://standardschema.dev), and has no
+dependency on the library it comes from. The schema checks a value as it is read, and before it is
+written:
+
+- A schema only reads. When its output is not a valid input, as with one that turns a string into a
+  `Date`, the types require an `encode` that turns it back.
+- A schema whose input JSON cannot hold, such as a `Date` or a `Map`, does not compile.
+- A transform between values of one type, such as `n => n * 100`, passes both checks and is applied
+  again on every read. Give an `encode` that undoes it.
+- A schema with asynchronous validation always fails, since reads and writes are synchronous.
+
+A key that has a coding throws a `KeyCodingError` when it fails, with the `key`, the `operation`
+(`'encode'` or `'decode'`), and what was thrown as its `cause`. Nothing is stored when encoding
+fails. A default is read only when the key is missing, and never in place of a value that does not
+decode.
 
 ### Exclusive lock
 `store.withExclusiveLock((s) => ...)` holds the OS thread lock for a synchronous callback and
