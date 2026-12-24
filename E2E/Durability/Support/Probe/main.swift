@@ -36,11 +36,11 @@ private func fixture(_ arguments: [String]) throws -> (expected: [String: Int32]
   switch (arguments.first, arguments.count) {
   case ("single", 1): return (["first": 1], false)
   case ("pair", 1): return (["first": 1, "second": 2], false)
-  case ("rows", 2):
+  case ("rows", 2), ("single-process-rows", 2):
     var expected = [String: Int32]()
     for index in 0..<rowCount { expected["row-\(index)"] = Int32(index + 1) }
     expected["row-\(rowCount - 1)"] = Int32(rowCount + (try generation(arguments[1])) - 1)
-    return (expected, true)
+    return (expected, arguments.first == "rows")
   case ("shared", 1):
     var expected = [String: Int32]()
     for index in 0..<keysPerWriter {
@@ -80,11 +80,15 @@ func run(_ arguments: [String]) throws {
   case "lock": try Round(root, extra).lockDeath()
   case "checkpoint": try checkpoint(root, extra)
   case "validate": try validate(root)
-  case "rewrite":
+  case "rewrite", "compact":
     guard extra.count == 2 else { throw Failure("expected checkpoint directory and generation") }
     let work = URL(fileURLWithPath: extra[0], isDirectory: true)
-    try rewrite(root, work: work, generation: generation(extra[1]))
-  case "check-rewrite": try checkRewrite(root, work: directory())
+    try rewrite(root, work: work, generation: generation(extra[1]), compact: operation == "compact")
+  case "check-rewrite", "check-compact":
+    try checkRewrite(root, work: directory(), compact: operation == "check-compact")
+  case "interrupt-recovery": try interruptRecovery(root, work: directory())
+  case "partial-rewrite": try partialRewrite(root, work: directory())
+  case "stale-journal": try staleJournal(root, directory())
   case "overwrite": try overwrite(root, directory())
   case "lost-append": try lostAppend(root, directory(), releaseBeforeSync: false)
   case "release-sync": try lostAppend(root, directory(), releaseBeforeSync: true)

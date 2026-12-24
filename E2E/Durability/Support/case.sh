@@ -24,6 +24,7 @@ probe() {
 recover() {
   probe recover "$work/interrupted" "$@"
   probe validate "$work/interrupted"
+  probe read "$work/interrupted" "$@"
   cp "$work/interrupted/store" "$work/interrupted/store.crc" "$work/clean/"
   probe reference "$work/clean" "$@"
 }
@@ -48,6 +49,48 @@ kill_writer() {
     echo "Expected SIGKILL (137), got $status" >&2
     exit 1
   fi
+}
+
+# Keep the writer's files intact until we have checked the interruption on a frozen copy.
+rewrite_generations() {
+  local scenario=$1 writer generation checkpoint operation=rewrite fixture=rows
+  if [[ $scenario == compact-on-write ]]; then
+    operation=compact
+    fixture=single-process-rows
+  fi
+  for ((generation=1; generation<=generations; generation++)); do
+    echo "  $scenario $generation/$generations"
+    checkpoint="$work/checkpoint-$generation"
+    mkdir "$checkpoint"
+    "$DURABILITY_PROBE" "$operation" "$work/source" "$checkpoint" "$generation" &
+    writer=$!
+    wait_for_marker "$checkpoint/flushed" "$writer"
+    kill_writer "$writer"
+
+    cp "$work/source/"store{,.crc,.journal} "$work/interrupted/"
+    probe "check-$operation" "$work/interrupted" "$checkpoint"
+    case "$scenario" in
+      partial-rewrite)
+        probe partial-rewrite "$work/interrupted" "$checkpoint"
+        ;;
+      interrupted-recovery)
+        "$DURABILITY_PROBE" interrupt-recovery "$work/interrupted" "$checkpoint" &
+        writer=$!
+        wait_for_marker "$checkpoint/restored" "$writer"
+        kill_writer "$writer"
+        # The old data is valid again but the journal must still be active.
+        probe validate "$work/interrupted"
+        cmp "$work/source/store.crc" "$work/interrupted/store.crc"
+        cmp "$work/source/store.journal" "$work/interrupted/store.journal"
+        ;;
+    esac
+    recover "$fixture" "$generation"
+
+    # Carry forward exactly what Swift recovered, including any remaining journal.
+    rm -rf "$work/source" "$checkpoint"
+    mv "$work/interrupted" "$work/source"
+    mkdir "$work/interrupted"
+  done
 }
 
 # Swift always checks the original files before a fresh read-only C++ process sees the pair.
