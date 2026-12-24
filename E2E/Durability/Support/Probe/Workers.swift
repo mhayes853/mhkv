@@ -1,5 +1,5 @@
 import Foundation
-import SwiftMMKV
+import MHKV
 
 /// The deadline for every marker another process creates.
 func waitForFile(_ file: URL, _ message: @autoclosure () -> String) throws {

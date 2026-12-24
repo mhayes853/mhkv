@@ -4,19 +4,19 @@ This package used to wrap a vendored copy of MMKV's C++ core. This document was 
 replacing it with a Swift implementation of the same core, and is now the record of that work.
 
 **The migration is done.** The library is written in Swift, with a little C for AES, MD5, and
-CRC-32 (`swift/Sources/CSwiftMMKVCrypto`), and links no C++. What the rest of this document calls the
-Swift core is `swift/Sources/SwiftMMKV/Core`, part of the `SwiftMMKV` module. The sections below
+CRC-32 (`swift/Sources/CMHKVCrypto`), and links no C++. What the rest of this document calls the
+Swift core is `swift/Sources/MHKV/Core`, part of the `MHKV` module. The sections below
 describe the migration as it went, so they speak of two cores in one package, of engines, and
 of paths that have since moved. Where things are now:
 
 | Then | Now |
 | --- | --- |
 | The C++ core and its C shim, `Sources/CSwiftMMKVCore` | `Reference/Sources/CMMKVReference`, in a package of its own that the library does not depend on. See [`Reference/README.md`](../Reference/README.md) |
-| The Swift core, `Sources/_SwiftMMKVCore` | `swift/Sources/SwiftMMKV/Core` |
+| The Swift core, `Sources/_SwiftMMKVCore` | `swift/Sources/MHKV/Core` |
 | `MMKVCore`, `MMKVEngine`, `CxxEngine`, `SwiftEngine`, `MMKVStoreState` | Gone. An `MMKVStore` holds a `StoreInstance`, which owns the store's files, lock, gate, and listeners |
 | `MMKVConfiguration.engine` and `SWIFTMMKV_TEST_ENGINE` | Gone. There is one core |
 | Differential tests, `Tests/SwiftMMKVTests/Differential` | `Reference/Tests`, with the C++ core behind `ReferenceStore` and the library behind its public API |
-| Format tests that wrote their files with the C++ core | The same tests, reading files the C++ core wrote once: `swift/Tests/SwiftMMKVCoreTests/Fixtures` |
+| Format tests that wrote their files with the C++ core | The same tests, reading files the C++ core wrote once: `swift/Tests/MHKVCoreTests/Fixtures` |
 | Benchmarks of two engines under one public layer | `Benchmarks/`, timing the library through its public API against the C++ core through its C interface |
 | `Scripts/vendor-mmkv.sh` | `Reference/Scripts/vendor-mmkv.sh` |
 
@@ -88,7 +88,7 @@ Two behaviours changed at the cutover, and both are the Swift core's:
     10 ns (1%) longer at the median. Single-process stores are unaffected.
 - **Cryptography stays vendored C.** AES (with the ARMv8 instructions), CFB128, and MD5 come from
   the OpenSSL-derived sources MMKV already ships, moved into a C target of their own
-  (`CSwiftMMKVCrypto`) with their symbols prefixed in source. The Swift core only holds the
+  (`CMHKVCrypto`) with their symbols prefixed in source. The Swift core only holds the
   cipher state.
 - **The vendored version is v2.4.3** (`Reference/Sources/CMMKVReference/mmkv.version`). Behaviour of later
   versions is ported deliberately, by reading upstream's changes, not by re-vendoring.
@@ -123,7 +123,7 @@ plus the operations that do not open a store:
   restoring stores. The C++ core copies the files for a backup or a restore and does not know
   which stores the Swift core has open, so `StoreInstance.withFilesHandedOver` keeps those
   instances off their files meanwhile and has them load again after a restore.
-- **The C interface** (`swiftmmkv.h`): it opens its stores with the default engine, which is
+- **The C interface** (`mhkv.h`): it opens its stores with the default engine, which is
   the C++ core, so its tests are skipped when the suite runs against the Swift core.
 - **Opening**: the C interface's own rules (an empty identifier or directory fails, the directory is
   created unless the store is read-only), and the instance registry, so that every open of the
@@ -165,10 +165,22 @@ or a lock upgrade. It also links to the regression tests and lists the remaining
   `releaseMemory()`, the Swift core remaps a previously loaded store to make this checkpoint.
   Call `try store.sync()` and handle `.syncFailed` if the checkpoint could not be confirmed.
   Recovery depends on successful flushes and an intact confirmed prefix.
-- **A wrong encryption key is noticed.** Data that matches its checksum but cannot be decoded
-  was encrypted with another key. The C++ core treats it as an empty store, and its next write
-  replaces the file. The Swift core refuses to open the store, or to write to one it has
-  already opened.
+- **A wrong encryption key is noticed.** The C++ core treats data it cannot decode as an empty
+  store, and its next write replaces the file. The Swift core refuses to open the store, or to
+  write to one it has already opened. It tells a wrong key in two ways:
+  - Each time it rewrites an encrypted store it records a check of the key in the metadata, and
+    compares it when it loads the store. The check is 64 bits of a block encrypted with the key,
+    which is not a block of the data's keystream. It takes the last 16 of the 64 bytes MMKV
+    reserves in the `.crc` file, which every core copies back unchanged. It is stored with the
+    sequence number and counts only under that number. The C++ core starts a new sequence
+    whenever it rewrites a store, so a check it leaves behind is ignored, not held against a key
+    it changed. Data that was never encrypted has no IV, so a key is refused for that too.
+  - Without a check that counts, data that matches its checksum but cannot be decoded was
+    encrypted with another key. This misses about one wrong key in 1,400 for a small store,
+    where the data decodes by chance. It is all there is for a store last rewritten by the C++
+    core, which includes react-native-mmkv, or by a Swift core from before the check, until this
+    core next rewrites it. Appending does not add a check. It is also all there is for a key
+    given for a store that was once encrypted and is now plain text, as that keeps its IV.
 - **Lock upgrades look again.** Upgrading a shared file lock to an exclusive one can let
   another process write in between. Where the C++ core then writes what it decided beforehand,
   the Swift core first loads what changed. The metadata mapping owns the process lock.
@@ -230,10 +242,10 @@ The differential tests are written in this phase too: seeded random operation se
 to both cores with the results compared after every step, files written by one core opened by
 the other, and both cores writing one file at once in multi-process mode.
 
-### 1. `CSwiftMMKVCrypto`
+### 1. `CMHKVCrypto`
 
 MMKV's `openssl_aes_core`, `openssl_cfb128`, `openssl_aesv8-armx.S`, and MD5 sources, ported out
-of their C++ namespace into C with a `swiftmmkv_` prefix in source. Tested with the NIST SP
+of their C++ namespace into C with a `mhkv_` prefix in source. Tested with the NIST SP
 800-38A CFB128 vectors for AES-128 and AES-256, and by resuming the stream at every offset within
 a block.
 
@@ -282,7 +294,7 @@ differential tests and the benchmarks, so they keep running in CI. The README is
 | --- | --- |
 | 0a. Benchmarks | Done: `Benchmarks/`, comparing both cores |
 | 0b. Upstream tests | Done: `Tests/SwiftMMKVTests/Upstream/` (mapped in its `MANIFEST.md`) and `Tests/SwiftMMKVTests/Differential/` |
-| 1. `CSwiftMMKVCrypto` | Done: tested against NIST and RFC 1321 vectors, the assembly against the portable code |
+| 1. `CMHKVCrypto` | Done: tested against NIST and RFC 1321 vectors, the assembly against the portable code |
 | 2. Format primitives | Done: in `Sources/_SwiftMMKVCore`, checked against files the C++ core writes |
 | 3. `MemoryFile` | Done: with `FileLock` and `ThreadLock`; the lock is checked against the C++ core's |
 | 4. Single-process core | Done: every test for unencrypted stores passes against it, and each core reads what the other writes |
@@ -314,7 +326,7 @@ time with package-benchmark and memory with `MemoryReport` (see its README).
    between records, in digits of up to 11 bits, so a file under 4 MB takes two passes: 26 µs
    for 10,000 keys, where byte digits took 42 µs and the comparison sort 650 µs. An encrypted
    store sorts once per rewrite rather than twice. CRC-32 is computed in C
-   (`CSwiftMMKVCrypto/crc32.c`), with the ARMv8 CRC32 instructions on 64-bit ARM, Apple
+   (`CMHKVCrypto/crc32.c`), with the ARMv8 CRC32 instructions on 64-bit ARM, Apple
    platforms included, and zlib elsewhere, instead of with a table in Swift.
 4. **State owned by the store's lock.** Checking every access to the store's mutable properties
    at run time took about a third of a write. They now live in a noncopyable `StoreState`, which

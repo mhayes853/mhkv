@@ -1,7 +1,7 @@
 // A program that uses the C interface as a binding would, which Scripts/test-c-library.sh
 // links with each kind of library that Scripts/build-c-library.sh builds.
 
-#include "swiftmmkv.h"
+#include "mhkv.h"
 
 #include <stdio.h>
 
@@ -12,23 +12,23 @@
   }
 
 int main(void) {
-  CHECK(swiftmmkv_abi_version() == SWIFTMMKV_ABI_VERSION);
+  CHECK(mhkv_abi_version() == MHKV_ABI_VERSION);
 
-  swiftmmkv_configuration *configuration = swiftmmkv_configuration_create_temporary();
-  swiftmmkv_store *store = NULL;
-  CHECK(swiftmmkv_store_open(configuration, &store) == SWIFTMMKV_OK);
-  swiftmmkv_configuration_destroy(configuration);
+  mhkv_configuration *configuration = mhkv_configuration_create_temporary();
+  mhkv_store *store = NULL;
+  CHECK(mhkv_store_open(configuration, &store) == MHKV_OK);
+  mhkv_configuration_destroy(configuration);
 
-  CHECK(swiftmmkv_store_lock_exclusive(store));
-  CHECK(swiftmmkv_store_set_int32(store, "count", 7, swiftmmkv_expiry_never()));
-  CHECK(swiftmmkv_store_unlock_exclusive(store));
-  CHECK(swiftmmkv_store_sync(store) == SWIFTMMKV_OK);
-  CHECK(!swiftmmkv_store_unlock_exclusive(store));
+  CHECK(mhkv_store_lock_exclusive(store));
+  CHECK(mhkv_store_set_int32(store, "count", 7, mhkv_expiry_never()));
+  CHECK(mhkv_store_unlock_exclusive(store));
+  CHECK(mhkv_store_sync(store) == MHKV_OK);
+  CHECK(!mhkv_store_unlock_exclusive(store));
 
   int32_t count = 0;
-  CHECK(swiftmmkv_store_get_int32(store, "count", &count));
+  CHECK(mhkv_store_get_int32(store, "count", &count));
   CHECK(count == 7);
 
-  swiftmmkv_store_destroy(store);
+  mhkv_store_destroy(store);
   return 0;
 }
