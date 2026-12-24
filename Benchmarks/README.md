@@ -51,6 +51,28 @@ same write without a listener:
 
 Results are reported, not gated.
 
+## String writes and idle compaction
+
+Run these separately on an otherwise idle machine. Alternate their order across runs.
+
+```sh
+cd Benchmarks
+swift run -c release StringWrites
+swift run -c release StringWrites --opportunistic
+```
+
+Each run measures one million continuous writes and a separate 100,000-write workload
+with idle periods. Both start with a fresh single-process store and repeat the same strings
+over 10,000 keys with compare-before-set off. The burst workload fills the 10,000 keys,
+then waits 100 ms before each of 30 batches of 3,000 writes. The opt-in run uses a 25 ms
+idle interval so those gaps can accommodate a rewrite. The library's 500 ms default idle
+interval would outlast these gaps.
+
+`writes/s` and `mean_ns` use the time in the write loops, including any blocking and
+timer overhead. `elapsed_ns` includes the gaps too. Both stop at the last write and exclude
+store creation, final value checks and close. Every set must succeed and all final values
+must match. The latency counts include all causes of slow writes.
+
 ## Baselines
 
 The C++ core's figures say how the library compares with MMKV. Whether a change made the

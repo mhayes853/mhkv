@@ -42,7 +42,7 @@ let renamedCoreSymbols = [
 let applePlatforms: [Platform] = [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .macCatalyst]
 
 let coreDefines: [CSetting] =
-  renamedCoreSymbols.map { .define($0, to: "swiftmmkv_\($0)") } + [
+  renamedCoreSymbols.map { .define($0, to: "mhkv_\($0)") } + [
     // On Apple platforms the core defaults to an Objective-C++ build that needs Foundation and
     // manual reference counting. Its POSIX build is plain C++ and reads the same files.
     .define("FORCE_POSIX", .when(platforms: applePlatforms)),
@@ -58,7 +58,7 @@ let coreTarget: Target = .target(
   exclude: [
     "mmkv/LICENSE.TXT",
     "mmkv.version",
-    // Assembled through `SwiftMMKVAESv8.S`, which enables the instructions it uses.
+    // Assembled through `MHKVAESv8.S`, which enables the instructions it uses.
     "mmkv/aes/openssl/openssl_aesv8-armx.S"
   ],
   cSettings: coreDefines + [.headerSearchPath("mmkv"), .headerSearchPath(".")],
@@ -69,7 +69,7 @@ let coreTarget: Target = .target(
 )
 
 let package = Package(
-  name: "swift-mmkv-reference",
+  name: "mhkv-reference",
   platforms: [
     .macOS(.v13),
     .iOS(.v16),
@@ -81,7 +81,7 @@ let package = Package(
     .library(name: "MMKVReference", targets: ["MMKVReference"])
   ],
   dependencies: [
-    .package(name: "swift-mmkv", path: "..")
+    .package(name: "mhkv", path: "..")
   ],
   targets: [
     coreTarget,
@@ -92,7 +92,7 @@ let package = Package(
     .executableTarget(name: "GenerateFixtures", dependencies: ["MMKVReference"]),
     .testTarget(
       name: "MMKVReferenceTests",
-      dependencies: ["MMKVReference", .product(name: "SwiftMMKV", package: "swift-mmkv")]
+      dependencies: ["MMKVReference", .product(name: "MHKV", package: "mhkv")]
     )
   ],
   swiftLanguageModes: [.v6],
