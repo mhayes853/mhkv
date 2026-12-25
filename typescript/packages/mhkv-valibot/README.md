@@ -8,7 +8,7 @@ It needs `valibot` 1.0 or later.
 
 ```ts
 import { Key, Mode, open } from 'node-mhkv'; // Or 'react-native-mhkv'.
-import { valibotKey } from 'mhkv-valibot';
+import { valibotFields, valibotKey } from 'mhkv-valibot';
 import * as v from 'valibot';
 
 const settingsKey = valibotKey(
@@ -53,6 +53,37 @@ nothing the second time, such as `v.trim()`, is fine.
 - With a name, JSON. A schema whose input JSON cannot hold, such as `v.date()`, does not compile.
 - With a plain key, that key's own type, so `nameKey` above stores `blob` and not `"blob"`, and
   `store.getString('name')` or Swift can read it.
+
+## A key for each field
+
+`valibotFields` stores an object with a key for each of its fields, in the store's own types, so that
+Swift, or code that reads one key at a time, can use them. `encode` has a function for each field with
+a transform:
+
+```ts
+const settings = valibotFields(
+  'settings',
+  v.object({
+    theme: v.optional(v.picklist(['light', 'dark'])),
+    sync: v.object({
+      isEnabled: v.boolean(),
+      at: v.pipe(v.string(), v.isoTimestamp(), v.transform((text) => new Date(text))),
+    }),
+  }),
+  { encode: { sync: { at: (date) => date.toISOString() } } },
+);
+store.set(settings, { sync: { isEnabled: true, at: new Date() } });
+// settings.sync.isEnabled = true, settings.sync.at = "2026-12-24T00:00:00.000Z"
+store.set(settings.fields.theme, 'dark');
+```
+
+See [One object over several keys](../../README.md#one-object-over-several-keys) for how each field is
+stored, and what happens when some are missing. `default`, `separator` and `storage` are options of
+`valibotFields`.
+
+- The keys have to be known, so a `v.looseObject()` or a `v.record()` can only be a field, which is
+  stored as JSON. So is a field whose object is transformed as a whole.
+- An object that contains itself needs `v.lazy()` where it does, which is stored as JSON.
 
 ## When a value does not fit
 

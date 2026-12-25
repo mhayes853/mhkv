@@ -1,6 +1,15 @@
 import { Key, type KeyTarget, type MMKVKey, type PlainKey, type SchemaEncode } from 'mhkv-core';
 import * as v from 'valibot';
 
+export {
+  valibotFields,
+  type ObjectSchema,
+  type ValibotFieldEncode,
+  type ValibotFieldKeys,
+  type ValibotFieldsOptions,
+  type ValibotFieldStorage,
+} from './fields.js';
+
 type Schema = v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>;
 
 export type ValibotKeyOptions<S extends Schema> = SchemaEncode<v.InferInput<S>, v.InferOutput<S>>;
