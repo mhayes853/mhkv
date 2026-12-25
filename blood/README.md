@@ -39,10 +39,10 @@ Whatever touches a store `needs { mhkv.Native }`, which `main` or a test provide
 | Platform | Status |
 |---|---|
 | Linux, x86-64 | Built and tested |
-| macOS, arm64 | Not supported yet: `package.blood` has no link settings for it |
+| macOS, arm64 | Built and tested |
 
-You need Blood 0.0.22, Clang 16 or later, and, to build the library, Swift 6.3 or later, binutils
-and the headers of zlib.
+You need Blood 0.0.22, Clang 16 or later, and, to build the library, Swift 6.3 or later. Linux
+also needs binutils and the headers of zlib, and macOS needs Xcode, which has Clang and Swift.
 
 A Blood package cannot run a script as it is built, so the static library is built first, from a
 checkout of this repository:
@@ -64,8 +64,11 @@ Package {
 
 `blood pkg add` cannot fetch it from Git, because the library is not checked in.
 
-The library carries the Swift runtime, so the program you build needs no Swift where it runs. The
-package compares the version of the library's interface with the one it was written against before
+On Linux the library carries the Swift runtime, and macOS has its own, so the program you build
+needs no Swift where it runs. Blood builds programs for macOS 15 or later. The library runs on macOS
+13, so set `MACOSX_DEPLOYMENT_TARGET=13.0` as you run `blood build` for a program that does too.
+
+The package compares the version of the library's interface with the one it was written against before
 it does anything else, and fails with `Error.AbiMismatch`, or traps where there is no error to
 return.
 

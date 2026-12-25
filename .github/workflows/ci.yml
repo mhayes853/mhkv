@@ -223,6 +223,27 @@ jobs:
           path: blood/mhkv-blood-example
           if-no-files-found: error
 
+  blood-macos:
+    name: Blood (macOS)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      # As on Linux.
+      - name: Install Blood
+        run: |
+          curl -fsSL https://github.com/anomalyco/blood/raw/v0.0.22/tools/install/install.sh -o "$RUNNER_TEMP/install-blood.sh"
+          echo "1ea6e84a721766502bac2cdcb22c96eb5157e161f321ef13d95f656d68ffc6cd  $RUNNER_TEMP/install-blood.sh" | shasum -a 256 --check
+          sh "$RUNNER_TEMP/install-blood.sh" --version 0.0.22
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Test, with Swift interop
+        run: blood/test.sh --interop
+
   # The library carries the Swift runtime, so a program runs where Swift was never installed.
   blood-binary-linux:
     name: Blood binary (Linux without Swift)

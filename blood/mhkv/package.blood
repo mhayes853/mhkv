@@ -2,12 +2,21 @@ Package {
     name: "mhkv"
     ffi: Ffi {
         symbols: ["mhkv_*"]
-        linux: Link {
+        // All that Blood reads for iOS, where the app links the library.
+        common: Link {
             c_sources: ["callbacks.c"]
             include_dirs: ["lib"]
             c_flags: ["-std=c11", "-O2"]
+        }
+        linux: Link {
             libs: ["mhkv", "stdc++", "z", "m", "dl", "pthread"]
             lib_dirs: ["lib"]
+        }
+        // The Swift runtime is the system's.
+        macos: Link {
+            libs: ["mhkv", "z"]
+            lib_dirs: ["lib"]
+            ld_flags: ["-L/usr/lib/swift"]
         }
     }
 }

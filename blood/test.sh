@@ -15,7 +15,14 @@ cd "$here"
 CC="${CC:-clang}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-libraries=(-Imhkv/lib -Lmhkv/lib -lmhkv -lstdc++ -lz -lm -ldl -lpthread)
+libraries=(-Imhkv/lib -Lmhkv/lib -lmhkv -lz)
+if [ "$(uname -s)" = Darwin ]; then
+  # The oldest macOS the Swift package supports, which Blood would raise to 15.
+  export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
+  libraries+=(-L/usr/lib/swift)
+else
+  libraries+=(-lstdc++ -lm -ldl -lpthread -fuse-ld=lld)
+fi
 
 if [ -z "${MHKV_SKIP_LIBRARY:-}" ] || [ ! -f mhkv/lib/libmhkv.a ]; then
   "$root/Scripts/build-c-library.sh" --static --output "$here/mhkv/lib"
@@ -33,7 +40,7 @@ echo "== callbacks.c"
 export MHKV_TEST_WRITER="$work/writer"
 # The sanitizers find what a test cannot.
 check_callbacks() {
-  "$CC" -std=c11 -g -O1 -Wall -Wextra -Werror "-fsanitize=$1" -fuse-ld=lld mhkv/callbacks_tests.c \
+  "$CC" -std=c11 -g -O1 -Wall -Wextra -Werror "-fsanitize=$1" mhkv/callbacks_tests.c \
     "${libraries[@]}" -o "$work/callbacks-$1"
   "$work/callbacks-$1"
 }
@@ -53,9 +60,19 @@ if [ "${1:-}" = --interop ]; then
 fi
 
 echo "== example"
-# With no Swift runtime to find, the program has to carry it.
 blood build example.main -o "$work/example"
-if ldd "$work/example" | grep -i swift; then
+if [ "$(uname -s)" = Darwin ]; then
+  # macOS has the Swift runtime, so the program may use what macOS has and nothing else.
+  if otool -L "$work/example" | tail -n +2 | grep -vE '^[[:space:]]+(/usr/lib|/System/Library)/'; then
+    echo "The program needs a library that macOS does not provide." >&2
+    exit 1
+  fi
+  if ! otool -l "$work/example" | grep -q "minos $MACOSX_DEPLOYMENT_TARGET\$"; then
+    echo "The program is not built for macOS $MACOSX_DEPLOYMENT_TARGET." >&2
+    exit 1
+  fi
+# With no Swift runtime to find, the program has to carry it.
+elif ldd "$work/example" | grep -i swift; then
   echo "The program needs a Swift runtime it does not carry." >&2
   exit 1
 fi
