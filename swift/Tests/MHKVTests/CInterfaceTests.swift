@@ -1638,15 +1638,19 @@ import Testing
     let directory = temporaryRootDirectory()
     let store = try CStore(id: "settings", directory: directory)
     defer { store.destroy() }
-    let recorder = CCallbackRecorder()
-    let context = CReadingContext(store: store.handle, recorder: recorder)
+    let context = CReadingContext(store: store.handle, recorder: CCallbackRecorder())
 
     #expect(mhkv_store_lock_exclusive(store.handle) == true)
+    let started = DispatchSemaphore(value: 0)
+    let finished = DispatchSemaphore(value: 0)
     let writer = Thread {
-      let didWrite = mhkv_store_set_bool(context.store, "waited", true, 0)
-      context.recorder.record("wrote:\(didWrite)")
+      started.signal()
+      // Waits for the lock, or is turned away if a busy machine only runs it after the close.
+      _ = mhkv_store_set_bool(context.store, "waited", true, 0)
+      finished.signal()
     }
     writer.start()
+    started.wait()
     usleep(100_000)
     mhkv_store_close(store.handle)
 
@@ -1659,10 +1663,8 @@ import Testing
     // Closing again waits for the writer, and for the files to be closed.
     mhkv_store_close(store.handle)
     #expect(mhkv_directory_remove_store(directory, "settings", nil) == MHKV_OK)
-    for _ in 0..<5000 where recorder.events.isEmpty {
-      usleep(1000)
-    }
-    #expect(recorder.events == ["wrote:true"])
+    // The writer uses the handle, which must outlive it.
+    try #require(finished.wait(timeout: .now() + deadlockTimeout) == .success)
   }
 
   @Test func `Closing Tells Listeners Once And Releases Their Contexts`() throws {

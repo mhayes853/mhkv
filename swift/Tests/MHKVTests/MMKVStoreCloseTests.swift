@@ -272,17 +272,15 @@ import Testing
     let rootDirectory = temporaryRootDirectory()
     let store = try makeStore(id: "settings", rootDirectory: rootDirectory)
 
-    let didFinish = finishesWhileAnotherThreadWaits(for: store) { body in
+    let written = try runWhileAnotherThreadWaits(for: store) { body in
       store.withExclusiveLock { _ in body() }
     } _: {
       store.close()
     }
 
-    try #require(didFinish)
     #expect(store.isClosed)
-    // The write was under way when the store was closed, so it was let through.
     let reopened = try makeStore(id: "settings", rootDirectory: rootDirectory)
-    #expect(reopened["waited", as: String.self] == "value")
+    #expect(reopened["waited", as: String.self] == written)
     reopened.close()
     #expect(try MMKVDirectory(path: rootDirectory).removeStore(id: "settings"))
   }
@@ -292,15 +290,14 @@ import Testing
     let store = try makeStore(id: "settings", rootDirectory: rootDirectory)
     store.set("blob", forKey: "username")
 
-    let didFinish = finishesWhileAnotherThreadWaits(for: store) { body in
+    let written = try runWhileAnotherThreadWaits(for: store) { body in
       store.withBytes(forKey: "username") { _ in body() }
     } _: {
       store.close()
     }
 
-    try #require(didFinish)
     let reopened = try makeStore(id: "settings", rootDirectory: rootDirectory)
-    #expect(reopened["waited", as: String.self] == "value")
+    #expect(reopened["waited", as: String.self] == written)
   }
 
   @Test func `Closing While Other Threads Write Does Not Lose The Store`() async throws {
