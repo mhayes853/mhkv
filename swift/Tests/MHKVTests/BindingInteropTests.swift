@@ -14,6 +14,10 @@ import Testing
 /// A binding writes and expects the same values in every language, which are those of the two
 /// tests here. Each store has a twin whose identifier ends in `-encrypted`, with AES-256 and the
 /// key `interop-secret`.
+///
+/// A binding that can store an object with a key for each of its fields also reads the store
+/// `fields-written-by-swift`, and writes its own to one whose identifier ends in `-fields`. That
+/// store is only read back when it is there.
 @Suite struct BindingInteropTests {
   private static let environment = ProcessInfo.processInfo.environment
   static let directory = environment["MHKV_INTEROP_DIRECTORY"]
@@ -78,5 +82,46 @@ import Testing
     #expect(store.value(forKey: "strings", as: [String].self) == ["a", "", "ç"])
     #expect(store.value(forKey: "number", as: Int.MMKVNumber.self) == 42)
     #expect(store.count == 12)
+  }
+
+  private struct Fields: Codable, Equatable {
+    struct Sync: Codable, Equatable {
+      var isEnabled: Bool
+      var note: String?
+    }
+
+    var fontSize: Double
+    var theme: String?
+    var nickname: String?
+    var tags: [String]
+    var icon: Data
+    var sync: Sync
+
+    static let sample = Fields(
+      fontSize: 14,
+      theme: "dark",
+      nickname: nil,
+      tags: ["a", "ç"],
+      icon: Data([0, 255]),
+      sync: Sync(isEnabled: true, note: nil)
+    )
+  }
+
+  @Test(.enabled(if: directory != nil))
+  func `Writes An Object Over Several Keys For Bindings To Read`() throws {
+    let store = try Self.open(id: "fields-written-by-swift", isEncrypted: false)
+    defer { store.close() }
+    store.removeAll()
+    #expect(try store.encode(Fields.sample, intoKeysUnder: "settings"))
+  }
+
+  @Test(.enabled(if: directory != nil && !bindingStores.isEmpty), arguments: bindingStores)
+  func `Reads An Object A Binding Wrote Over Several Keys`(id: String) throws {
+    let id = id + "-fields"
+    let directory = MMKVDirectory(path: try #require(Self.directory))
+    guard directory.containsStore(id: MMKVStore.ID(rawValue: id)) else { return }
+    let store = try Self.open(id: id, isEncrypted: false)
+    defer { store.close() }
+    #expect(try store.decode(Fields.self, fromKeysUnder: "settings") == .sample)
   }
 }
