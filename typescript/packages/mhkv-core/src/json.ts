@@ -70,7 +70,7 @@ export function encodeJson<T>(key: string, value: T, options?: AnyJsonOptions<T>
       throw new TypeError('Value cannot be serialized as JSON (JSON.stringify returned undefined)');
     }
     // Checks what a read would, so that nothing is stored that cannot be read.
-    if (options?.schema) parseJson(raw, options);
+    if (options?.schema || options?.decode) parseJson(raw, options);
     return raw;
   });
 }

@@ -122,9 +122,10 @@ written:
 codecs and Effect schemas backwards, keep the library's own errors, and store through a plain key.
 
 A key that has a coding throws a `KeyCodingError` when it fails, with the `key`, the `operation`
-(`'encode'` or `'decode'`), and what was thrown as its `cause`. Nothing is stored when encoding
-fails. A default is read only when the key is missing, and never in place of a value that does not
-decode.
+(`'encode'` or `'decode'`), and what was thrown as its `cause`. A write decodes what it is about to
+store, and fails if a read would, or if an integer is out of the range of its type. Nothing is stored
+when a write fails. A default is read only when the key is missing, and never in place of a value that
+does not decode.
 
 ### One object over several keys
 `zodFields`, `valibotFields` and `schemaFields` (Effect) store an object with a key for each of its

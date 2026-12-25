@@ -11,6 +11,7 @@ import {
   SchemaValidationError,
   type MMKVKey,
   type MMKVStore,
+  type PlainKey,
   type StandardSchemaV1,
   type ChangeBatch,
   type Compaction,
@@ -531,6 +532,44 @@ test('Key.json and Key.coded turn other types into ones a store holds', () => {
 
   // @ts-expect-error A key with a default would hide a missing value from the coding.
   Key.coded(Key.double('d', { default: 1 }), { encode: (n: number) => n, decode: (n) => n });
+});
+
+test('nothing is stored that a coding could not read again', () => {
+  const store = createMHKV(createMockRaw()).openTemporary();
+  const finite = (value: unknown): number => {
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new RangeError('not finite');
+    return value;
+  };
+
+  // JSON has no Infinity, so a read would be given `null`.
+  const json = Key.json('json', { encode: (n: number) => n, decode: finite });
+  const plain = Key.coded(Key.double('plain'), { encode: (n: number) => n, decode: finite });
+  for (const key of [json, plain]) {
+    assert.equal(store.set(key, 1), true);
+    const error = codingErrorFrom(() => store.set(key, Infinity));
+    assert.equal(error.key, key.name);
+    assert.equal(error.operation, 'encode');
+    assert.ok(error.cause instanceof RangeError);
+    assert.equal(store.get(key), 1);
+  }
+});
+
+test('a coded key turns away an integer that its type cannot hold', () => {
+  const store = createMHKV(createMockRaw()).openTemporary();
+  const check = <T>(plain: PlainKey<T>, held: T, outside: readonly T[]): void => {
+    const key = Key.coded<T, T>(plain, { encode: (value) => value, decode: (stored) => stored });
+    assert.equal(store.set(key, held), true);
+    for (const value of outside) {
+      const error = codingErrorFrom(() => store.set(key, value));
+      assert.equal(error.key, plain.name);
+      assert.ok(error.cause instanceof RangeError);
+    }
+    assert.equal(store.get(key), held);
+  };
+  check(Key.int32('i32'), -(2 ** 31), [2 ** 31, 1.5, NaN]);
+  check(Key.uint32('u32'), 2 ** 32 - 1, [2 ** 32, -1]);
+  check(Key.int64('i64'), -(2n ** 63n), [2n ** 63n]);
+  check(Key.uint64('u64'), 2n ** 64n - 1n, [2n ** 64n, -1n]);
 });
 
 test('withExclusiveLock guards against close, suspend, async callbacks, and unlock mismatch', () => {

@@ -248,6 +248,20 @@ function jsonKey<T>(name: string, options?: AnyJsonOptions<T>): MMKVKey<T, boole
   );
 }
 
+/**
+ * Encodes what `key` stores. Throws a `KeyCodingError` when its type cannot hold it, such as `1.5` in
+ * an `int32`.
+ */
+export function encodeFor<Stored>(key: PlainKey<Stored>, encode: () => Stored): Stored {
+  return coding(key.name, 'encode', () => {
+    const stored = encode();
+    if (key[KEY_ACCEPTS]?.(stored) === false) {
+      throw new RangeError(`${String(stored)} is out of the range of the type it is stored as`);
+    }
+    return stored;
+  });
+}
+
 function codedKey<T, Stored = string>(
   target: string | PlainKey<Stored>,
   options: ValueCoding<T, NoInfer<Stored>> & { readonly default: T },
@@ -274,12 +288,12 @@ function codedKey<T, Stored>(
         ? undefined
         : coding(plain.name, 'decode', () => options.decode(stored));
     },
-    (w, value, writeOptions) =>
-      plain[KEY_WRITE](
-        w,
-        coding(plain.name, 'encode', () => options.encode(value)),
-        writeOptions,
-      ),
+    (w, value, writeOptions) => {
+      const stored = encodeFor(plain, () => options.encode(value));
+      // Checks what a read would, so that nothing is stored that cannot be read.
+      coding(plain.name, 'encode', () => options.decode(stored));
+      return plain[KEY_WRITE](w, stored, writeOptions);
+    },
   );
 }
 
@@ -332,9 +346,13 @@ export const Key = {
   }),
   /**
    * A value stored as JSON. `schema` is any Standard Schema, and checks a value both as it is read
-   * and before it is written. `encode` and `decode` turn a type JSON cannot hold into one it can.
+   * and before it is written. `encode` and `decode` turn a type JSON cannot hold into one it can, and
+   * a value that `decode` would throw for is not written.
    */
   json: jsonKey,
-  /** A value stored through a plain key, such as `Key.bytes('id')`, or as a string under a name. */
+  /**
+   * A value stored through a plain key, such as `Key.bytes('id')`, or as a string under a name. One
+   * that `decode` would throw for, or that is out of the range of the key's type, is not written.
+   */
   coded: codedKey,
 } as const;

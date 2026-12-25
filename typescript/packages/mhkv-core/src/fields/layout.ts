@@ -1,5 +1,5 @@
 import { coding, type ValueCoding } from '../coding.js';
-import { KEY_ACCEPTS, type PlainKey } from '../keys.js';
+import { encodeFor, type PlainKey } from '../keys.js';
 import type { StoredValues } from './stored-values.js';
 
 /** An object in the form its schema encodes it to. */
@@ -24,14 +24,8 @@ export class ValueLayout implements Layout {
 
   encode(value: unknown, into: StoredValues): void {
     const [key] = this.keys;
-    const stored = coding(key.name, 'encode', () => {
-      const encoded: unknown = this.#coding ? this.#coding.encode(value) : value;
-      if (key[KEY_ACCEPTS]?.(encoded) === false) {
-        throw new RangeError(`${String(encoded)} is out of the range of the type it is stored as`);
-      }
-      return encoded;
-    });
-    into.set(key.name, stored);
+    const encode = () => (this.#coding ? this.#coding.encode(value) : value);
+    into.set(key.name, encodeFor(key, encode));
   }
 
   decode(values: StoredValues): unknown {

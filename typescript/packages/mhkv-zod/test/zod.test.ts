@@ -49,6 +49,12 @@ test('an invalid value is not stored, and does not read as the default', () => {
   const count = zodKey('count', z.number().min(0), { default: 0 });
   store.set(count, 3);
 
+  // JSON stores NaN as `null`, which the schema would not read.
+  codingErrorFrom(() => store.set(zodKey('nan', z.nan()), NaN));
+  assert.equal(store.contains('nan'), false);
+  codingErrorFrom(() => store.set(zodKey(Key.int32('n'), z.number()), 2 ** 31));
+  assert.equal(store.contains('n'), false);
+
   const encodeError = codingErrorFrom(() => store.set(count, -1));
   assert.equal(encodeError.operation, 'encode');
   assert.ok(encodeError.cause instanceof z.ZodError);
