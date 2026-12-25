@@ -62,7 +62,7 @@ private let settings = Settings(
     #expect(try store.encode(settings, intoKeysUnder: "settings"))
 
     #expect(
-      store.keys == [
+      Set(store.keys) == [
         "settings.fontSize", "settings.theme", "settings.sync.isEnabled", "settings.sync.interval"
       ]
     )
@@ -106,7 +106,7 @@ private let settings = Settings(
 
     try store.encode(settings, intoKeysUnder: "")
 
-    #expect(store.keys == ["fontSize", "theme", "sync.isEnabled", "sync.interval"])
+    #expect(Set(store.keys) == ["fontSize", "theme", "sync.isEnabled", "sync.interval"])
     #expect(try store.decode(Settings.self, fromKeysUnder: "") == settings)
   }
 
@@ -175,7 +175,7 @@ private let settings = Settings(
 
     try store.encode(ExplicitNil(theme: "dark"), intoKeysUnder: "", removingOtherKeys: false)
 
-    #expect(store.keys == ["hasOnboarded", "auth.token", "theme"])
+    #expect(Set(store.keys) == ["hasOnboarded", "auth.token", "theme"])
   }
 
   @Test func `Several Values Remove The Keys None Of Them Wrote`() throws {
@@ -418,7 +418,7 @@ private let settings = Settings(
 
       try store.encode(account, intoKeysUnder: "account")
 
-      #expect(store.keys == ["account.id", "account.homepage", "account.balance"])
+      #expect(Set(store.keys) == ["account.id", "account.homepage", "account.balance"])
       #expect(store.value(forKey: "account.id", as: String.self) == account.id.uuidString)
       #expect(store.value(forKey: "account.homepage", as: String.self) == "https://example.com/me")
       #expect(store.value(forKey: "account.balance", as: String.self) == "12.5")
@@ -506,7 +506,7 @@ private let settings = Settings(
     )
 
     #expect(
-      store.keys == [
+      Set(store.keys) == [
         "settings.fontSize", "settings.theme", "settings.sync.isEnabled",
         "settings.sync.interval", "sync.isEnabled", "sync.interval", "other.old"
       ]
@@ -570,7 +570,9 @@ private let settings = Settings(
     }
 
     #expect(
-      store.keys(underKey: "settings") == ["settings", "settings.theme", "settings.sync.interval"]
+      Set(store.keys(underKey: "settings")) == [
+        "settings", "settings.theme", "settings.sync.interval"
+      ]
     )
   }
 
@@ -586,7 +588,7 @@ private let settings = Settings(
     store.set("value", forKey: "a.x")
     store.set("value", forKey: "b")
 
-    #expect(store.keys(underKey: "") == ["a.x", "b"])
+    #expect(Set(store.keys(underKey: "")) == ["a.x", "b"])
   }
 
   @Test func `Uses The Separator`() throws {
@@ -603,7 +605,7 @@ private let settings = Settings(
     try store.encode(settings, intoKeysUnder: "settings")
 
     #expect(
-      store.keys(underKey: "settings") == [
+      Set(store.keys(underKey: "settings")) == [
         "settings.fontSize", "settings.theme", "settings.sync.isEnabled", "settings.sync.interval"
       ]
     )
@@ -1047,7 +1049,7 @@ private let settings = Settings(
 
     store.removeValues(underKey: "settings")
 
-    #expect(store.keys == ["settingsBackup", "other"])
+    #expect(Set(store.keys) == ["settingsBackup", "other"])
   }
 
   @Test func `Removes Under Several Keys`() throws {

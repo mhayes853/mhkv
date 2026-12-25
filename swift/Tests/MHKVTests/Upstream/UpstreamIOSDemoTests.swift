@@ -97,7 +97,7 @@ import Testing
     #expect(store.value(forKey: "live-key", as: Int32.self) == 7)
 
     #expect(store.set(Int32(8), forKey: "another-live-key"))
-    #expect(store.keys == ["live-key", "another-live-key"])
+    #expect(Set(store.keys) == ["live-key", "another-live-key"])
   }
 
   // MARK: - Instances

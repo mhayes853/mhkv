@@ -37,7 +37,7 @@ func verifySnapshot<T: Equatable>(
   case "swift":
     let store = try openSwift(root, shared: shared, readOnly: !recovering)
     defer { store.close() }
-    try verify(store.keys, count: store.count) { swift(store, $0) }
+    try verify(Set(store.keys), count: store.count) { swift(store, $0) }
     if recovering { try store.sync() }
   case "reference":
     var config = ReferenceStore.Configuration(id: "store", directory: root.path)
@@ -45,7 +45,7 @@ func verifySnapshot<T: Equatable>(
     config.isReadOnly = true
     let store = try ReferenceStore(config)
     defer { store.close() }
-    try verify(store.keys, count: store.count) { reference(store, $0) }
+    try verify(Set(store.keys), count: store.count) { reference(store, $0) }
   default:
     throw Failure("unknown reader \(reader)")
   }

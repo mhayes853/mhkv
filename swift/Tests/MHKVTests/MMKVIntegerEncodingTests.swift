@@ -156,7 +156,7 @@ import Testing
     try store.encode(self.order, intoKeysUnder: "order", options: .init(arrays: .native))
 
     #expect(
-      store.keys == [
+      Set(store.keys) == [
         "order.total", "order.priority", "order.nativePriority", "order.user", "order.tags",
         "order.count"
       ]

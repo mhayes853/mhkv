@@ -7,7 +7,7 @@ final class KeyDecodingContext {
 
   /// Every key in the store, read once, when something first needs to know which keys exist
   /// under another.
-  private(set) lazy var storeKeys = self.store.keyList
+  private(set) lazy var storeKeys = self.store.keys
 
   init(store: MMKVStore, options: MMKVKeyCodingOptions) {
     self.store = store

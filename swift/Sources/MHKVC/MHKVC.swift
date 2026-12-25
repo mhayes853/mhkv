@@ -806,7 +806,7 @@ public func mhkv_store_keys(
   _ outSize: UnsafeMutablePointer<Int>,
   _ outCount: UnsafeMutablePointer<Int>
 ) {
-  pack(store.store.keyList, into: buffer, capacity, outSize, outCount)
+  pack(store.store.keys, into: buffer, capacity, outSize, outCount)
 }
 
 /// The separator of a C call, where `nil` is the one the Swift interface defaults to.
@@ -824,7 +824,7 @@ public func mhkv_store_keys_under(
   _ outSize: UnsafeMutablePointer<Int>,
   _ outCount: UnsafeMutablePointer<Int>
 ) {
-  let keys = store.store.keyList(
+  let keys = store.store.keys(
     underKey: String(cString: prefix),
     separator: makeSeparator(separator)
   )

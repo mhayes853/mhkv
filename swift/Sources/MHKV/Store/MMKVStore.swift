@@ -337,19 +337,12 @@ extension MMKVStore {
 // MARK: - Keys
 
 extension MMKVStore {
-  /// Every key in the store. MMKV keeps keys in no particular order.
+  /// Every key in the store, in no particular order.
   ///
   /// MMKV tells keys apart by their UTF-8 bytes, and Swift's `String` by canonical equivalence,
   /// so "\u{e9}" and "e\u{301}", the two forms of "é", are two keys of a store and equal strings.
-  /// A `Set<String>` holds only one of such keys. ``count`` counts them all, and
-  /// ``removeAll(keepingCapacity:where:)`` is given each of them.
-  public var keys: Set<String> {
-    defer { self.instance.operationDidFinish() }
-    return self.instance.keySet
-  }
-
-  /// Every key in the store, including those that ``keys`` cannot hold together.
-  package var keyList: [String] {
+  /// Both are in this array, and a `Set<String>` made of it holds only one of them.
+  public var keys: [String] {
     defer { self.instance.operationDidFinish() }
     return self.instance.keys
   }

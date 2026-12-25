@@ -247,22 +247,14 @@ extension MMKVStore {
   ///
   /// A key is under `prefix` when it starts with `prefix` and `separator`. An empty `prefix`
   /// has every key under it. The keys are whole keys, with the prefix, so each can be handed
-  /// back to the store. This reads every key in the store.
-  ///
-  /// Like ``keys``, the set holds only one of keys that are canonically equivalent in Unicode.
+  /// back to the store. They are in no particular order. This reads every key in the store.
   ///
   /// - Parameters:
   ///   - prefix: The start of the keys to return.
   ///   - separator: What joins a prefix and the rest of a key.
-  public func keys(underKey prefix: String, separator: String = ".") -> Set<String> {
-    Set(self.keyList(underKey: prefix, separator: separator))
-  }
-
-  /// The keys of ``keys(underKey:separator:)``, including those that a `Set<String>` cannot hold
-  /// together.
-  package func keyList(underKey prefix: String, separator: String = ".") -> [String] {
+  public func keys(underKey prefix: String, separator: String = ".") -> [String] {
     let names = KeyNames(separator: separator)
-    return self.keyList.filter { names.isAtOrUnder($0, prefix) }
+    return self.keys.filter { names.isAtOrUnder($0, prefix) }
   }
 
   /// Calls `onChange` with the value decoded from `prefix` and the keys under it, once before

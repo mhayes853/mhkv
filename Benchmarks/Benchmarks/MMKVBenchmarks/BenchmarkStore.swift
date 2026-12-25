@@ -23,7 +23,7 @@ protocol BenchmarkStore: AnyObject, Sendable {
   func readInt32(forKey key: String) -> Int32?
   func readDouble(forKey key: String) -> Double?
   func readString(forKey key: String) -> String?
-  var allKeys: Set<String> { get }
+  var allKeys: [String] { get }
   var keyCount: Int { get }
   func clear(keepingCapacity: Bool)
   func flush() throws
@@ -54,7 +54,7 @@ extension MMKVStore: BenchmarkStore {
   func readInt32(forKey key: String) -> Int32? { self.value(forKey: key, as: Int32.self) }
   func readDouble(forKey key: String) -> Double? { self.value(forKey: key, as: Double.self) }
   func readString(forKey key: String) -> String? { self.value(forKey: key, as: String.self) }
-  var allKeys: Set<String> { self.keys }
+  var allKeys: [String] { self.keys }
   var keyCount: Int { self.count }
   func clear(keepingCapacity: Bool) { self.removeAll(keepingCapacity: keepingCapacity) }
   func flush() throws { try self.sync() }
@@ -83,7 +83,7 @@ extension ReferenceStore: BenchmarkStore {
   func readInt32(forKey key: String) -> Int32? { self.int32(forKey: key) }
   func readDouble(forKey key: String) -> Double? { self.double(forKey: key) }
   func readString(forKey key: String) -> String? { self.string(forKey: key) }
-  var allKeys: Set<String> { self.keys }
+  var allKeys: [String] { self.keys }
   var keyCount: Int { self.count }
   func clear(keepingCapacity: Bool) { self.removeAll(keepingCapacity: keepingCapacity) }
   func flush() { self.sync() }

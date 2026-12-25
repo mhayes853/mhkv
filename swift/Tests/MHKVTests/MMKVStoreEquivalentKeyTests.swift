@@ -47,6 +47,23 @@ import Testing
     #expect(store.value(forKey: self.decomposed, as: String.self) == "decomposed")
   }
 
+  @Test(arguments: [nil, MMKVConfiguration.Encryption.aes128(key: "secret")])
+  func `Listing Keys Finds Each Key`(encryption: MMKVConfiguration.Encryption?) throws {
+    let store = try makeStore(encryption: encryption)
+    let keys = [composed, decomposed, "\(composed).x", "\(decomposed).x"]
+    for key in keys {
+      store.set(1.0, forKey: key)
+    }
+
+    #expect(store.keys.count == 4)
+    #expect(Set(self.bytes(store.keys)) == Set(self.bytes(keys)))
+    #expect(store.keys(underKey: "").count == 4)
+    #expect(Set(self.bytes(store.keys(underKey: ""))) == Set(self.bytes(keys)))
+    let under = store.keys(underKey: self.composed)
+    #expect(under.count == 2)
+    #expect(Set(self.bytes(under)) == Set(self.bytes([composed, "\(composed).x"])))
+  }
+
   // MARK: - Removal
 
   @Test func `Removing By A Predicate Asks About And Removes Each Key`() throws {
