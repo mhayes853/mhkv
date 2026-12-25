@@ -41,6 +41,38 @@ not need Effect to be read, so a React component can use the same key with `useM
   own type, which `store.getString('theme')` or Swift can read.
 - The schema cannot need services, and has to decode and encode synchronously.
 
+### A key for each field
+
+`schemaFields(prefix, schema)` stores a struct or a class with a key for each of its fields, in the
+store's own types, so that Swift, or code that reads one key at a time, can use them:
+
+```ts
+class Settings extends Schema.Class<Settings>('Settings')({
+  theme: Schema.optionalKey(Schema.Literals(['light', 'dark'])),
+  sync: Schema.Struct({ isEnabled: Schema.Boolean, at: Schema.Date }),
+}) {}
+const settings = Mhkv.schemaFields('settings', Settings);
+
+const enable = Effect.gen(function* () {
+  const preferences = yield* Preferences;
+  yield* preferences.set(settings, new Settings({ sync: { isEnabled: false, at: new Date() } }));
+  // settings.sync.isEnabled = false, settings.sync.at = "2026-12-24T00:00:00.000Z"
+  yield* preferences.set(settings.fields.sync.isEnabled, true);
+});
+```
+
+See [One object over several keys](../../README.md#one-object-over-several-keys) for how each field is
+stored, and what happens when some are missing. `default`, `separator` and `storage` are options of
+`schemaFields`.
+
+- A field whose encoded type the store does not have, such as a `Date`, is stored as the string that
+  `Schema.toCodecJson` gives for it, or else as JSON.
+- Fields renamed with `Schema.encodeKeys` are stored under their encoded names. Any other
+  transformation of an object as a whole throws a `TypeError`.
+- An object that contains itself needs `Schema.suspend()` where it does, which is stored as JSON.
+
+### Failures
+
 Outside of an `EffectStore`, a value the schema turns away throws a `KeyCodingError`.
 
 ## Stores

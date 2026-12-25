@@ -15,6 +15,13 @@ import {
   type WriteOptions,
 } from 'mhkv-core';
 
+export {
+  schemaFields,
+  type SchemaFieldKeys,
+  type SchemaFieldsOptions,
+  type SchemaFieldStorage,
+} from './fields.js';
+
 // MARK: - Keys
 
 /** A schema that needs no services, since a key reads and writes on its own. */
