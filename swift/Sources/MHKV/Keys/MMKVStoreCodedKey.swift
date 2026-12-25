@@ -76,7 +76,7 @@ extension MMKVStore {
 
 extension MMKVStore.CodedKey: Hashable {
   public static func == (lhs: Self, rhs: Self) -> Bool {
-    lhs.name == rhs.name && lhs.encoder == rhs.encoder && lhs.decoder == rhs.decoder
+    lhs.name.hasSameBytes(as: rhs.name) && lhs.encoder == rhs.encoder && lhs.decoder == rhs.decoder
   }
 
   public func hash(into hasher: inout Hasher) {

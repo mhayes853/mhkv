@@ -955,6 +955,48 @@ import Testing
     #expect(store.keys() == ["later"])
   }
 
+  /// Swift's `String` calls these two forms of "é" equal, and MMKV tells them apart.
+  @Test func `Keys That Are Equivalent In Unicode Are Listed And Reported Apart`() throws {
+    let store = try CStore()
+    defer { store.destroy() }
+    let composed = "\u{e9}"
+    let decomposed = "e\u{301}"
+    let both = Set([composed, decomposed].map { Array($0.utf8) })
+    let under = Set(["\(composed).x", "\(decomposed).x"].map { Array($0.utf8) })
+    let recorder = CCallbackRecorder()
+    let keyRecorder = CCallbackRecorder()
+    let subscriptions = [
+      mhkv_store_subscribe(store.handle, recorder.context, CCallbackRecorder.onChange, nil),
+      mhkv_store_subscribe_key(
+        store.handle, composed, keyRecorder.context, CCallbackRecorder.onChange, nil
+      )
+    ]
+    defer { subscriptions.forEach(mhkv_subscription_cancel) }
+
+    #expect(mhkv_store_lock_exclusive(store.handle) == true)
+    #expect(mhkv_store_set_int32(store.handle, decomposed, 1, 0) == true)
+    #expect(mhkv_store_set_int32(store.handle, composed, 2, 0) == true)
+    #expect(mhkv_store_unlock_exclusive(store.handle) == true)
+
+    #expect(
+      recorder.events.map { Array($0.utf8) } == [Array("key:\(decomposed),key:\(composed)".utf8)]
+    )
+    #expect(keyRecorder.events.map { Array($0.utf8) } == [Array("key:\(composed)".utf8)])
+    #expect(mhkv_store_count(store.handle) == 2)
+    #expect(store.keys().count == 2)
+    #expect(Set(store.keys().map { Array($0.utf8) }) == both)
+    #expect(store.keys(under: composed).map { Array($0.utf8) } == [Array(composed.utf8)])
+
+    #expect(mhkv_store_set_int32(store.handle, "\(composed).x", 1, 0) == true)
+    #expect(mhkv_store_set_int32(store.handle, "\(decomposed).x", 1, 0) == true)
+    #expect(store.keys(under: "").count == 4)
+    #expect(Set(store.keys(under: "").map { Array($0.utf8) }) == both.union(under))
+
+    let list = packed(store.keys())
+    mhkv_store_remove_many(store.handle, list, list.count)
+    #expect(mhkv_store_count(store.handle) == 0)
+  }
+
   @Test func `Imports The Contents Of Another Store`() throws {
     let source = try CStore()
     defer { source.destroy() }

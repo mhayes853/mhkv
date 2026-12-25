@@ -138,7 +138,7 @@ import Testing
     let states = ValueRecorder<Set<String>>()
     let subscription = store.subscribe { batch in
       changes.record(batch)
-      states.record(store.keys)
+      states.record(Set(store.keys))
     }
 
     store.withExclusiveLock { store in

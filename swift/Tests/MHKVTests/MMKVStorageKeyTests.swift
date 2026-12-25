@@ -24,6 +24,19 @@
       #expect(volume == 0.8)
     }
 
+    /// Swift's `String` calls these two forms of "é" equal, and MMKV tells them apart.
+    @Test func `State Over Equivalent Keys Is Not Shared`() throws {
+      let store = try makeStore()
+      @Shared(.mmkv("\u{e9}", store: store)) var composed = 0.5
+      @Shared(.mmkv("e\u{301}", store: store)) var decomposed = 0.5
+
+      $composed.withLock { $0 = 0.9 }
+
+      #expect(composed == 0.9)
+      #expect(decomposed == 0.5)
+      #expect(!store.contains("e\u{301}"))
+    }
+
     @Test func `Saves Changes To The Store`() throws {
       let store = try makeStore()
       @Shared(.mmkv("volume", store: store)) var volume = 0.5

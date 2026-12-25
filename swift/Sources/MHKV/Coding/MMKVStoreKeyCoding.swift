@@ -141,19 +141,19 @@ extension MMKVStore {
   ) throws -> Bool {
     let didStore = self.withExclusiveLock { store in
       var didStore = true
-      var written = Set<String>()
+      var written = Set<StoreKeyName>()
       for operation in buffer.operations {
         switch operation {
         case .set(let key, let write):
           didStore = write(store, key, expiry) && didStore
-          written.insert(key)
+          written.insert(StoreKeyName(key))
         case .removeAtOrUnder(let key):
           store.removeAll(keepingCapacity: true) { names.isAtOrUnder($0, key) }
         }
       }
       if removingOtherKeys {
         store.removeAll(keepingCapacity: true) { key in
-          !written.contains(key) && prefixes.contains { names.isAtOrUnder(key, $0) }
+          !written.contains(StoreKeyName(key)) && prefixes.contains { names.isAtOrUnder(key, $0) }
         }
       }
       return didStore
@@ -247,12 +247,12 @@ extension MMKVStore {
   ///
   /// A key is under `prefix` when it starts with `prefix` and `separator`. An empty `prefix`
   /// has every key under it. The keys are whole keys, with the prefix, so each can be handed
-  /// back to the store. This reads every key in the store.
+  /// back to the store. They are in no particular order. This reads every key in the store.
   ///
   /// - Parameters:
   ///   - prefix: The start of the keys to return.
   ///   - separator: What joins a prefix and the rest of a key.
-  public func keys(underKey prefix: String, separator: String = ".") -> Set<String> {
+  public func keys(underKey prefix: String, separator: String = ".") -> [String] {
     let names = KeyNames(separator: separator)
     return self.keys.filter { names.isAtOrUnder($0, prefix) }
   }

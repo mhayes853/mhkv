@@ -284,7 +284,8 @@ extension MMKVStore {
   ///   - keys: The keys to read.
   ///   - type: The type to read each value as. See ``value(forKey:as:)``.
   /// - Returns: The values by key. A key is left out when it has no value or its value is not
-  ///   a valid `V`.
+  ///   a valid `V`. Of keys that are canonically equivalent, which a `[String: V]` cannot tell
+  ///   apart (see ``keys``), only the first that has a value is kept.
   public func values<V: MMKVValue>(
     forKeys keys: some Sequence<String>,
     as type: V.Type = V.self
@@ -292,7 +293,11 @@ extension MMKVStore {
     self.instance.withExclusiveLock {
       var values = [String: V]()
       for key in keys {
-        values[key] = self.instance.value(forKey: key, as: type)
+        guard let value = self.instance.value(forKey: key, as: type) else { continue }
+        // Keeps the first value, which is the one of the key that the dictionary holds.
+        if let first = values.updateValue(value, forKey: key) {
+          values[key] = first
+        }
       }
       return values
     }
@@ -332,10 +337,14 @@ extension MMKVStore {
 // MARK: - Keys
 
 extension MMKVStore {
-  /// Every key in the store. MMKV keeps keys in no particular order.
-  public var keys: Set<String> {
+  /// Every key in the store, in no particular order.
+  ///
+  /// MMKV tells keys apart by their UTF-8 bytes, and Swift's `String` by canonical equivalence,
+  /// so "\u{e9}" and "e\u{301}", the two forms of "é", are two keys of a store and equal strings.
+  /// Both are in this array, and a `Set<String>` made of it holds only one of them.
+  public var keys: [String] {
     defer { self.instance.operationDidFinish() }
-    return self.instance.keySet
+    return self.instance.keys
   }
 
   /// The number of keys in the store.
@@ -387,7 +396,7 @@ extension MMKVStore {
   public func removeAll(keepingCapacity: Bool = false) {
     let removed = self.instance.withExclusiveLock {
       // The keys are only needed to tell listeners what changed.
-      let keys = self.instance.listeners.hasListeners ? Array(self.instance.keySet) : []
+      let keys = self.instance.listeners.hasListeners ? self.instance.keys : []
       self.instance.clearAll(keepSpace: keepingCapacity)
       return keys
     }
@@ -413,7 +422,7 @@ extension MMKVStore {
   ) throws(E) {
     let removed = try self.instance.withExclusiveLock { () throws(E) -> [String] in
       var matches = [String]()
-      for key in self.instance.keySet where try shouldRemove(key) {
+      for key in self.instance.keys where try shouldRemove(key) {
         matches.append(key)
       }
       self.instance.removeValues(forKeys: matches)
@@ -452,11 +461,11 @@ extension MMKVStore {
     // pin down exactly which keys it copies. A key that `other` gains or loses during the
     // import is one of those it held either before or after.
     let hasListeners = self.instance.listeners.hasListeners
-    var keys = hasListeners ? other.instance.keySet : []
+    var keys = hasListeners ? other.instance.keys : []
     let count = self.instance.importAll(from: other.instance)
     if hasListeners && count > 0 {
-      keys.formUnion(other.instance.keySet)
-      self.instance.listeners.notify(keys: Array(keys))
+      keys += other.instance.keys
+      self.instance.listeners.notify(keys: keys)
     }
     self.instance.operationDidFinish()
     other.instance.operationDidFinish()
@@ -583,7 +592,7 @@ extension MMKVStore {
     _ onChange: @escaping @Sendable (ChangeBatch) -> Void
   ) -> MMKVSubscription {
     return self.instance.subscribe { kind in
-      guard let kind = kind.narrowed(to: { $0 == key }) else { return }
+      guard let kind = kind.narrowed(to: { $0.hasSameBytes(as: key) }) else { return }
       onChange(ChangeBatch(store: self, kind: kind))
     }
   }

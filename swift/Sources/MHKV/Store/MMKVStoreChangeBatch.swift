@@ -120,7 +120,7 @@ extension MMKVStore.ChangeBatch {
   /// Whether this batch may have changed the value of `key`: it names `key`, or it is a
   /// whole-store change.
   public func hasChangeCandidate(forKey key: String) -> Bool {
-    self.kind.hasChangeCandidate(where: { $0 == key })
+    self.kind.hasChangeCandidate(where: { $0.hasSameBytes(as: key) })
   }
 
   /// Whether this batch may have changed the value of `prefix` or of any key under it: it

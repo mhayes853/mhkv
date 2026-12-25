@@ -34,6 +34,14 @@ extension MMKVStore {
   }
 }
 
+extension MMKVStore.Key {
+  /// Whether both name the same key of a store. Names are compared by their UTF-8 bytes, as MMKV
+  /// compares them.
+  public static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.name.hasSameBytes(as: rhs.name)
+  }
+}
+
 extension MMKVStore.Key: ExpressibleByStringLiteral, ExpressibleByStringInterpolation {
   public init(stringLiteral value: String) {
     self.init(value)

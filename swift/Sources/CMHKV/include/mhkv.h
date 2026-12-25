@@ -432,6 +432,9 @@ size_t mhkv_store_count(mhkv_store *_Nonnull store);
 /// Copies every key in the store into `buffer` as a packed list, in no particular order, as
 /// "Buffers" describes. `out_size` receives the list's size in bytes and `out_count` the
 /// number of keys in it. The list was copied if its size is no more than `capacity`.
+///
+/// Keys are told apart by their bytes, here and everywhere in this interface, so strings that are
+/// only equivalent in Unicode, such as the two forms of "é", are different keys.
 void mhkv_store_keys(
   mhkv_store *_Nonnull store, char *_Nullable buffer, size_t capacity,
   size_t *_Nonnull out_size, size_t *_Nonnull out_count);

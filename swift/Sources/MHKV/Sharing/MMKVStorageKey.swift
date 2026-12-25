@@ -106,7 +106,7 @@
     }
 
     public static func == (lhs: Self, rhs: Self) -> Bool {
-      lhs.store === rhs.store && lhs.key == rhs.key && lhs.separator == rhs.separator
+      lhs.store === rhs.store && lhs.key.hasSameBytes(as: rhs.key) && lhs.separator == rhs.separator
     }
 
     public func hash(into hasher: inout Hasher) {

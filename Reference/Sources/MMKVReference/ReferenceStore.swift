@@ -244,13 +244,13 @@ extension ReferenceStore {
     mmkv_count(self.handle)
   }
 
-  public var keys: Set<String> {
-    var keys = Set<String>()
+  public var keys: [String] {
+    var keys = [String]()
     _ = forEachCallbackBytes { context, callback in
       mmkv_keys(self.handle, context, callback)
       return true
     } _: { buffer in
-      keys.insert(String(decoding: buffer, as: UTF8.self))
+      keys.append(String(decoding: buffer, as: UTF8.self))
     }
     return keys
   }

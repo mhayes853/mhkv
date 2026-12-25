@@ -401,7 +401,7 @@ Give a defaulted key a different name from a plain key over the same value type,
 ## Keys, removal, and locking
 
 ```swift
-store.keys                                  // Set<String>, in no particular order
+store.keys                                  // [String], in no particular order
 store.contains("username")
 store.removeValue(forKey: "username")
 store.removeAll { $0.hasPrefix("cache.") }
@@ -412,6 +412,12 @@ store.withExclusiveLock { store in
   store.set(count + 1, forKey: "launchCount")
 }
 ```
+
+MMKV tells keys apart by their UTF-8 bytes, and Swift's `String` by canonical equivalence. So
+`"\u{e9}"` and `"e\u{301}"`, the two forms of "é", are two keys of a store with a value each, and are
+equal as strings. The store and its listeners tell them apart, and so do typed keys, but a
+`Set<String>` or a dictionary cannot, so the dictionaries of `values(forKeys:)` and
+`subscribe(forKeys:as:)` hold only one of them.
 
 To read or write several keys of one type at once, pass them together. The store is locked once
 for the whole batch, which for a multi-process store means taking the file lock once instead of
