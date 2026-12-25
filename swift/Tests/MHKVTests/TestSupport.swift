@@ -179,6 +179,35 @@ final class ValueRecorder<Value: Sendable>: Sendable {
   }
 }
 
+// MARK: - Threads
+
+/// Runs `body` on a thread that `holdingLock` has made hold the lock of `store`, while another
+/// thread waits for the lock to write "value" under "waited".
+///
+/// - Returns: Whether both threads finished, rather than waiting for each other.
+func finishesWhileAnotherThreadWaits(
+  for store: MMKVStore,
+  holdingLock: @escaping @Sendable (_ body: () -> Void) -> Void,
+  _ body: @escaping @Sendable () -> Void
+) -> Bool {
+  let finished = DispatchSemaphore(value: 0)
+  let holder = Thread {
+    holdingLock {
+      let waiter = Thread {
+        store.set("value", forKey: "waited")
+        finished.signal()
+      }
+      waiter.start()
+      Thread.sleep(forTimeInterval: 0.2)
+      body()
+    }
+    finished.signal()
+  }
+  holder.start()
+  let deadline = DispatchTime.now() + 10
+  return (0..<2).allSatisfy { _ in finished.wait(timeout: deadline) == .success }
+}
+
 // MARK: - Files
 
 func readFile(atPath path: String) throws -> [UInt8] {

@@ -137,6 +137,23 @@ import Testing
     #expect(store["key", as: String.self] == "value")
   }
 
+  @Test func `Suspending Inside An Exclusive Lock Does Not Wait For A Thread That Wants The Lock`()
+    throws
+  {
+    let store = try makeStore(mode: .multiProcess)
+
+    let didFinish = finishesWhileAnotherThreadWaits(for: store) { body in
+      store.withExclusiveLock { _ in body() }
+    } _: {
+      store.suspend()
+    }
+
+    try #require(didFinish)
+    #expect(store.isSuspended)
+    store.resume()
+    #expect(store["waited", as: String.self] == "value")
+  }
+
   @Test func `Resuming Tells Listeners To Read Again`() throws {
     let store = try makeStore(mode: .multiProcess)
     store.set(0.5, forKey: "volume")

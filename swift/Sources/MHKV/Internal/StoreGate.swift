@@ -243,8 +243,9 @@ final class StoreGate: @unchecked Sendable {
 
   /// Turns new operations away, and waits for those other threads have under way.
   ///
-  /// A scope the calling thread is itself in the middle of cannot be waited for, and goes on
-  /// holding the file lock until it finishes.
+  /// Called from inside a scope of the calling thread, this waits for nothing. The scope goes on
+  /// holding the file lock until it finishes, and operations other threads already have under way
+  /// may take it after that.
   func suspend() {
     pthread_mutex_lock(self.mutex)
     defer { pthread_mutex_unlock(self.mutex) }
@@ -270,8 +271,8 @@ final class StoreGate: @unchecked Sendable {
   /// then runs `free`, which may free what the operations were using.
   ///
   /// `free` runs once, however many times the gate is closed, and every call returns after it
-  /// has run. The exception is a call from a thread that is in the middle of a scope: the scope
-  /// cannot be waited for, so `free` runs when it leaves the gate.
+  /// has run. The exception is a call from a thread that is in the middle of a scope, which waits
+  /// for nothing: `free` runs when the last operation under way leaves the gate.
   ///
   /// - Returns: Whether this call closed the gate, rather than finding it closed.
   func close(_ free: @escaping () -> Void) -> Bool {
@@ -293,10 +294,12 @@ final class StoreGate: @unchecked Sendable {
   }
 
   /// Called with the mutex held, and after new operations have begun to be turned away.
+  ///
+  /// A thread inside a scope does not wait. The scope may hold the store's lock, and the
+  /// operations of other threads may be waiting for that lock.
   private func waitForOtherThreads() {
-    // A thread's scopes are counted once, however deep it is in them.
-    let own: Int64 = ThreadGateScopes.current.isInside(self) ? 1 : 0
-    while mhkv_atomic_load(self.underWay) > own {
+    guard !ThreadGateScopes.current.isInside(self) else { return }
+    while mhkv_atomic_load(self.underWay) > 0 {
       pthread_cond_wait(self.didChange, self.mutex)
     }
   }
