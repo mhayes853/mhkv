@@ -59,6 +59,18 @@ export {
 } from './keys.js';
 
 export {
+  createFieldsKey,
+  type FieldDescription,
+  type FieldKey,
+  type FieldKind,
+  type FieldSchemaAdapter,
+  type FieldsKeyOptions,
+  type FieldStorage,
+  type IsStorable,
+  type MMKVFieldsKey,
+} from './fields.js';
+
+export {
   type ChangeBatch,
   type ChangesOptions,
   type ExternalKeysBatch,

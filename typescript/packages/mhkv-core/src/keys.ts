@@ -101,8 +101,17 @@ export interface KeyValueReader {
   getStrings(key: string): string[] | undefined;
 }
 
+interface KeyLocking {
+  withExclusiveLock(body: () => void): { readonly locked: boolean };
+}
+
+/** What a key reads from: a store, since a key that is several keys reads them under one lock. */
+export interface KeyReader extends KeyValueReader, KeyLocking {}
+
 /** Minimal store writer used internally by typed keys. */
-export interface KeyValueWriter {
+export interface KeyValueWriter extends KeyLocking {
+  contains(key: string): boolean;
+  remove(key: string): boolean;
   setBoolean(key: string, value: boolean, options?: WriteOptions): boolean;
   setInt32(key: string, value: number, options?: WriteOptions): boolean;
   setUint32(key: string, value: number, options?: WriteOptions): boolean;
@@ -118,6 +127,24 @@ export interface KeyValueWriter {
 // Registered symbols, so that a key works with a store from another copy of this package.
 export const KEY_READ: unique symbol = Symbol.for('mhkv.key.read');
 export const KEY_WRITE: unique symbol = Symbol.for('mhkv.key.write');
+/** Has the names of a key that is stored under several, all of which are under its own name. */
+export const KEY_FIELDS: unique symbol = Symbol.for('mhkv.key.fields');
+
+export interface KeyFields {
+  readonly names: readonly string[];
+  readonly separator: string;
+}
+
+/** The part of a key that says where it is stored. */
+export interface NamedKey {
+  readonly name: string;
+  readonly [KEY_FIELDS]?: KeyFields;
+}
+
+/** The names of every key of the store that `key` is stored under. */
+export function keyNamesOf(key: string | NamedKey): readonly string[] {
+  return typeof key === 'string' ? [key] : (key[KEY_FIELDS]?.names ?? [key.name]);
+}
 
 type LiteralHint =
   | ''
@@ -147,7 +174,8 @@ export interface MMKVKey<
   readonly hasDefault: HasDefault;
   readonly isCoded: Coded;
   readonly defaultValue: HasDefault extends true ? T : undefined;
-  readonly [KEY_READ]: (reader: KeyValueReader) => HasDefault extends true ? T : T | undefined;
+  readonly [KEY_FIELDS]?: KeyFields;
+  readonly [KEY_READ]: (reader: KeyReader) => HasDefault extends true ? T : T | undefined;
   readonly [KEY_WRITE]: (
     writer: KeyValueWriter,
     value: T,
@@ -211,7 +239,7 @@ export class SchemaValidationError extends Error {
   }
 }
 
-function coding<R>(key: string, operation: 'encode' | 'decode', body: () => R): R {
+export function coding<R>(key: string, operation: 'encode' | 'decode', body: () => R): R {
   try {
     return body();
   } catch (error) {
@@ -265,7 +293,7 @@ function makeKey<T, HasDefault extends boolean, Coded extends boolean>(
   hasDefault: HasDefault,
   isCoded: Coded,
   defaultValue: HasDefault extends true ? T : undefined,
-  read: (reader: KeyValueReader) => T | undefined,
+  read: (reader: KeyReader) => T | undefined,
   write: (writer: KeyValueWriter, value: T, options?: WriteOptions) => boolean,
 ): MMKVKey<T, HasDefault, Coded> {
   return {

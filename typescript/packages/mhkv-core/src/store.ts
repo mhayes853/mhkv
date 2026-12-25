@@ -4,6 +4,7 @@ import {
   createSubscription,
   createValuesAsyncIterable,
   DISPOSE,
+  narrowChangeBatch,
   type ChangeBatch,
   type ChangesOptions,
   type Subscription,
@@ -15,12 +16,15 @@ import {
   decodeJson,
   encodeJson,
   isMMKVKey,
+  KEY_FIELDS,
   KEY_READ,
   KEY_WRITE,
+  keyNamesOf,
   type AnyJsonOptions,
   type JsonKeyOptions,
   type KeyResult,
   type MMKVKey,
+  type NamedKey,
   type SchemaJsonReadOptions,
   type SchemaOutput,
   type StandardSchemaV1,
@@ -80,10 +84,7 @@ const storeFinalizer =
 /** Per-thread lock depth keyed by store identity (`directory\0id`), preventing close/suspend inside lock. */
 const activeLockDepths = new Map<string, number>();
 
-type NamedMMKVKey = { readonly name: string; readonly [KEY_READ]: unknown };
-
-const keyNameOf = (key: string | NamedMMKVKey): string =>
-  typeof key === 'string' ? key : key.name;
+type NamedMMKVKey = NamedKey & { readonly [KEY_READ]: unknown };
 
 const toUint8Array = (value: Uint8Array | ArrayBuffer): Uint8Array =>
   value instanceof Uint8Array ? value : new Uint8Array(value);
@@ -275,8 +276,9 @@ export class MMKVStore implements Iterable<string>, Disposable {
 
   // MARK: - Keys, iteration & removal
 
+  /** Whether `key` has a value, or any of its keys does for an object stored under several. */
   contains(key: string | NamedMMKVKey): boolean {
-    return this.#raw.mhkv_store_contains(this.#handle, keyNameOf(key));
+    return keyNamesOf(key).some((name) => this.#raw.mhkv_store_contains(this.#handle, name));
   }
   get count(): number {
     return this.#raw.mhkv_store_count(this.#handle);
@@ -296,7 +298,17 @@ export class MMKVStore implements Iterable<string>, Disposable {
   }
 
   remove(key: string | NamedMMKVKey): boolean {
-    return this.#raw.mhkv_store_remove(this.#handle, keyNameOf(key));
+    const names = keyNamesOf(key);
+    const removeAll = (): boolean => {
+      let isRemoved = false;
+      for (const name of names) {
+        isRemoved = this.#raw.mhkv_store_remove(this.#handle, name) || isRemoved;
+      }
+      return isRemoved;
+    };
+    if (names.length === 1) return removeAll();
+    const result = this.withExclusiveLock(removeAll);
+    return result.locked && result.value;
   }
   removeMany(keys: Iterable<string>): void {
     this.#raw.mhkv_store_remove_many(this.#handle, Array.isArray(keys) ? keys : [...keys]);
@@ -385,7 +397,7 @@ export class MMKVStore implements Iterable<string>, Disposable {
     const result = this.withExclusiveLock((s) => {
       const next = updater(key[KEY_READ](s));
       if (next === undefined) {
-        s.remove(key.name);
+        s.remove(key);
         return true;
       }
       return key[KEY_WRITE](s, next, options);
@@ -399,9 +411,22 @@ export class MMKVStore implements Iterable<string>, Disposable {
     return this.#wrapSub((cb) => this.#raw.mhkv_store_subscribe(this.#handle, cb), listener);
   }
   subscribeKey(key: string | NamedMMKVKey, listener: (batch: ChangeBatch) => void): Subscription {
-    return this.#wrapSub(
-      (cb) => this.#raw.mhkv_store_subscribe_key(this.#handle, keyNameOf(key), cb),
-      listener,
+    const name = typeof key === 'string' ? key : key.name;
+    const fields = typeof key === 'string' ? undefined : key[KEY_FIELDS];
+    if (fields === undefined) {
+      return this.#wrapSub(
+        (cb) => this.#raw.mhkv_store_subscribe_key(this.#handle, name, cb),
+        listener,
+      );
+    }
+    const names = new Set(fields.names);
+    return this.subscribeUnder(
+      name,
+      (batch) => {
+        const narrowed = narrowChangeBatch(this.#raw, this, batch, names);
+        if (narrowed !== undefined) listener(narrowed);
+      },
+      { separator: fields.separator },
     );
   }
   subscribeUnder(
@@ -453,7 +478,7 @@ export class MMKVStore implements Iterable<string>, Disposable {
         (listener as (v: T | undefined) => void)(key[KEY_READ](this));
       }
     };
-    const sub = this.subscribeKey(key.name, emit);
+    const sub = this.subscribeKey(key, emit);
     emit();
     return sub;
   }
@@ -495,7 +520,7 @@ export class MMKVStore implements Iterable<string>, Disposable {
     return createValuesAsyncIterable(
       this,
       key,
-      (name, listener) => this.subscribeKey(name, listener),
+      (target, listener) => this.subscribeKey(target, listener),
       options,
     );
   }

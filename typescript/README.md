@@ -6,7 +6,7 @@ shared zero-dependency core and pluggable runtime backends:
 - [`packages/mhkv-core`](packages/mhkv-core) — shared idiomatic API, raw backend contract (`MHKVRaw`), typed keys, JSON and Standard Schema values, and optional React hooks (`mhkv-core/react`).
 - [`packages/node-mhkv`](packages/node-mhkv) — Node.js, Bun, and Deno backend using a Node-API (N-API v8) C bridge over `libmhkv.{so,dylib}` built by [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh).
 - [`packages/react-native-mhkv`](packages/react-native-mhkv) — React Native (iOS & Android) backend using a pure C++ JSI TurboModule linking `MHKVC`, drop-in compatible with `react-native-mmkv` v4.
-- [`packages/mhkv-zod`](packages/mhkv-zod), [`packages/mhkv-valibot`](packages/mhkv-valibot) and [`packages/mhkv-effect`](packages/mhkv-effect) — optional: typed keys from Zod, Valibot and Effect schemas, and stores as Effect services, on any backend.
+- [`packages/mhkv-zod`](packages/mhkv-zod), [`packages/mhkv-valibot`](packages/mhkv-valibot) and [`packages/mhkv-effect`](packages/mhkv-effect) — optional: typed keys from Zod, Valibot and Effect schemas, objects stored with a key for each field, and stores as Effect services, on any backend.
 - [`e2e/react-native`](e2e/react-native) — dedicated Expo/React Native E2E test app.
 
 All backends reach MMKV solely through [`mhkv.h`](../swift/Sources/CMHKV/include/mhkv.h)
@@ -125,6 +125,55 @@ A key that has a coding throws a `KeyCodingError` when it fails, with the `key`,
 (`'encode'` or `'decode'`), and what was thrown as its `cause`. Nothing is stored when encoding
 fails. A default is read only when the key is missing, and never in place of a value that does not
 decode.
+
+### One object over several keys
+`zodFields`, `valibotFields` and `schemaFields` (Effect) store an object with a key for each of its
+fields, named by a prefix and the path to the field. It is what `encode(_:intoKeysUnder:)` does in
+Swift, and either language reads what the other wrote. The schema gives the names and the types:
+
+```ts
+const settings = zodFields('settings', z.object({
+  theme: z.enum(['light', 'dark']).optional(),
+  fontSize: z.number().default(16),
+  sync: z.object({ isEnabled: z.boolean() }),
+}));
+
+store.set(settings, { fontSize: 14, sync: { isEnabled: true } });
+// settings.fontSize = 14, settings.sync.isEnabled = true
+store.get(settings);                              // The whole object, or undefined
+store.update(settings.fields.fontSize, (n) => n + 1); // One field, with a key of its own
+useMMKVKey(settings.fields.sync.isEnabled);       // Renders again for this field only
+```
+
+The object's key works wherever a key does, with `get`, `set`, `update`, `remove`, `contains`,
+`subscribeValue`, `subscribeKey`, `values()` and the hooks.
+
+| Field | Stored as |
+|---|---|
+| string, number, boolean | `String`, `Double`, `Boolean` |
+| `bigint` | `Int64` |
+| `Uint8Array` | `Bytes` |
+| Object | A key for each of its fields |
+| Array, record, mixed union, lazy schema | JSON, under one key |
+
+- **Reading and writing** the object happens under one exclusive lock, and listeners are told once. A
+  value is encoded and checked before anything is written, so it is stored whole or not at all, unless
+  the process is killed part way.
+- **A missing value** has no key: writing `undefined`, or `null` to a field that takes `null`, removes
+  it. A field that takes both is stored as JSON, which tells them apart.
+- **An object with none of its keys** in the store is `undefined`, or the key's `default`. So is an
+  object that was stored with every field missing. If some keys are there and a required one is not,
+  reading throws a `KeyCodingError`.
+- **Other keys under the prefix** are left alone, such as those of a field that the schema no longer
+  has. Swift removes them unless it is told otherwise. `store.removeUnder(prefix)` does so here.
+- **A rule between fields**, such as a minimum below a maximum, is checked when the object is written,
+  and not when one field is. A field written on its own can leave an object that no longer reads.
+- **`{ storage: { count: Key.int32 } }`** stores a field in another type, and `{ separator: '/' }`
+  joins names with something other than `.`.
+- **Swift** reads every number as a `Double` by default. Decode an object that has a `bigint`, or a
+  `storage` of integers, with `numbers: .native`.
+
+`createFieldsKey` in `mhkv-core` is what the three are made with, for the schemas of other libraries.
 
 ### Exclusive lock
 `store.withExclusiveLock((s) => ...)` holds the OS thread lock for a synchronous callback and

@@ -1,10 +1,13 @@
 import {
   decodeJson,
   KEY_READ,
+  keyNamesOf,
   type AnyJsonOptions,
   type JsonKeyOptions,
+  type KeyReader,
   type KeyValueReader,
   type MMKVKey,
+  type NamedKey,
   type SchemaJsonReadOptions,
   type SchemaOutput,
   type StandardSchemaV1,
@@ -57,7 +60,7 @@ interface ChangeBatchBase extends KeyValueReader {
    * Whether this batch may have changed the value of `key`: it names `key`, or it is a whole-store
    * batch.
    */
-  hasChangeCandidate(key: string | { readonly name: string }): boolean;
+  hasChangeCandidate(key: string | NamedKey): boolean;
   /**
    * Whether this batch may have changed the value of `prefix` or of any key under it: it names such
    * a key, or it is a whole-store batch. Which keys are under `prefix` is as for
@@ -115,7 +118,7 @@ export function createSubscription(onCancel: () => void): Subscription {
   return { cancel, remove: cancel, [DISPOSE]: cancel };
 }
 
-export interface BatchStoreAccess extends KeyValueReader {
+export interface BatchStoreAccess extends KeyReader {
   getNumber(key: string): number | undefined;
   getBuffer(key: string): ArrayBuffer | undefined;
 }
@@ -168,6 +171,21 @@ function changeToRaw(change: Change): RawChangeBatch {
   };
 }
 
+/** `batch` with only the keys in `names`, or `undefined` when it cannot have changed any of them. */
+export function narrowChangeBatch(
+  raw: MHKVRaw,
+  store: BatchStoreAccess,
+  batch: ChangeBatch,
+  names: ReadonlySet<string>,
+): ChangeBatch | undefined {
+  if (batch.kind === 'whole-store') return batch;
+  const keys = batch.keys.filter((key) => names.has(key));
+  if (keys.length === batch.keys.length) return batch;
+  return keys.length === 0
+    ? undefined
+    : createChangeBatch(raw, store, changeToRaw({ kind: batch.kind, keys }));
+}
+
 export function createChangeBatch(
   raw: MHKVRaw,
   store: BatchStoreAccess,
@@ -182,10 +200,7 @@ export function createChangeBatch(
     keys,
     isExternal: known.isExternal,
     hasChangeCandidate: (key) =>
-      raw.mhkv_change_batch_has_change_candidate(
-        known,
-        typeof key === 'string' ? key : key.name,
-      ),
+      keyNamesOf(key).some((name) => raw.mhkv_change_batch_has_change_candidate(known, name)),
     hasChangeCandidatesUnder: (prefix, options) =>
       raw.mhkv_change_batch_has_change_candidates_under(
         known,
@@ -377,12 +392,15 @@ export function createChangesAsyncIterable(
 export function createValuesAsyncIterable<T>(
   store: BatchStoreAccess & { readonly isClosed: boolean },
   key: MMKVKey<T, boolean, boolean>,
-  subscribeKey: (name: string, listener: (batch: ChangeBatch) => void) => Subscription,
+  subscribeKey: (
+    key: MMKVKey<T, boolean, boolean>,
+    listener: (batch: ChangeBatch) => void,
+  ) => Subscription,
   options?: ChangesOptions,
 ): AsyncIterable<T> {
   return createSubscriptionAsyncIterable<T>(
     store,
-    (listener) => subscribeKey(key.name, listener),
+    (listener) => subscribeKey(key, listener),
     () => {
       let dirty = true;
       return {
