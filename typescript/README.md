@@ -106,6 +106,10 @@ const createdAt = Key.coded(Key.double('createdAt'), {
 
 `Key.coded` with a name alone stores a string as it is, without JSON's quotes.
 
+`createValueKey(target, { encode, decode })` takes either: a name, which stores JSON, or a plain key.
+Use it in a function of your own that makes keys, such as one for the schemas of a library, so that
+whoever calls it chooses where the value is stored.
+
 `Key.json(name, { schema })` takes any [Standard Schema](https://standardschema.dev), and has no
 dependency on the library it comes from. The schema checks a value as it is read, and before it is
 written:

@@ -1,5 +1,5 @@
 import { Schema } from 'effect';
-import { Key, type KeyTarget, type MMKVKey, type PlainKey } from 'mhkv-core';
+import { createValueKey, type KeyTarget, type MMKVKey, type PlainKey } from 'mhkv-core';
 
 /** A schema that needs no services, since a key reads and writes on its own. */
 export type KeySchema = Schema.ConstraintCodec<unknown, unknown, never, never>;
@@ -29,10 +29,9 @@ export function schemaKey(
   options?: { readonly default: unknown },
 ): MMKVKey<any, any, true> {
   const stored: KeySchema = typeof target === 'string' ? Schema.toCodecJson(schema) : schema;
-  const coding = {
+  return createValueKey<any, any>(target, {
     ...options,
     encode: Schema.encodeUnknownSync(stored),
     decode: Schema.decodeUnknownSync(stored),
-  };
-  return typeof target === 'string' ? Key.json(target, coding) : Key.coded(target, coding);
+  });
 }

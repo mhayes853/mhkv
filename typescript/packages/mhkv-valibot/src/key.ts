@@ -1,4 +1,10 @@
-import { Key, type KeyTarget, type MMKVKey, type PlainKey, type SchemaEncode } from 'mhkv-core';
+import {
+  createValueKey,
+  type KeyTarget,
+  type MMKVKey,
+  type PlainKey,
+  type SchemaEncode,
+} from 'mhkv-core';
 import * as v from 'valibot';
 import type { OptionsArgument, Schema } from './schema.js';
 
@@ -29,29 +35,6 @@ export function valibotKey(
   schema: Schema,
   options: { readonly encode?: (value: unknown) => unknown; readonly default?: unknown } = {},
 ): MMKVKey<any, any, true> {
-  const parse = v.parser(schema);
-  const encode = options.encode ?? ((value: unknown) => value);
-
-  if (typeof target === 'string') {
-    return Key.coded(target, {
-      default: options.default,
-      encode(value: unknown) {
-        const json = JSON.stringify(encode(value));
-        if (json === undefined) throw new TypeError('The value cannot be serialized as JSON');
-        // Checks what a read would, since JSON does not hold every number.
-        parse(JSON.parse(json));
-        return json;
-      },
-      decode: (json) => parse(JSON.parse(json)),
-    });
-  }
-  return Key.coded(target, {
-    default: options.default,
-    encode(value: unknown) {
-      const stored = encode(value);
-      parse(stored);
-      return stored;
-    },
-    decode: parse,
-  });
+  const { encode = (value: unknown) => value } = options;
+  return createValueKey<any, any>(target, { default: options.default, encode, decode: v.parser(schema) });
 }

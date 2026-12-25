@@ -46,6 +46,10 @@ export {
 } from './keys.js';
 
 export {
+  createValueKey,
+} from './value-key.js';
+
+export {
   KeyCodingError,
   type ValueCoding,
 } from './coding.js';

@@ -1,4 +1,4 @@
-import { Key, type KeyTarget, type MMKVKey, type PlainKey } from 'mhkv-core';
+import { createValueKey, type KeyTarget, type MMKVKey, type PlainKey } from 'mhkv-core';
 import type * as z from 'zod/v4/core';
 import { zodCoding } from './coding.js';
 
@@ -23,6 +23,5 @@ export function zodKey(
   schema: z.$ZodType,
   options?: { readonly default: unknown },
 ): MMKVKey<any, any, true> {
-  const coding = { ...options, ...zodCoding(schema) };
-  return typeof target === 'string' ? Key.json(target, coding) : Key.coded(target, coding);
+  return createValueKey<any, any>(target, { ...options, ...zodCoding(schema) });
 }

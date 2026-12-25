@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   createMHKV,
+  createValueKey,
   Expiry,
   Key,
   KeyCodingError,
@@ -570,6 +571,32 @@ test('a coded key turns away an integer that its type cannot hold', () => {
   check(Key.uint32('u32'), 2 ** 32 - 1, [2 ** 32, -1]);
   check(Key.int64('i64'), -(2n ** 63n), [2n ** 63n]);
   check(Key.uint64('u64'), 2n ** 64n - 1n, [2n ** 64n, -1n]);
+});
+
+test('createValueKey stores JSON under a name, and the type of a plain key', () => {
+  const store = createMHKV(createMockRaw()).openTemporary();
+  const iso = {
+    encode: (date: Date) => date.toISOString(),
+    decode: (text: string) => new Date(text),
+  };
+  const json = createValueKey('json', iso);
+  const plain = createValueKey(Key.string('plain'), { ...iso, default: new Date(0) });
+  json satisfies MMKVKey<Date, false, true>;
+  plain satisfies MMKVKey<Date, true, true>;
+
+  assert.equal(store.get(json), undefined);
+  assert.deepEqual(store.get(plain), new Date(0));
+  store.set(json, new Date(5));
+  store.set(plain, new Date(5));
+  assert.equal(store.getString('json'), '"1970-01-01T00:00:00.005Z"');
+  assert.equal(store.getString('plain'), '1970-01-01T00:00:00.005Z');
+  assert.deepEqual(store.get(json), new Date(5));
+  assert.deepEqual(store.get(plain), new Date(5));
+
+  // @ts-expect-error A string cannot be stored as a number.
+  createValueKey(Key.double('n'), iso);
+  // @ts-expect-error JSON does not hold a bigint.
+  createValueKey('n', { encode: (n: string) => BigInt(n), decode: (n: bigint) => String(n) });
 });
 
 test('withExclusiveLock guards against close, suspend, async callbacks, and unlock mismatch', () => {
