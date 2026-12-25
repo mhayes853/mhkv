@@ -890,6 +890,11 @@ extension StoreInstance {
     self.gate.suspend()
   }
 
+  /// Waits for the operations under way, if the store is suspended.
+  func waitForSuspension() {
+    self.gate.waitForSuspension()
+  }
+
   /// - Returns: Whether the store was suspended.
   func resume() -> Bool {
     guard self.gate.resume() else { return false }

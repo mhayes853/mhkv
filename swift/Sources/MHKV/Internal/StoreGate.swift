@@ -255,6 +255,15 @@ final class StoreGate: @unchecked Sendable {
     self.waitForOtherThreads()
   }
 
+  /// Waits for the operations other threads have under way, if the gate is suspended, as
+  /// ``suspend()`` does. A call to that from inside a scope left them to finish.
+  func waitForSuspension() {
+    pthread_mutex_lock(self.mutex)
+    defer { pthread_mutex_unlock(self.mutex) }
+    guard !self.hasClosed else { return }
+    self.waitForOtherThreads()
+  }
+
   /// Lets operations through again.
   ///
   /// - Returns: Whether the gate was suspended.
@@ -264,6 +273,8 @@ final class StoreGate: @unchecked Sendable {
     guard !self.hasClosed, self.hasSuspended else { return false }
     self.hasSuspended = false
     self.updateFlagsLocked()
+    // Operations no longer tell a suspension that they have finished, so it stops waiting.
+    pthread_cond_broadcast(self.didChange)
     return true
   }
 
@@ -293,13 +304,14 @@ final class StoreGate: @unchecked Sendable {
     return didClose
   }
 
-  /// Called with the mutex held, and after new operations have begun to be turned away.
+  /// Called with the mutex held. Returns once nothing is under way, or once operations are let
+  /// through again.
   ///
   /// A thread inside a scope does not wait. The scope may hold the store's lock, and the
   /// operations of other threads may be waiting for that lock.
   private func waitForOtherThreads() {
     guard !ThreadGateScopes.current.isInside(self) else { return }
-    while mhkv_atomic_load(self.underWay) > 0 {
+    while self.hasSuspended || self.hasClosed, mhkv_atomic_load(self.underWay) > 0 {
       pthread_cond_wait(self.didChange, self.mutex)
     }
   }

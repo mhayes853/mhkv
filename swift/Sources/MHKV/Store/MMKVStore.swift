@@ -754,7 +754,13 @@ extension MMKVStore {
   /// body returns.
   public func suspend() {
     // Suspending a store that already is, or that has nothing to suspend, tells no observer.
-    guard self.instance.isMultiProcess, !self.instance.isSuspended, !self.instance.isClosed else { return }
+    guard self.instance.isMultiProcess, !self.instance.isClosed else { return }
+    guard !self.instance.isSuspended else {
+      // Operations may still be under way, on a thread that is suspending the store or that did
+      // so from inside the lock.
+      self.instance.waitForSuspension()
+      return
+    }
     self.instance.observationRegistrar.withMutation(of: self, keyPath: \.isSuspended) {
       self.instance.suspend()
     }

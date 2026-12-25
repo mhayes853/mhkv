@@ -154,6 +154,56 @@ import Testing
     #expect(store["waited", as: String.self] == "value")
   }
 
+  @Test func `Suspending Again Waits For The Lock That The Store Was Suspended Inside`() throws {
+    let store = try makeStore(mode: .multiProcess)
+    let events = ValueRecorder<String>()
+    let suspended = DispatchSemaphore(value: 0)
+
+    let holder = Thread {
+      store.withExclusiveLock { store in
+        store.suspend()
+        suspended.signal()
+        Thread.sleep(forTimeInterval: 0.2)
+        events.record("body done")
+      }
+    }
+    holder.start()
+    suspended.wait()
+
+    store.suspend()
+    events.record("suspended")
+    #expect(events.all == ["body done", "suspended"])
+    #expect(store.isSuspended)
+  }
+
+  @Test func `Resuming Ends The Wait Of A Suspension`() throws {
+    let store = try makeStore(mode: .multiProcess)
+    let suspended = DispatchSemaphore(value: 0)
+    let release = DispatchSemaphore(value: 0)
+    let returned = DispatchSemaphore(value: 0)
+    defer { release.signal() }
+
+    let holder = Thread {
+      store.withExclusiveLock { store in
+        store.suspend()
+        suspended.signal()
+        release.wait()
+      }
+    }
+    holder.start()
+    suspended.wait()
+    let waiter = Thread {
+      store.suspend()
+      returned.signal()
+    }
+    waiter.start()
+    #expect(returned.wait(timeout: .now() + 0.2) == .timedOut)
+
+    store.resume()
+    #expect(returned.wait(timeout: .now() + 10) == .success)
+    #expect(!store.isSuspended)
+  }
+
   @Test func `Resuming Tells Listeners To Read Again`() throws {
     let store = try makeStore(mode: .multiProcess)
     store.set(0.5, forKey: "volume")
