@@ -4,3 +4,12 @@
 .DS_Store
 Package.resolved
 .benchmarkBaselines/
+
+# The Python binding
+python/src/mhkv/_lib/
+python/dist/
+python/.venv/
+python/uv.lock
+__pycache__/
+.pytest_cache/
+.mypy_cache/
