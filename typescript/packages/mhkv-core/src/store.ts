@@ -24,6 +24,7 @@ import {
   type SchemaJsonReadOptions,
   type SchemaOutput,
   type StandardSchemaV1,
+  type StorableValue,
   type WriteOptions,
 } from './keys.js';
 import {
@@ -366,19 +367,19 @@ export class MMKVStore implements Iterable<string>, Disposable {
     return { locked: true, value };
   }
 
-  update<T>(
+  update<T extends StorableValue>(
     key: MMKVKey<T, true, boolean>,
-    updater: (current: T) => T | undefined,
+    updater: (current: T) => NoInfer<T> | undefined,
     options?: WriteOptions,
   ): boolean;
-  update<T>(
+  update<T extends StorableValue>(
     key: MMKVKey<T, false, boolean>,
-    updater: (current: T | undefined) => T | undefined,
+    updater: (current: T | undefined) => NoInfer<T> | undefined,
     options?: WriteOptions,
   ): boolean;
-  update<T>(
+  update<T extends StorableValue>(
     key: MMKVKey<T, boolean, boolean>,
-    updater: (current: T | undefined) => T | undefined,
+    updater: (current: T | undefined) => NoInfer<T> | undefined,
     options?: WriteOptions,
   ): boolean {
     const result = this.withExclusiveLock((s) => {

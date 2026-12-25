@@ -9,6 +9,8 @@ import {
   Mode,
   MHKV_ABI_VERSION,
   SchemaValidationError,
+  type MMKVKey,
+  type MMKVStore,
   type StandardSchemaV1,
   type ChangeBatch,
   type Compaction,
@@ -820,4 +822,40 @@ test('createMMKV respects backend defaultDirectory and react-native-mmkv surface
     () => clientWithoutDefault.createMMKV(),
     (err: unknown) => err instanceof MMKVError && err.code === 'invalid-argument',
   );
+});
+
+test('update() accepts literals in what the updater returns, and rejects other types', () => {
+  // Compiled and never called, since what matters is which of these the compiler accepts.
+  const typesOnly = (store: MMKVStore): void => {
+    type Settings = {
+      theme: 'light' | 'dark';
+      size: 1 | 2;
+      tags: string[];
+      kinds: ('a' | 'b')[];
+      nested: { mode: 'x' | 'y' };
+      pair: [number, 'p' | 'q'];
+    };
+    const settings = Key.json<Settings>('settings');
+    const withDefault = Key.json('settings', { default: {} as Settings });
+    const theme = Key.json<'light' | 'dark'>('theme', { default: 'light' });
+    const name = Key.string('name', { default: '' });
+
+    store.update(withDefault, (s) => ({ ...s, theme: 'dark', size: 2 }));
+    store.update(withDefault, (s) => ({ ...s, nested: { ...s.nested, mode: 'y' }, pair: [1, 'p'] }));
+    store.update(withDefault, (s) => ({ ...s, tags: [...s.tags, 't'], kinds: [...s.kinds, 'a'] }));
+    store.update(settings, (s) => (s ? { ...s, theme: 'dark' } : undefined));
+    store.update(theme, (t) => (t === 'dark' ? 'light' : 'dark'));
+    store.update(name, () => 'a');
+
+    // @ts-expect-error 'blue' is not a theme.
+    store.update(withDefault, (s) => ({ ...s, theme: 'blue' }));
+    // @ts-expect-error The other fields are missing.
+    store.update(withDefault, () => ({ theme: 'dark' }));
+    // @ts-expect-error A number is not a string.
+    store.update(name, () => 1);
+  };
+  const generic = <T>(store: MMKVStore, key: MMKVKey<T, true>, value: T): boolean =>
+    store.update(key, () => value);
+  assert.equal(typeof typesOnly, 'function');
+  assert.equal(typeof generic, 'function');
 });

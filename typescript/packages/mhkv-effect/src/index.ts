@@ -11,6 +11,7 @@ import {
   type MMKVStore,
   type OpenOptions,
   type PlainKey,
+  type StorableValue,
   type WriteOptions,
 } from 'mhkv-core';
 
@@ -106,6 +107,17 @@ const accepted = (key: string, write: () => boolean): Effect.Effect<void, WriteR
 // MARK: - Stores
 
 /**
+ * The value of a key as `update` gives and takes it. One conditional type in place of two overloads,
+ * since TypeScript would type `() => Option.some({ … })` by the first overload and keep that type for
+ * the second.
+ */
+export type Present<T, HasDefault extends boolean> = [HasDefault] extends [true]
+  ? T
+  : [HasDefault] extends [false]
+    ? Option.Option<T>
+    : never;
+
+/**
  * A store whose operations are effects. A missing key is an `Option`, unless the key has a default,
  * and a write that the store turns away fails.
  */
@@ -128,14 +140,9 @@ export interface EffectStore {
    * Reads and writes a key under one exclusive lock. `f` is a plain function, since the lock belongs
    * to a thread. For a key without a default, `None` removes the value.
    */
-  update<T, Coded extends boolean>(
-    key: MMKVKey<T, true, Coded>,
-    f: (current: T) => NoInfer<T>,
-    options?: WriteOptions,
-  ): Effect.Effect<void, WriteRejected | CodingFailure<Coded>>;
-  update<T, Coded extends boolean>(
-    key: MMKVKey<T, false, Coded>,
-    f: (current: Option.Option<T>) => Option.Option<NoInfer<T>>,
+  update<T extends StorableValue, HasDefault extends boolean, Coded extends boolean>(
+    key: MMKVKey<T, HasDefault, Coded>,
+    f: (current: Present<T, HasDefault>) => Present<NoInfer<T>, HasDefault>,
     options?: WriteOptions,
   ): Effect.Effect<void, WriteRejected | CodingFailure<Coded>>;
 

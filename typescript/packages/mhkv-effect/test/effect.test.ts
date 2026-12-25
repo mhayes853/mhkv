@@ -250,3 +250,29 @@ test('a store serves as a KeyValueStore', async () => {
     }),
   );
 });
+
+test('update accepts literals in what the updater returns', async () => {
+  using store = mhkv.openTemporary();
+  const settings = Mhkv.schemaKey(
+    'settings',
+    Schema.Struct({ theme: Schema.Literals(['light', 'dark']), size: Schema.Number }),
+  );
+  const withDefault = Mhkv.schemaKey(
+    'other',
+    Schema.Struct({ theme: Schema.Literals(['light', 'dark']), size: Schema.Number }),
+    { default: { theme: 'light', size: 1 } },
+  );
+  const { get, update } = Mhkv.fromStore(store);
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* update(withDefault, (s) => ({ ...s, theme: 'dark' }));
+      assert.deepEqual(yield* get(withDefault), { theme: 'dark', size: 1 });
+      yield* update(settings, () => Option.some({ theme: 'light', size: 2 }));
+      yield* update(settings, Option.map((s) => ({ ...s, theme: 'dark' })));
+      assert.deepEqual(yield* get(settings), Option.some({ theme: 'dark', size: 2 }));
+      // @ts-expect-error 'blue' is not a theme.
+      const rejected = update(withDefault, (s) => ({ ...s, theme: 'blue' }));
+      assert.ok(Exit.isFailure(yield* Effect.exit(rejected)));
+    }),
+  );
+});

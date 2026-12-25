@@ -136,7 +136,7 @@ const checks: [name: string, run: () => void][] = [
           default: { theme: 'light', fontSize: 16 },
         });
         expectEqual(store.get(settingsKey), { theme: 'light', fontSize: 16 }, 'default');
-        store.update(settingsKey, (cur) => ({ ...cur, theme: 'dark' as const, fontSize: 20 }));
+        store.update(settingsKey, (cur) => ({ ...cur, theme: 'dark', fontSize: 20 }));
         expectEqual(store.get(settingsKey), { theme: 'dark', fontSize: 20 }, 'updated');
       } finally {
         store.close();

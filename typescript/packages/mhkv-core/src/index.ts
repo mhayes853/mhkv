@@ -53,6 +53,7 @@ export {
   type StandardSchemaIssue,
   type StandardSchemaResult,
   type StandardSchemaV1,
+  type StorableValue,
   type ValueCoding,
   type WriteOptions,
 } from './keys.js';

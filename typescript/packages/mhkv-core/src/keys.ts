@@ -119,6 +119,25 @@ export interface KeyValueWriter {
 export const KEY_READ: unique symbol = Symbol.for('mhkv.key.read');
 export const KEY_WRITE: unique symbol = Symbol.for('mhkv.key.write');
 
+type LiteralHint =
+  | ''
+  | 0
+  | 0n
+  | false
+  | null
+  | undefined
+  | { readonly [key: string]: LiteralHint }
+  | []
+  | LiteralHint[];
+
+/**
+ * Any value at all, as a constraint for the value type of a key in functions that take an updater.
+ *
+ * TypeScript widens the literals in what a callback returns, such as `'dark'` to `string`, unless the
+ * constraint of the type parameter it returns has literals in the same place.
+ */
+export type StorableValue = LiteralHint | {};
+
 export interface MMKVKey<
   T,
   HasDefault extends boolean = boolean,

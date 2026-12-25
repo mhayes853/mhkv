@@ -36,7 +36,7 @@ test('a schema is stored as its input, with fields added since filled in', () =>
   );
 
   assert.deepEqual(store.get(settings), { fontSize: 14, theme: 'light' });
-  assert.equal(store.update(settings, (s) => ({ ...s, theme: 'dark' as const })), true);
+  assert.equal(store.update(settings, (s) => ({ ...s, theme: 'dark' })), true);
   assert.deepEqual(store.getJSON('settings'), { fontSize: 14, theme: 'dark' });
   store.setString('settings', '{"theme":"dark"}');
   assert.deepEqual(store.get(settings), { fontSize: 14, theme: 'dark' });
