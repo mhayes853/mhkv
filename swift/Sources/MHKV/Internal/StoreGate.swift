@@ -243,14 +243,24 @@ final class StoreGate: @unchecked Sendable {
 
   /// Turns new operations away, and waits for those other threads have under way.
   ///
-  /// A scope the calling thread is itself in the middle of cannot be waited for, and goes on
-  /// holding the file lock until it finishes.
+  /// Called from inside a scope of the calling thread, this waits for nothing. The scope goes on
+  /// holding the file lock until it finishes, and operations other threads already have under way
+  /// may take it after that.
   func suspend() {
     pthread_mutex_lock(self.mutex)
     defer { pthread_mutex_unlock(self.mutex) }
     guard !self.hasClosed else { return }
     self.hasSuspended = true
     self.updateFlagsLocked()
+    self.waitForOtherThreads()
+  }
+
+  /// Waits for the operations other threads have under way, if the gate is suspended, as
+  /// ``suspend()`` does. A call to that from inside a scope left them to finish.
+  func waitForSuspension() {
+    pthread_mutex_lock(self.mutex)
+    defer { pthread_mutex_unlock(self.mutex) }
+    guard !self.hasClosed else { return }
     self.waitForOtherThreads()
   }
 
@@ -263,6 +273,8 @@ final class StoreGate: @unchecked Sendable {
     guard !self.hasClosed, self.hasSuspended else { return false }
     self.hasSuspended = false
     self.updateFlagsLocked()
+    // Operations no longer tell a suspension that they have finished, so it stops waiting.
+    pthread_cond_broadcast(self.didChange)
     return true
   }
 
@@ -270,8 +282,8 @@ final class StoreGate: @unchecked Sendable {
   /// then runs `free`, which may free what the operations were using.
   ///
   /// `free` runs once, however many times the gate is closed, and every call returns after it
-  /// has run. The exception is a call from a thread that is in the middle of a scope: the scope
-  /// cannot be waited for, so `free` runs when it leaves the gate.
+  /// has run. The exception is a call from a thread that is in the middle of a scope, which waits
+  /// for nothing: `free` runs when the last operation under way leaves the gate.
   ///
   /// - Returns: Whether this call closed the gate, rather than finding it closed.
   func close(_ free: @escaping () -> Void) -> Bool {
@@ -292,11 +304,14 @@ final class StoreGate: @unchecked Sendable {
     return didClose
   }
 
-  /// Called with the mutex held, and after new operations have begun to be turned away.
+  /// Called with the mutex held. Returns once nothing is under way, or once operations are let
+  /// through again.
+  ///
+  /// A thread inside a scope does not wait. The scope may hold the store's lock, and the
+  /// operations of other threads may be waiting for that lock.
   private func waitForOtherThreads() {
-    // A thread's scopes are counted once, however deep it is in them.
-    let own: Int64 = ThreadGateScopes.current.isInside(self) ? 1 : 0
-    while mhkv_atomic_load(self.underWay) > own {
+    guard !ThreadGateScopes.current.isInside(self) else { return }
+    while self.hasSuspended || self.hasClosed, mhkv_atomic_load(self.underWay) > 0 {
       pthread_cond_wait(self.didChange, self.mutex)
     }
   }

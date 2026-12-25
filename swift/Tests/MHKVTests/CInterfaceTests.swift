@@ -1676,6 +1676,39 @@ import Testing
     #expect(reopened.string(forKey: "name") == "blob")
   }
 
+  @Test func `Closing A Locked Store Closes It Once The Lock Is Given Up`() throws {
+    let directory = temporaryRootDirectory()
+    let store = try CStore(id: "settings", directory: directory)
+    defer { store.destroy() }
+    let context = CReadingContext(store: store.handle, recorder: CCallbackRecorder())
+
+    #expect(mhkv_store_lock_exclusive(store.handle) == true)
+    let started = DispatchSemaphore(value: 0)
+    let finished = DispatchSemaphore(value: 0)
+    let writer = Thread {
+      started.signal()
+      // Waits for the lock, or is turned away if a busy machine only runs it after the close.
+      _ = mhkv_store_set_bool(context.store, "waited", true, 0)
+      finished.signal()
+    }
+    writer.start()
+    started.wait()
+    usleep(100_000)
+    mhkv_store_close(store.handle)
+
+    #expect(mhkv_store_is_closed(store.handle) == true)
+    #expect(mhkv_store_set_string(store.handle, "name", "blob", 0) == true)
+    #expect(
+      mhkv_directory_remove_store(directory, "settings", nil) == MHKV_STORE_IS_OPEN
+    )
+    #expect(mhkv_store_unlock_exclusive(store.handle) == true)
+    // Closing again waits for the writer, and for the files to be closed.
+    mhkv_store_close(store.handle)
+    #expect(mhkv_directory_remove_store(directory, "settings", nil) == MHKV_OK)
+    // The writer uses the handle, which must outlive it.
+    try #require(finished.wait(timeout: .now() + deadlockTimeout) == .success)
+  }
+
   @Test func `Closing Tells Listeners Once And Releases Their Contexts`() throws {
     let store = try CStore()
     defer { store.destroy() }

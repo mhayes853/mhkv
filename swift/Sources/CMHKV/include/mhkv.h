@@ -651,8 +651,13 @@ void mhkv_store_check_for_external_changes(mhkv_store *_Nonnull store);
 
 bool mhkv_store_is_suspended(mhkv_store *_Nonnull store);
 /// Turns new operations away, waits for those under way, and returns once nothing holds the
-/// store's file lock. Do not call this from inside `mhkv_store_with_exclusive_lock`, or
-/// while the thread holds `mhkv_store_lock_exclusive`.
+/// store's file lock. Suspending a store that already is waits in the same way, until the store
+/// is resumed.
+///
+/// Avoid calling this from inside `mhkv_store_with_exclusive_lock`, or while the thread holds
+/// `mhkv_store_lock_exclusive`. It then returns without waiting, while the file lock is still
+/// held, and operations other threads had under way may take the file lock after the thread
+/// gives it up. Call this again after that to wait until nothing holds it.
 void mhkv_store_suspend(mhkv_store *_Nonnull store);
 /// Lets the store take its file lock again. If it was suspended, listeners are given a
 /// whole-store batch for `MHKV_WHOLE_STORE_REASON_RESUMED`.
@@ -677,8 +682,11 @@ bool mhkv_store_is_closed(mhkv_store *_Nonnull store);
 /// `MHKV_WHOLE_STORE_REASON_CLOSED`, because every value now reads as missing, and are
 /// told nothing after that, so each listener's context is released then. Their subscriptions are still released with `mhkv_subscription_cancel`.
 ///
-/// Do not call this from inside `mhkv_store_with_exclusive_lock`, or while the thread
-/// holds `mhkv_store_lock_exclusive`.
+/// Called from inside `mhkv_store_with_exclusive_lock`, or while the thread holds
+/// `mhkv_store_lock_exclusive`, this returns without waiting. The thread can go on reading and
+/// writing the store until it gives up the access it took. The store's files are closed once it
+/// has, and the operations other threads had under way have finished. Until then the store
+/// cannot be removed. Closing it again after giving up the access waits for that.
 void mhkv_store_close(mhkv_store *_Nonnull store);
 
 // MARK: - Maintenance

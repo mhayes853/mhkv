@@ -621,6 +621,9 @@ together, since they share the open files. Their listeners are told once more, o
 change, because every value now reads as `nil`, and are told nothing after that; `changes` and
 the sequences of a key's values end.
 
+Inside `withExclusiveLock`, `close()` returns without waiting. The rest of the body can still read
+and write, and the files are closed after the body returns, so remove the store after that.
+
 `isClosed` says whether a store has been closed. The Observation framework tracks it, as it
 tracks `isSuspended`, so a SwiftUI view that reads it is drawn again when the store closes.
 
@@ -887,6 +890,9 @@ again:
 store.suspend()  // The app is about to stop running.
 store.resume()   // The app is running again.
 ```
+
+Suspend a store from outside `withExclusiveLock`. Inside it, `suspend()` returns while the lock is
+still held, so call it again after the body returns to wait until nothing holds the lock.
 
 While a store is suspended:
 

@@ -266,6 +266,40 @@ import Testing
     #expect(store.isClosed)
   }
 
+  @Test func `Closing Inside An Exclusive Lock Does Not Wait For A Thread That Wants The Lock`()
+    throws
+  {
+    let rootDirectory = temporaryRootDirectory()
+    let store = try makeStore(id: "settings", rootDirectory: rootDirectory)
+
+    let written = try runWhileAnotherThreadWaits(for: store) { body in
+      store.withExclusiveLock { _ in body() }
+    } _: {
+      store.close()
+    }
+
+    #expect(store.isClosed)
+    let reopened = try makeStore(id: "settings", rootDirectory: rootDirectory)
+    #expect(reopened["waited", as: String.self] == written)
+    reopened.close()
+    #expect(try MMKVDirectory(path: rootDirectory).removeStore(id: "settings"))
+  }
+
+  @Test func `Closing While Reading Bytes Does Not Wait For A Thread That Wants The Lock`() throws {
+    let rootDirectory = temporaryRootDirectory()
+    let store = try makeStore(id: "settings", rootDirectory: rootDirectory)
+    store.set("blob", forKey: "username")
+
+    let written = try runWhileAnotherThreadWaits(for: store) { body in
+      store.withBytes(forKey: "username") { _ in body() }
+    } _: {
+      store.close()
+    }
+
+    let reopened = try makeStore(id: "settings", rootDirectory: rootDirectory)
+    #expect(reopened["waited", as: String.self] == written)
+  }
+
   @Test func `Closing While Other Threads Write Does Not Lose The Store`() async throws {
     let rootDirectory = temporaryRootDirectory()
     for _ in 0..<20 {

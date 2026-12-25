@@ -137,6 +137,79 @@ import Testing
     #expect(store["key", as: String.self] == "value")
   }
 
+  @Test func `Suspending Inside An Exclusive Lock Does Not Wait For A Thread That Wants The Lock`()
+    throws
+  {
+    let store = try makeStore(mode: .multiProcess)
+
+    let written = try runWhileAnotherThreadWaits(for: store) { body in
+      store.withExclusiveLock { _ in body() }
+    } _: {
+      store.suspend()
+    }
+
+    #expect(store.isSuspended)
+    store.resume()
+    #expect(store["waited", as: String.self] == written)
+  }
+
+  @Test func `Suspending Again Waits For The Lock That The Store Was Suspended Inside`() throws {
+    let store = try makeStore(mode: .multiProcess)
+    let events = ValueRecorder<String>()
+    let suspended = DispatchSemaphore(value: 0)
+
+    let holder = Thread {
+      store.withExclusiveLock { store in
+        store.suspend()
+        suspended.signal()
+        Thread.sleep(forTimeInterval: 0.2)
+        events.record("body done")
+      }
+    }
+    holder.start()
+    suspended.wait()
+
+    store.suspend()
+    events.record("suspended")
+    #expect(events.all == ["body done", "suspended"])
+    #expect(store.isSuspended)
+  }
+
+  @Test func `Resuming Ends The Wait Of A Suspension`() throws {
+    let store = try makeStore(mode: .multiProcess)
+    let suspended = DispatchSemaphore(value: 0)
+    let release = DispatchSemaphore(value: 0)
+    let returned = DispatchSemaphore(value: 0)
+    defer { release.signal() }
+
+    let holder = Thread {
+      store.withExclusiveLock { store in
+        store.suspend()
+        suspended.signal()
+        release.wait()
+      }
+    }
+    holder.start()
+    suspended.wait()
+    let waiter = Thread {
+      store.suspend()
+      returned.signal()
+    }
+    waiter.start()
+    #expect(returned.wait(timeout: .now() + 0.2) == .timedOut)
+
+    // On a busy machine the thread can come to suspend the store only after it was resumed, which
+    // takes resuming it again.
+    let deadline = DispatchTime.now() + deadlockTimeout
+    var didReturn = false
+    while !didReturn, DispatchTime.now() < deadline {
+      store.resume()
+      didReturn = returned.wait(timeout: .now() + 0.1) == .success
+    }
+    #expect(didReturn)
+    #expect(!store.isSuspended)
+  }
+
   @Test func `Resuming Tells Listeners To Read Again`() throws {
     let store = try makeStore(mode: .multiProcess)
     store.set(0.5, forKey: "volume")
