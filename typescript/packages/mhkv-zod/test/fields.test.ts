@@ -229,6 +229,35 @@ test('the prefix, the separator and the storage of a field can be chosen', () =>
   zodFields('x', z.object({ a: z.string() }), { storage: { a: Key.int32 } });
 });
 
+test('an integer has to fit the type it is stored as', () => {
+  using store = openTemporary();
+  const Integers = z.object({ i32: z.number(), u32: z.number(), i64: z.bigint(), u64: z.bigint() });
+  const integers = zodFields('n', Integers, {
+    storage: { i32: Key.int32, u32: Key.uint32, i64: Key.int64, u64: Key.uint64 },
+  });
+  const largest = { i32: 2 ** 31 - 1, u32: 2 ** 32 - 1, i64: 2n ** 63n - 1n, u64: 2n ** 64n - 1n };
+  const smallest = { i32: -(2 ** 31), u32: 0, i64: -(2n ** 63n), u64: 0n };
+  for (const value of [largest, smallest]) {
+    assert.equal(store.set(integers, value), true);
+    assert.deepEqual(store.get(integers), value);
+  }
+  const outside = [
+    { i32: 2 ** 31 },
+    { i32: 0.5 },
+    { u32: 2 ** 32 },
+    { u32: -1 },
+    { i64: 2n ** 63n },
+    { u64: -1n },
+  ];
+  for (const value of outside) {
+    assert.throws(() => store.set(integers, { ...largest, ...value }), {
+      name: 'KeyCodingError',
+      key: `n.${Object.keys(value)[0]}`,
+    });
+    assert.deepEqual(store.get(integers), smallest);
+  }
+});
+
 test('nested objects may be missing', () => {
   using store = openTemporary();
   const Nested = z.object({

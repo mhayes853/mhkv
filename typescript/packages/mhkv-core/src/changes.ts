@@ -1,16 +1,16 @@
 import {
   decodeJson,
-  KEY_READ,
-  keyNamesOf,
   type AnyJsonOptions,
   type JsonKeyOptions,
+  type SchemaJsonReadOptions,
+} from './json.js';
+import {
+  KEY_READ,
+  keyNamesOf,
   type KeyReader,
   type KeyValueReader,
   type MMKVKey,
   type NamedKey,
-  type SchemaJsonReadOptions,
-  type SchemaOutput,
-  type StandardSchemaV1,
 } from './keys.js';
 import {
   MHKV_CHANGE_EXTERNAL_KEYS,
@@ -24,6 +24,7 @@ import {
   type MHKVRaw,
   type RawChangeBatch,
 } from './raw.js';
+import type { SchemaOutput, StandardSchemaV1 } from './standard-schema.js';
 
 export const DISPOSE: typeof Symbol.dispose = (
   typeof Symbol.dispose === 'symbol' ? Symbol.dispose : Symbol.for('Symbol.dispose')

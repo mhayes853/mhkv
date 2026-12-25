@@ -36,39 +36,59 @@ export {
 
 export {
   Key,
-  KeyCodingError,
-  SchemaValidationError,
   isMMKVKey,
-  type IsJson,
-  type JsonKeyOptions,
   type KeyResult,
   type KeyTarget,
   type MMKVKey,
   type PlainKey,
-  type SchemaEncode,
-  type SchemaInput,
-  type SchemaJsonKeyOptions,
-  type SchemaJsonReadOptions,
-  type SchemaOutput,
-  type StandardSchemaIssue,
-  type StandardSchemaResult,
-  type StandardSchemaV1,
   type StorableValue,
-  type ValueCoding,
   type WriteOptions,
 } from './keys.js';
 
 export {
+  KeyCodingError,
+  type ValueCoding,
+} from './coding.js';
+
+export {
+  type IsJson,
+  type JsonKeyOptions,
+  type SchemaEncode,
+  type SchemaJsonKeyOptions,
+  type SchemaJsonReadOptions,
+} from './json.js';
+
+export {
+  SchemaValidationError,
+  type SchemaInput,
+  type SchemaOutput,
+  type StandardSchemaIssue,
+  type StandardSchemaResult,
+  type StandardSchemaV1,
+} from './standard-schema.js';
+
+export {
   createFieldsKey,
+  type FieldsKeyOptions,
+  type MMKVFieldsKey,
+} from './fields/key.js';
+
+export {
+  describeUnion,
+  describeValues,
+  distinguishesNull,
   type FieldDescription,
-  type FieldKey,
   type FieldKind,
   type FieldSchemaAdapter,
-  type FieldsKeyOptions,
+} from './fields/description.js';
+
+export {
+  type FieldKeys,
   type FieldStorage,
   type IsStorable,
-  type MMKVFieldsKey,
-} from './fields.js';
+  type ObjectShape,
+  type ValueShape,
+} from './fields/shape.js';
 
 export {
   type ChangeBatch,
