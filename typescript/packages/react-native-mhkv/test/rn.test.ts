@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import Metro from 'metro';
 import { MHKV_RAW_FUNCTIONS } from 'mhkv-core/raw';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -95,3 +97,55 @@ test('C++ JSI HostObject compiles cleanly against React Native JSI headers and m
     { stdio: 'inherit' },
   );
 });
+
+for (const platform of ['ios', 'android']) {
+  test(`Metro bundles every entry point for ${platform}`, async () => {
+    const workspaceRoot = path.join(repoRoot, 'typescript');
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mhkv-metro-'));
+    try {
+      const defaults = await Metro.loadConfig({ cwd: directory, config: undefined });
+      const config = Metro.mergeConfig(defaults, {
+        projectRoot: directory,
+        watchFolders: [directory, workspaceRoot],
+        maxWorkers: 1,
+        cacheStores: [],
+        fileMapCacheDirectory: directory,
+        reporter: { update: () => {} },
+        resolver: {
+          useWatchman: false,
+          nodeModulesPaths: [path.join(workspaceRoot, 'node_modules')],
+          unstable_conditionNames: ['react-native'],
+          // What the app provides. Bundling React Native needs its own Babel preset.
+          resolveRequest: (context, name, target) =>
+            name === 'react' || name === 'react-native'
+              ? { type: 'empty' }
+              : context.resolveRequest(context, name, target),
+        },
+        transformer: {
+          getTransformOptions: async () => ({
+            transform: { experimentalImportSupport: true, inlineRequires: false },
+          }),
+        },
+      });
+      const manifestPath = path.join(workspaceRoot, 'packages/react-native-mhkv/package.json');
+      const { exports } = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+        exports: Record<string, unknown>;
+      };
+      for (const entry of Object.keys(exports)) {
+        const name = `react-native-mhkv${entry.slice(1)}`;
+        const app = path.join(directory, 'app.js');
+        fs.writeFileSync(app, `import * as mhkv from '${name}';\nglobalThis.mhkv = mhkv;\n`);
+        const { code } = await Metro.runBuild(config, {
+          entry: app,
+          platform,
+          dev: false,
+          minify: false,
+          out: path.join(directory, 'bundle.js'),
+        });
+        assert.match(code, /__MHKVRaw/, `${name} is missing the native backend`);
+      }
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
+}
