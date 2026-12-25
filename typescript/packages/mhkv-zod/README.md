@@ -8,7 +8,7 @@ It needs `zod` 4.1.1 or later, and takes the schemas of `zod/mini` as well.
 
 ```ts
 import { Key, Mode, open } from 'node-mhkv'; // Or 'react-native-mhkv'.
-import { zodKey } from 'mhkv-zod';
+import { zodFields, zodKey } from 'mhkv-zod';
 import * as z from 'zod';
 
 const epochDate = z.codec(z.number(), z.date(), {
@@ -39,6 +39,33 @@ The store holds the schema's **input**, `z.input<typeof schema>`:
   not compile. Use a [codec](https://zod.dev/codecs) for it. A `z.unknown()` is taken as it is.
 - With a plain key, in that key's own type, so `themeKey` above stores `dark` and not `"dark"`, and
   `store.getString('theme')` or Swift can read it.
+
+## A key for each field
+
+`zodFields` stores an object with a key for each of its fields, in the store's own types, so that
+Swift, or code that reads one key at a time, can use them:
+
+```ts
+const settings = zodFields(
+  'settings',
+  z.object({
+    theme: z.enum(['light', 'dark']).optional(),
+    openedAt: epochDate,
+    sync: z.object({ isEnabled: z.boolean() }),
+  }),
+);
+store.set(settings, { openedAt: new Date(), sync: { isEnabled: true } });
+// settings.openedAt = 1766534400000, settings.sync.isEnabled = true
+store.set(settings.fields.theme, 'dark');
+```
+
+See [One object over several keys](../../README.md#one-object-over-several-keys) for how each field is
+stored, and what happens when some are missing. `default`, `separator` and `storage` are options of
+`zodFields`.
+
+- The keys have to be known, so a `z.looseObject()` or a `z.record()` can only be a field, which is
+  stored as JSON. So is a field whose object goes through a codec or a `.pipe()`.
+- An object that contains itself needs `z.lazy()` where it does, which is stored as JSON.
 
 ## When a value does not fit
 
