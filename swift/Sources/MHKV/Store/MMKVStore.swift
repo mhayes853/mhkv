@@ -747,11 +747,14 @@ extension MMKVStore {
   /// - ``withExclusiveLock(_:)`` runs its body without the lock.
   ///
   /// Every ``MMKVStore`` over the same files is suspended together. Suspending twice has no
-  /// further effect. A single-process store takes no file lock, so suspending one does nothing
-  /// and it never reports being suspended.
+  /// further effect, except that the second call also waits until nothing holds the lock. It
+  /// stops waiting if the store is resumed. A single-process store takes no file lock, so
+  /// suspending one does nothing and it never reports being suspended.
   ///
-  /// Do not call this from inside ``withExclusiveLock(_:)``: the lock is then held until the
-  /// body returns.
+  /// Avoid calling this from inside ``withExclusiveLock(_:)`` or the body of
+  /// ``withBytes(forKey:_:)``. It then returns without waiting, while the lock is still held,
+  /// and operations other threads had under way may take the lock after the body returns. Call
+  /// this again once the body has returned to wait until nothing holds it.
   public func suspend() {
     // Suspending a store that already is, or that has nothing to suspend, tells no observer.
     guard self.instance.isMultiProcess, !self.instance.isClosed else { return }
@@ -855,9 +858,9 @@ extension MMKVStore {
   /// middle of encoding into several keys is written whole. That holds for the calling thread
   /// too: called from inside ``withExclusiveLock(_:)``, this lets the rest of that body read
   /// and write, and called from the body of ``withBytes(forKey:_:)``, it leaves the bytes
-  /// readable. The store's files are closed when the body returns. Avoid calling it there all
-  /// the same: if another thread is waiting for the lock, this waits for that thread, and
-  /// neither can go on.
+  /// readable. It then returns without waiting, and the store's files are closed once the body
+  /// has returned and the operations other threads had under way have finished. Until then the
+  /// store cannot be removed. Closing it again after the body returns waits for that.
   public func close() {
     guard !self.instance.isClosed else {
       // Another thread may be closing the store. This returns once it has.
