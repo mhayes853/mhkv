@@ -1,0 +1,12 @@
+[package]
+name = "mhkv-sys"
+description = "Raw FFI bindings to the MHKV C interface (mhkv.h)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+links = "mhkv"
+build = "build.rs"
+
+[dependencies]
