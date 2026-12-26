@@ -4,3 +4,4 @@
 .DS_Store
 Package.resolved
 .benchmarkBaselines/
+go/internal/raw/lib/
