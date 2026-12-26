@@ -3,6 +3,7 @@ import { coding, KEY_FIELDS, KEY_READ, KEY_WRITE } from 'mhkv-core/keys';
 import type { FieldSchemaAdapter } from './description.js';
 import { LayoutBuilder, type AnyFieldStorage } from './layout-builder.js';
 import { ObjectLayout, type EncodedObject, type LayoutField } from './layout.js';
+import type { FieldStorage } from './shape.js';
 import { readStoredValues, writeStoredValues, type StoredValues } from './stored-values.js';
 
 /**
@@ -19,7 +20,14 @@ export interface FieldsKeyOptions {
   readonly separator?: string;
 }
 
-interface AnyFieldsKeyOptions extends FieldsKeyOptions {
+/** The options of a key for an object of this shape. */
+export interface FieldsOptions<Shape> extends FieldsKeyOptions {
+  /** Stores some of the fields in another type than the one chosen for them, such as `Key.int32`. */
+  readonly storage?: FieldStorage<Shape>;
+}
+
+/** The options of `createFieldsKey`, once the types of its shape have been checked. */
+export interface AnyFieldsKeyOptions extends FieldsKeyOptions {
   readonly default?: unknown;
   readonly storage?: unknown;
 }

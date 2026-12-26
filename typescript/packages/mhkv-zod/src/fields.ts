@@ -1,29 +1,18 @@
 import {
   createFieldsKey,
+  type AnyFieldsKeyOptions,
   type FieldKeys,
   type FieldSchemaAdapter,
-  type FieldsKeyOptions,
-  type FieldStorage,
-  type IsStorable,
+  type FieldsOptions,
   type MMKVFieldsKey,
-  type ObjectShape,
+  type SpreadableAsIs,
 } from 'mhkv-schema';
 import * as z from 'zod/v4/core';
 import { zodCoding } from './coding.js';
 import { describe } from './describe.js';
 import type { ZodShape } from './shape.js';
 
-export interface ZodFieldsOptions<S extends z.$ZodObject> extends FieldsKeyOptions {
-  readonly storage?: FieldStorage<ZodShape<S>>;
-}
-
-/** Turns away an object with a field that needs a codec, or with fields that are not known. */
-type Spreadable<S> =
-  ZodShape<S> extends ObjectShape<unknown>
-    ? IsStorable<ZodShape<S>> extends true
-      ? unknown
-      : never
-    : never;
+export type ZodFieldsOptions<S extends z.$ZodObject> = FieldsOptions<ZodShape<S>>;
 
 const adapterFor = (root: z.$ZodType): FieldSchemaAdapter<z.$ZodType> => ({
   describe,
@@ -50,18 +39,18 @@ const adapterFor = (root: z.$ZodType): FieldSchemaAdapter<z.$ZodType> => ({
  */
 export function zodFields<S extends z.$ZodObject>(
   prefix: string,
-  schema: S & Spreadable<S>,
+  schema: S & SpreadableAsIs<ZodShape<S>>,
   options: ZodFieldsOptions<S> & { readonly default: z.output<S> },
 ): MMKVFieldsKey<z.output<S>, true, FieldKeys<ZodShape<S>>>;
 export function zodFields<S extends z.$ZodObject>(
   prefix: string,
-  schema: S & Spreadable<S>,
+  schema: S & SpreadableAsIs<ZodShape<S>>,
   options?: ZodFieldsOptions<S>,
 ): MMKVFieldsKey<z.output<S>, false, FieldKeys<ZodShape<S>>>;
 export function zodFields(
   prefix: string,
   schema: z.$ZodObject,
-  options?: FieldsKeyOptions & { readonly default?: unknown; readonly storage?: unknown },
+  options?: AnyFieldsKeyOptions,
 ): MMKVFieldsKey<any, any, any> {
   return createFieldsKey(prefix, schema, adapterFor(schema), options);
 }

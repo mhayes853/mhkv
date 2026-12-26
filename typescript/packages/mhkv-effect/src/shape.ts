@@ -1,13 +1,13 @@
 import type { Schema } from 'effect';
-import type { ObjectShape, ValueShape } from 'mhkv-schema';
+import type { PropertyOf, ShapeFrom } from 'mhkv-schema';
 
 /**
  * The fields of the struct or class inside of `S`. A `decodeTo` is taken to be a renaming, which is
  * checked when the key is made.
  */
-type FieldsOf<S> = S extends { readonly fields: infer Fields extends Schema.Struct.Fields }
+type FieldSchemasOf<S> = S extends { readonly fields: infer Fields extends Schema.Struct.Fields }
   ? Fields
-  : FieldsOf<InnerSchema<S>>;
+  : FieldSchemasOf<InnerSchema<S>>;
 
 type InnerSchema<S> = S extends { readonly schema: infer Inner }
   ? Inner
@@ -17,19 +17,15 @@ type InnerSchema<S> = S extends { readonly schema: infer Inner }
       ? To
       : never;
 
-type PropertyOf<T, K> = K extends keyof T ? T[K] : never;
-
-type ShapeOfObject<Fields extends Schema.Struct.Fields> = ObjectShape<{
+type ShapesOfFields<Fields extends Schema.Struct.Fields> = {
   [K in keyof Fields & string]: SchemaShape<
     Fields[K],
     PropertyOf<Schema.Struct.Encoded<Pick<Fields, K>>, K>,
     PropertyOf<Schema.Struct.Type<Pick<Fields, K>>, K>
   >;
-}>;
+};
+
+type FieldsOf<S> = [FieldSchemasOf<S>] extends [never] ? never : ShapesOfFields<FieldSchemasOf<S>>;
 
 /** The shape of a schema, whose encoded form and type are those it has as part of a struct. */
-export type SchemaShape<S, Encoded, Type> = null | undefined extends Encoded
-  ? ValueShape<Encoded, Type>
-  : [FieldsOf<S>] extends [never]
-    ? ValueShape<Encoded, Type>
-    : ShapeOfObject<FieldsOf<S>>;
+export type SchemaShape<S, Encoded, Type> = ShapeFrom<Encoded, Type, FieldsOf<S>>;

@@ -17,6 +17,20 @@ export interface ValueShape<Input, Output> {
 /** Whether a field takes both `null` and `undefined`, which only JSON can tell apart. */
 type TakesBoth<Input> = null | undefined extends Input ? true : false;
 
+/**
+ * The shape of a schema, given the shapes of its fields, or `never` when it is not that of an object
+ * with fields that are known. An object that has to tell `null` from a missing value has one key.
+ */
+export type ShapeFrom<Input, Output, Fields> =
+  TakesBoth<Input> extends true
+    ? ValueShape<Input, Output>
+    : [Fields] extends [never]
+      ? ValueShape<Input, Output>
+      : ObjectShape<Fields>;
+
+/** The type of a property as part of its object, where it may be optional. */
+export type PropertyOf<T, K> = K extends keyof T ? T[K] : never;
+
 /** Whether a field has a value even when it has none in the store: a default, or `null`. */
 type ReadsWhenMissing<Input, Output> = [undefined, undefined] extends [Input, Output]
   ? false
@@ -71,3 +85,9 @@ export type IsStorable<Shape> =
     : Shape extends ValueShape<infer Input, unknown>
       ? IsStorableValue<Input>
       : false;
+
+/** Turns away a schema that is not that of an object with known fields, when a parameter's type. */
+export type Spreadable<Shape> = Shape extends ObjectShape<unknown> ? unknown : never;
+
+/** Also turns away a field that needs a coding, for a library that does not make one itself. */
+export type SpreadableAsIs<Shape> = IsStorable<Shape> extends true ? Spreadable<Shape> : never;

@@ -1,4 +1,4 @@
-import type { ObjectShape, ValueShape } from 'mhkv-schema';
+import type { PropertyOf, ShapeFrom } from 'mhkv-schema';
 import type * as v from 'valibot';
 import type { ObjectSchema } from './schema.js';
 
@@ -18,22 +18,20 @@ type SpreadObject<S> = [TransformsOf<S>] extends [never]
     : Extract<S, ObjectSchema>
   : never;
 
-type PropertyOf<T, K> = K extends keyof T ? T[K] : never;
-
-type ShapeOfObject<
+type ShapesOfEntries<
   Entries extends v.ObjectEntries,
   Whole extends v.ObjectSchema<Entries, undefined> = v.ObjectSchema<Entries, undefined>,
-> = ObjectShape<{
+> = {
   [K in keyof Entries & string]: ValibotShape<
     Entries[K],
     PropertyOf<v.InferInput<Whole>, K>,
     PropertyOf<v.InferOutput<Whole>, K>
   >;
-}>;
+};
+
+type FieldsOf<S> = [SpreadObject<S>] extends [never]
+  ? never
+  : ShapesOfEntries<SpreadObject<S>['entries']>;
 
 /** The shape of a schema, whose input and output are those it has as part of an object. */
-export type ValibotShape<S, Input, Output> = null | undefined extends Input
-  ? ValueShape<Input, Output>
-  : [SpreadObject<S>] extends [never]
-    ? ValueShape<Input, Output>
-    : ShapeOfObject<SpreadObject<S>['entries']>;
+export type ValibotShape<S, Input, Output> = ShapeFrom<Input, Output, FieldsOf<S>>;

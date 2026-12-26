@@ -1,12 +1,11 @@
 import {
   createFieldsKey,
+  type AnyFieldsKeyOptions,
   type FieldKeys,
   type FieldSchemaAdapter,
-  type FieldsKeyOptions,
-  type FieldStorage,
-  type IsStorable,
+  type FieldsOptions,
   type MMKVFieldsKey,
-  type ObjectShape,
+  type SpreadableAsIs,
 } from 'mhkv-schema';
 import * as v from 'valibot';
 import { describe } from './describe.js';
@@ -27,17 +26,8 @@ type EncodeOption<Shape> =
     ? { readonly encode: ValibotFieldEncode<Shape> }
     : { readonly encode?: ValibotFieldEncode<Shape> };
 
-export type ValibotFieldsOptions<S extends ObjectSchema> = FieldsKeyOptions & {
-  readonly storage?: FieldStorage<ShapeOf<S>>;
-} & EncodeOption<ShapeOf<S>>;
-
-/** Turns away an object with a field that cannot be stored, or with a transform of its own. */
-type Spreadable<S extends ObjectSchema> =
-  ShapeOf<S> extends ObjectShape<unknown>
-    ? IsStorable<ShapeOf<S>> extends true
-      ? unknown
-      : never
-    : never;
+export type ValibotFieldsOptions<S extends ObjectSchema> = FieldsOptions<ShapeOf<S>> &
+  EncodeOption<ShapeOf<S>>;
 
 const adapterFor = (encode: AnyFieldEncode | undefined): FieldSchemaAdapter<Schema> => ({
   describe,
@@ -67,22 +57,18 @@ const adapterFor = (encode: AnyFieldEncode | undefined): FieldSchemaAdapter<Sche
  */
 export function valibotFields<S extends ObjectSchema>(
   prefix: string,
-  schema: S & Spreadable<S>,
+  schema: S & SpreadableAsIs<ShapeOf<S>>,
   options: ValibotFieldsOptions<S> & { readonly default: v.InferOutput<S> },
 ): MMKVFieldsKey<v.InferOutput<S>, true, FieldKeys<ShapeOf<S>>>;
 export function valibotFields<S extends ObjectSchema>(
   prefix: string,
-  schema: S & Spreadable<S>,
+  schema: S & SpreadableAsIs<ShapeOf<S>>,
   ...options: OptionsArgument<ValibotFieldsOptions<S>>
 ): MMKVFieldsKey<v.InferOutput<S>, false, FieldKeys<ShapeOf<S>>>;
 export function valibotFields(
   prefix: string,
   schema: Schema,
-  options: FieldsKeyOptions & {
-    readonly default?: unknown;
-    readonly storage?: unknown;
-    readonly encode?: unknown;
-  } = {},
+  options: AnyFieldsKeyOptions & { readonly encode?: unknown } = {},
 ): MMKVFieldsKey<any, any, any> {
   const encode = options.encode as AnyFieldEncode | undefined;
   return createFieldsKey(prefix, schema, adapterFor(encode), options);

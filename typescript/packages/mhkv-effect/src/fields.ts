@@ -1,12 +1,12 @@
 import { Schema } from 'effect';
 import {
   createFieldsKey,
+  type AnyFieldsKeyOptions,
   type FieldKeys,
   type FieldSchemaAdapter,
-  type FieldsKeyOptions,
-  type FieldStorage,
+  type FieldsOptions,
   type MMKVFieldsKey,
-  type ObjectShape,
+  type Spreadable,
 } from 'mhkv-schema';
 import { describe } from './describe.js';
 import type { KeySchema } from './keys.js';
@@ -14,12 +14,7 @@ import type { SchemaShape } from './shape.js';
 
 type ShapeOf<S extends KeySchema> = SchemaShape<S, S['Encoded'], S['Type']>;
 
-export interface SchemaFieldsOptions<S extends KeySchema> extends FieldsKeyOptions {
-  readonly storage?: FieldStorage<ShapeOf<S>>;
-}
-
-/** Turns away a schema that is not that of an object with known fields. */
-type Spreadable<S extends KeySchema> = ShapeOf<S> extends ObjectShape<unknown> ? unknown : never;
+export type SchemaFieldsOptions<S extends KeySchema> = FieldsOptions<ShapeOf<S>>;
 
 const adapter: FieldSchemaAdapter<KeySchema> = {
   describe,
@@ -49,18 +44,18 @@ const adapter: FieldSchemaAdapter<KeySchema> = {
  */
 export function schemaFields<S extends KeySchema>(
   prefix: string,
-  schema: S & Spreadable<S>,
+  schema: S & Spreadable<ShapeOf<S>>,
   options: SchemaFieldsOptions<S> & { readonly default: S['Type'] },
 ): MMKVFieldsKey<S['Type'], true, FieldKeys<ShapeOf<S>>>;
 export function schemaFields<S extends KeySchema>(
   prefix: string,
-  schema: S & Spreadable<S>,
+  schema: S & Spreadable<ShapeOf<S>>,
   options?: SchemaFieldsOptions<S>,
 ): MMKVFieldsKey<S['Type'], false, FieldKeys<ShapeOf<S>>>;
 export function schemaFields(
   prefix: string,
   schema: KeySchema,
-  options?: FieldsKeyOptions & { readonly default?: unknown; readonly storage?: unknown },
+  options?: AnyFieldsKeyOptions,
 ): MMKVFieldsKey<any, any, any> {
   return createFieldsKey(prefix, schema, adapter, options);
 }

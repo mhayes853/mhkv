@@ -1,6 +1,8 @@
 export {
   createFieldsKey,
+  type AnyFieldsKeyOptions,
   type FieldsKeyOptions,
+  type FieldsOptions,
   type MMKVFieldsKey,
 } from './fields-key.js';
 
@@ -18,5 +20,9 @@ export {
   type FieldStorage,
   type IsStorable,
   type ObjectShape,
+  type PropertyOf,
+  type ShapeFrom,
+  type Spreadable,
+  type SpreadableAsIs,
   type ValueShape,
 } from './shape.js';
