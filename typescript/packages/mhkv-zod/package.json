@@ -23,6 +23,7 @@
     "zod": "^4.1.1"
   },
   "devDependencies": {
+    "mhkv-schema-tests": "0.1.0",
     "node-mhkv": "0.1.0",
     "zod": "^4.6.7"
   },

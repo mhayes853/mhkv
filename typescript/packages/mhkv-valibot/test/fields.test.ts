@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Key, KeyCodingError, type MMKVKey } from 'mhkv-core';
+import { Key, KeyCodingError } from 'mhkv-core';
+import { testFieldsAdapter } from 'mhkv-schema-tests';
 import { openTemporary } from 'node-mhkv';
 import * as v from 'valibot';
 import { valibotFields } from '../src/index.js';
-
-type Equal<A, B> =
-  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
-const isType = <_T extends true>(): void => {};
 
 const isoDate = v.pipe(
   v.string(),
@@ -15,96 +12,42 @@ const isoDate = v.pipe(
   v.transform((iso) => new Date(iso)),
 );
 const toIso = (date: Date): string => date.toISOString();
+const Inner = v.object({ a: v.number() });
 
-const Settings = v.object({
-  theme: v.optional(v.picklist(['light', 'dark'])),
-  fontSize: v.optional(v.pipe(v.number(), v.minValue(1)), 16),
-  sync: v.object({ isEnabled: v.boolean(), at: v.nullable(isoDate) }),
-  openedAt: isoDate,
-  tags: v.array(v.string()),
-  launches: v.bigint(),
-  icon: v.exactOptional(v.instance(Uint8Array)),
-  note: v.nullish(v.string()),
-});
-const settings = valibotFields('settings', Settings, {
-  encode: { openedAt: toIso, sync: { at: toIso } },
-});
+testFieldsAdapter(
+  valibotFields(
+    'settings',
+    v.object({
+      theme: v.optional(v.picklist(['light', 'dark'])),
+      fontSize: v.optional(v.pipe(v.number(), v.minValue(1)), 16),
+      sync: v.object({ isEnabled: v.boolean(), at: v.nullable(isoDate) }),
+      openedAt: isoDate,
+      tags: v.array(v.string()),
+      launches: v.bigint(),
+      icon: v.exactOptional(v.instance(Uint8Array)),
+      nickname: v.nullable(v.string()),
+      note: v.nullish(v.string()),
+      maybe: v.optional(Inner),
+      nothing: v.nullable(Inner),
+      either: v.nullish(Inner),
+    }),
+    { encode: { openedAt: toIso, sync: { at: toIso } } },
+  ),
+);
 
-const value: v.InferOutput<typeof Settings> = {
-  theme: 'dark',
-  fontSize: 14,
-  sync: { isEnabled: true, at: new Date(5) },
-  openedAt: new Date(7),
-  tags: ['a'],
-  launches: 3n,
-  icon: new Uint8Array([1]),
-  note: null,
-};
-
-test('each field is stored under its own key, in its own type', () => {
+test('an error has the ValiError, with the path to the field', () => {
   using store = openTemporary();
-  assert.equal(store.get(settings), undefined);
-  assert.equal(store.set(settings, value), true);
-  assert.equal(store.getString('settings.theme'), 'dark');
-  assert.equal(store.getDouble('settings.fontSize'), 14);
-  assert.equal(store.getBoolean('settings.sync.isEnabled'), true);
-  assert.equal(store.getString('settings.sync.at'), '1970-01-01T00:00:00.005Z');
-  assert.equal(store.getString('settings.openedAt'), '1970-01-01T00:00:00.007Z');
-  assert.equal(store.getString('settings.tags'), '["a"]');
-  assert.equal(store.getInt64('settings.launches'), 3n);
-  assert.deepEqual(store.getBytes('settings.icon'), new Uint8Array([1]));
-  assert.equal(store.getString('settings.note'), 'null');
-  assert.deepEqual(store.get(settings), value);
-
-  assert.equal(
-    store.update(settings, (s) => s && { ...s, theme: 'light', sync: { ...s.sync, at: null } }),
-    true,
-  );
-  assert.equal(store.contains('settings.sync.at'), false);
-  assert.deepEqual(store.get(settings), {
-    ...value,
-    theme: 'light',
-    sync: { isEnabled: true, at: null },
-  });
-  store.remove('settings.fontSize');
-  assert.equal(store.get(settings)?.fontSize, 16);
-});
-
-test('each field has a key of its own, with its encoder', () => {
-  using store = openTemporary();
-  const { fields } = settings;
-  assert.equal(store.get(fields.fontSize), 16);
-  assert.equal(store.get(fields.icon), undefined);
-  assert.equal(store.get(fields.sync.at), null);
-  store.set(fields.sync.at, new Date(9));
-  assert.equal(store.getString('settings.sync.at'), '1970-01-01T00:00:00.009Z');
-  store.update(fields.sync.at, () => null);
-  assert.equal(store.contains('settings.sync.at'), false);
-  store.set(fields.openedAt, new Date(1));
-  assert.deepEqual(store.get(fields.openedAt), new Date(1));
-
-  isType<Equal<typeof fields.theme, MMKVKey<'light' | 'dark', false, true>>>();
-  isType<Equal<typeof fields.fontSize, MMKVKey<number, true, true>>>();
-  isType<Equal<typeof fields.icon, MMKVKey<Uint8Array<ArrayBuffer>, false, true>>>();
-  isType<Equal<typeof fields.sync.at, MMKVKey<Date | null, true, true>>>();
-  isType<Equal<typeof fields.note, MMKVKey<string | null, false, true>>>();
-});
-
-test('nothing is written unless every field can be read again', () => {
-  using store = openTemporary();
-  store.set(settings, value);
-  assert.throws(
-    () => store.set(settings, { ...value, theme: 'light', fontSize: 0 }),
-    (error: unknown) =>
-      error instanceof KeyCodingError &&
-      error.operation === 'encode' &&
-      error.cause instanceof v.ValiError &&
-      v.getDotPath(error.cause.issues[0]) === 'fontSize',
-  );
-  assert.throws(() => store.set(settings.fields.fontSize, 0), KeyCodingError);
-  assert.deepEqual(store.get(settings), value);
-  store.remove('settings.tags');
-  assert.throws(() => store.get(settings), KeyCodingError);
+  const point = valibotFields('point', v.object({ x: v.pipe(v.number(), v.minValue(1)) }));
+  const isValiError = (error: unknown) => {
+    assert.ok(error instanceof KeyCodingError);
+    assert.ok(error.cause instanceof v.ValiError);
+    assert.equal(v.getDotPath(error.cause.issues[0]), 'x');
+    return true;
+  };
+  assert.throws(() => store.set(point, { x: 0 }), isValiError);
+  assert.throws(() => store.set(point.fields.x, 0), isValiError);
+  // @ts-expect-error The key of a field takes only what the field does.
+  assert.throws(() => store.set(point.fields.x, 'no'), KeyCodingError);
 });
 
 test('rules between fields are checked for the whole object only', () => {
@@ -121,14 +64,12 @@ test('rules between fields are checked for the whole object only', () => {
   assert.throws(() => store.get(range), /min is above max/);
 });
 
-test('nested objects, fallbacks and storage', () => {
+test('fallbacks, undefined, unions and transformed objects choose a storage', () => {
   using store = openTemporary();
   const nested = valibotFields(
     'n',
     v.object({
       count: v.number(),
-      maybe: v.optional(v.object({ a: v.number() })),
-      nothing: v.nullable(v.object({ a: v.number() })),
       caught: v.fallback(v.string(), 'fallback'),
       defined: v.undefinedable(v.string()),
       mixed: v.union([v.string(), v.number()]),
@@ -141,7 +82,6 @@ test('nested objects, fallbacks and storage', () => {
   );
   const stored = {
     count: 1,
-    nothing: null,
     caught: 'c',
     defined: undefined,
     mixed: 2,
@@ -153,8 +93,6 @@ test('nested objects, fallbacks and storage', () => {
   assert.deepEqual(store.get(nested), stored);
   store.remove('n.caught');
   assert.equal(store.get(nested)?.caught, 'fallback');
-  store.set(nested.fields.maybe.a, 3);
-  assert.deepEqual(store.get(nested)?.maybe, { a: 3 });
 });
 
 test('the types turn away what cannot be stored', () => {

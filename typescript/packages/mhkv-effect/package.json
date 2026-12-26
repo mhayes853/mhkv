@@ -27,8 +27,9 @@
     "effect": "^4.1.0"
   },
   "devDependencies": {
-    "node-mhkv": "0.1.0",
-    "effect": "^4.2.2"
+    "effect": "^4.2.2",
+    "mhkv-schema-tests": "0.1.0",
+    "node-mhkv": "0.1.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

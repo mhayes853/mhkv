@@ -23,6 +23,7 @@
     "valibot": "^1.0.0"
   },
   "devDependencies": {
+    "mhkv-schema-tests": "0.1.0",
     "node-mhkv": "0.1.0",
     "valibot": "^1.6.0"
   },

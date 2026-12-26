@@ -2,90 +2,74 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Effect, Exit, Option, Schema, SchemaTransformation, Stream } from 'effect';
 import { Key, KeyCodingError, type MMKVKey } from 'mhkv-core';
+import { testFieldsAdapter } from 'mhkv-schema-tests';
 import { openTemporary } from 'node-mhkv';
 import { CodingError, fromStore, schemaFields } from '../src/index.js';
 
-type Equal<A, B> =
-  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
-const isType = <_T extends true>(): void => {};
+const Inner = Schema.Struct({ a: Schema.Number });
+const FontSize = Schema.Number.check(Schema.isGreaterThan(0)).pipe(
+  Schema.withDecodingDefaultKey(Effect.succeed(16)),
+);
+
+testFieldsAdapter(
+  schemaFields(
+    'settings',
+    Schema.Struct({
+      theme: Schema.optionalKey(Schema.Literals(['light', 'dark'])),
+      fontSize: FontSize,
+      sync: Schema.Struct({ isEnabled: Schema.Boolean, at: Schema.NullOr(Schema.Date) }),
+      openedAt: Schema.Date,
+      tags: Schema.mutable(Schema.Array(Schema.String)),
+      launches: Schema.BigInt,
+      icon: Schema.optional(Schema.Uint8Array),
+      nickname: Schema.NullOr(Schema.String),
+      note: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      maybe: Schema.optionalKey(Inner),
+      nothing: Schema.NullOr(Inner),
+      either: Schema.optionalKey(Schema.NullOr(Inner)),
+    }),
+  ),
+);
 
 class Settings extends Schema.Class<Settings>('Settings')({
-  theme: Schema.optionalKey(Schema.Literals(['light', 'dark'])),
-  fontSize: Schema.Number.check(Schema.isGreaterThan(0)).pipe(
-    Schema.withDecodingDefaultKey(Effect.succeed(16)),
-  ),
-  sync: Schema.Struct({ isEnabled: Schema.Boolean, at: Schema.NullOr(Schema.Date) }),
-  openedAt: Schema.Date,
+  fontSize: FontSize,
+  sync: Schema.Struct({ isEnabled: Schema.Boolean }),
   tags: Schema.Array(Schema.String),
   scores: Schema.ReadonlyMap(Schema.String, Schema.Number),
   launches: Schema.BigInt,
-  icon: Schema.optional(Schema.Uint8Array),
   nickname: Schema.OptionFromNullOr(Schema.String),
-  note: Schema.optionalKey(Schema.NullOr(Schema.Date)),
+  editedAt: Schema.optionalKey(Schema.NullOr(Schema.Date)),
 }) {}
 const settings = schemaFields('settings', Settings);
 
 const value = new Settings({
-  theme: 'dark',
   fontSize: 14,
-  sync: { isEnabled: true, at: new Date(5) },
-  openedAt: new Date(7),
+  sync: { isEnabled: true },
   tags: ['a'],
   scores: new Map([['a', 1]]),
   launches: 3n,
-  icon: new Uint8Array([1]),
   nickname: Option.some('blob'),
-  note: null,
+  editedAt: new Date(5),
 });
 
-test('each field is stored under its own key, in its own type', () => {
+test('a class is read as an instance, with a Map and an Option', () => {
   using store = openTemporary();
-  assert.equal(store.get(settings), undefined);
   assert.equal(store.set(settings, value), true);
-  assert.equal(store.getString('settings.theme'), 'dark');
-  assert.equal(store.getDouble('settings.fontSize'), 14);
-  assert.equal(store.getBoolean('settings.sync.isEnabled'), true);
-  assert.equal(store.getString('settings.sync.at'), '1970-01-01T00:00:00.005Z');
-  assert.equal(store.getString('settings.openedAt'), '1970-01-01T00:00:00.007Z');
-  assert.equal(store.getString('settings.tags'), '["a"]');
   assert.equal(store.getString('settings.scores'), '[["a",1]]');
-  assert.equal(store.getInt64('settings.launches'), 3n);
-  assert.deepEqual(store.getBytes('settings.icon'), new Uint8Array([1]));
   assert.equal(store.getString('settings.nickname'), 'blob');
-  assert.equal(store.getString('settings.note'), 'null');
+  assert.equal(store.getString('settings.editedAt'), '"1970-01-01T00:00:00.005Z"');
   const read = store.get(settings);
   assert.ok(read instanceof Settings);
   assert.deepEqual(read, value);
 
-  store.remove('settings.fontSize');
-  store.remove('settings.nickname');
-  store.remove('settings.note');
-  assert.equal(store.get(settings)?.fontSize, 16);
-  assert.deepEqual(store.get(settings)?.nickname, Option.none());
-  assert.equal('note' in (store.get(settings) ?? {}), false);
-});
-
-test('each field has a key of its own', () => {
-  using store = openTemporary();
-  const { fields } = settings;
-  assert.equal(store.get(fields.theme), undefined);
-  assert.equal(store.get(fields.fontSize), 16);
-  assert.equal(store.get(fields.sync.at), null);
-  assert.deepEqual(store.get(fields.nickname), Option.none());
-  store.set(fields.nickname, Option.some('a'));
-  assert.equal(store.getString('settings.nickname'), 'a');
-  store.set(fields.nickname, Option.none());
+  // @ts-expect-error The key of a field takes only what the field does.
+  assert.throws(() => store.set(settings.fields.fontSize, 'no'), KeyCodingError);
+  const { nickname } = settings.fields;
+  nickname satisfies MMKVKey<Option.Option<string>, true, true>;
+  store.set(nickname, Option.none());
   assert.equal(store.contains('settings.nickname'), false);
-  store.set(fields.openedAt, new Date(1));
-  assert.deepEqual(store.get(fields.openedAt), new Date(1));
-  assert.throws(() => store.set(fields.fontSize, 0), KeyCodingError);
-
-  isType<Equal<typeof fields.theme, MMKVKey<'light' | 'dark', false, true>>>();
-  isType<Equal<typeof fields.fontSize, MMKVKey<number, true, true>>>();
-  isType<Equal<typeof fields.sync.at, MMKVKey<Date | null, true, true>>>();
-  isType<Equal<typeof fields.nickname, MMKVKey<Option.Option<string>, true, true>>>();
-  isType<Equal<typeof fields.icon, MMKVKey<Uint8Array<ArrayBufferLike>, false, true>>>();
-  isType<Equal<typeof fields.note, MMKVKey<Date | null, false, true>>>();
+  assert.deepEqual(store.get(nickname), Option.none());
+  assert.deepEqual(store.get(settings)?.nickname, Option.none());
 });
 
 test('an EffectStore reads and writes objects and their fields', async () => {
@@ -140,24 +124,20 @@ test('renamed fields are stored under their encoded names', () => {
   assert.equal(store.get(shapes)?.point.x, 4);
 });
 
-test('nested objects, defaults and storage', () => {
+test('defaults, undefined, unions and records choose a storage', () => {
   using store = openTemporary();
-  const Inner = Schema.Struct({ a: Schema.Number });
   const nested = schemaFields(
     'n',
     Schema.Struct({
       count: Schema.Number,
-      nothing: Schema.NullOr(Inner),
       filled: Inner.pipe(Schema.withDecodingDefaultKey(Effect.succeed({ a: 1 }))),
       defined: Schema.UndefinedOr(Schema.String),
       mixed: Schema.Union([Schema.String, Schema.Number]),
       record: Schema.Record(Schema.String, Schema.Number),
-      either: Schema.optional(Schema.NullOr(Inner)),
     }),
     {
       default: {
         count: 0,
-        nothing: null,
         filled: { a: 0 },
         defined: undefined,
         mixed: '',
@@ -169,16 +149,13 @@ test('nested objects, defaults and storage', () => {
   assert.equal(store.get(nested).count, 0);
   const stored = {
     count: 5,
-    nothing: null,
     filled: { a: 2 },
     defined: undefined,
     mixed: 'text',
     record: { z: NaN },
-    either: { a: 3 },
   };
   store.set(nested, stored);
   assert.equal(store.getInt32('n.count'), 5);
-  assert.equal(store.getString('n.either'), '{"a":3}');
   assert.deepEqual(store.get(nested), stored);
   store.remove('n.filled.a');
   assert.deepEqual(store.get(nested).filled, { a: 1 });
