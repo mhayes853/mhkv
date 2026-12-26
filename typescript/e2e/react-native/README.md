@@ -9,7 +9,7 @@ on iOS and Android (alongside the Swift↔`react-native-mmkv` interop app in [`E
 - All `mhkv.h` primitive types including `bigint` `int64`/`uint64` and `string[]`
 - Typed keys, `Key.json` with Standard Schema validation, and atomic `update()`
 - Zod, Valibot and Effect schemas as keys, and objects stored with a key for each field
-- Zustand persistence, synchronous hydration and removal over JSI
+- Zustand live typed stores, batched updates, removal and synchronous persist hydration over JSI
 - Jotai JSON storage, locked typed updates and snapshots over JSI
 - Effect snapshots, synchronous atoms and Reactivity invalidation from one batch
 - `withExclusiveLock()` batching and `close()`-inside-lock safety
