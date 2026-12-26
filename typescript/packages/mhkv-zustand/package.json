@@ -1,7 +1,7 @@
 {
   "name": "mhkv-zustand",
   "version": "0.1.0",
-  "description": "Synchronous MMKV storage for Zustand persist on any mhkv backend.",
+  "description": "Live typed MMKV stores and synchronous storage for Zustand persist on any mhkv backend.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
