@@ -1,0 +1,5 @@
+Package {
+    name: "example"
+    entry: "example.main"
+    deps: [Dep { name: "mhkv", allow_ffi: true }]
+}

@@ -1,0 +1,209 @@
+/// An open store.
+namespace mhkv
+
+/// Usable from any task: `fork`, `all`, `race` and `par_for` can all borrow one. It has one owner,
+/// who must [[Store.release]] it. Stores opened over the same files share their contents.
+pub struct Store {
+    /// Never written again. An atomic because a type that holds one is shared but not copied.
+    priv handle: Atomic<u64>
+    /// Names the files, which are what a lock belongs to.
+    priv identity: u64
+}
+
+priv fn raw_store(store: Store) -> Handle { Handle { raw: store.handle.load(.Relaxed) } }
+
+pub fn Store.open(config: Config) -> Store needs { Native } fails { Error } {
+    check_abi()?
+    provide { std.mem.Arena } {
+        let raw = raw_config(config)?
+        defer destroy(move raw)
+        let out = StoreSlot { raw: 0 }
+        check(Native.store_open(raw, mut out))?
+        Store { handle: Atomic.new(out.raw), identity: Native.identity(c_path(config.directory)?, c_path(config.id)?) }
+    }
+}
+/// Opens a store in a new temporary directory, for tests.
+pub fn Store.open_temporary() -> Store needs { Native } fails { Error } { Store.open(Config.temporary())? }
+
+/// Frees the handle. The store's files stay open until [[Store.close]].
+pub fn Store.release(move store: Store) needs { Native } { Native.store_destroy(raw_store(store)) }
+
+/// Closes the store's files, for every store open over them. A closed store reads nothing and
+/// writes nothing. Closing it again does nothing. Fails `Locked` inside [[Store.with_lock]].
+pub fn Store.close(mut store: Store) needs { Native } fails { Error } {
+    if Native.lock_is_held(store.identity) { fail Error.Locked }
+    Native.store_close(raw_store(store))
+}
+pub fn Store.is_closed(store: Store) -> bool needs { Native } { Native.store_is_closed(raw_store(store)) }
+
+// Values
+
+/// `.None` when `key` has no value, or not one of this type.
+pub fn Store.get<T: Value>(store: Store, key: str) -> Option<T> needs { Native } {
+    T.from_stored(read(store, key, T.kind())?)
+}
+
+/// Whether the value was stored. It is not when the key is empty, the store is read-only, suspended
+/// or closed, the value is over the size limit, or a string contains U+0000.
+pub fn Store.set<T: Value>(store: Store, key: str, value: T, expiry: Expiry = .StoreDefault) -> bool needs { Native } {
+    write(store, key, T.to_stored(value), expiry)
+}
+
+/// Reads a value and writes what `change` makes of it, with nothing in between.
+pub fn Store.update<T: Value>(store: Store, key: str, expiry: Expiry = .StoreDefault, change: (Option<T>) -> T fails E) -> bool needs { Native } fails E {
+    store.with_lock() {
+        let old = store.get<T>(key)
+        store.set(key, change(old)?, expiry)
+    }? ?? false
+}
+
+/// [[Store.set]] for bytes that are borrowed.
+pub fn Store.set_bytes(store: Store, key: str, bytes: [u8], expiry: Expiry = .StoreDefault) -> bool needs { Native } {
+    provide { std.mem.Arena } { Native.store_set_bytes(raw_store(store), c_text(key) ?? return false, bytes, raw_expiry(expiry)) }
+}
+
+/// Reads bytes into `buffer`, which keeps its memory from one read to the next, and returns whether
+/// there were any.
+pub fn Store.get_into(store: Store, key: str, mut buffer: std.bytes.Bytes) -> bool needs { Native } {
+    provide { std.mem.Arena } {
+        let name = c_text(key) ?? return false
+        fill(mut buffer, 0) { mut bytes, mut size => Native.store_get_bytes(raw_store(store), name, mut bytes, mut size) }
+    }
+}
+
+/// Reads bytes through `decode`, for a format of your choosing.
+pub fn Store.get_with<T: ?Discard>(store: Store, key: str, decode: ([u8]) -> T fails E) -> Option<T> needs { Native } fails E {
+    match store.get<Vec<u8>>(key) { .Some(bytes) => .Some(decode(bytes)?), .None => .None }
+}
+
+/// The size in bytes of a string or bytes, without reading them.
+pub fn Store.value_size(store: Store, key: str) -> Option<u64> needs { Native } {
+    provide { std.mem.Arena } {
+        let size = std.ffi.CSize.from_u64(0)
+        if Native.store_value_size(raw_store(store), c_text(key)?, mut size) { .Some(size.to_u64()) } else { .None }
+    }
+}
+
+// JSON
+
+/// Fails `std.json.Bad` when what is stored is not a `T`.
+pub fn Store.get_json<T: std.Json>(store: Store, key: str) -> Option<T> needs { Native } fails { std.json.Bad } {
+    match store.get<str>(key) { .Some(text) => .Some(std.json.decode<T>(text)?), .None => .None }
+}
+pub fn Store.set_json<T: std.Json>(store: Store, key: str, value: T, expiry: Expiry = .StoreDefault) -> bool needs { Native } {
+    write(store, key, .Text(std.json.encode(value)), expiry)
+}
+
+// Keys
+
+pub fn Store.contains(store: Store, key: str) -> bool needs { Native } {
+    provide { std.mem.Arena } { Native.store_contains(raw_store(store), c_text(key) ?? return false) }
+}
+pub fn Store.len(store: Store) -> u64 needs { Native } { Native.store_count(raw_store(store)).to_u64() }
+pub fn Store.is_empty(store: Store) -> bool needs { Native } { store.len() == 0 }
+
+/// Every key, in no particular order.
+pub fn Store.keys(store: Store) -> Vec<str> needs { Native } {
+    let count = std.ffi.CSize.from_u64(0)
+    read_list() { mut buffer, mut size => Native.store_keys(raw_store(store), mut buffer, mut size, mut count); true } ?? []
+}
+/// `prefix`, if it has a value, and every key that starts with `prefix` and then `separator`.
+pub fn Store.keys_under(store: Store, prefix: str, separator: str = ".") -> Vec<str> needs { Native } {
+    provide { std.mem.Arena } {
+        let under = c_text(prefix) ?? return []
+        let by = c_text(separator) ?? return []
+        let count = std.ffi.CSize.from_u64(0)
+        read_list() { mut buffer, mut size => Native.store_keys_under(raw_store(store), under, by, mut buffer, mut size, mut count); true } ?? []
+    }
+}
+
+/// Whether there was a value to remove.
+pub fn Store.remove(store: Store, key: str) -> bool needs { Native } {
+    provide { std.mem.Arena } { Native.store_remove(raw_store(store), c_text(key) ?? return false) }
+}
+/// Removes `keys` as one change.
+pub fn Store.remove_many(store: Store, keys: [str]) needs { Native } {
+    let packed = std.bytes.Bytes.new()
+    // No store has a key that contains U+0000.
+    for key in keys { if !key.contains("\0") { packed.push_str(key); packed.push_byte(0) } }
+    Native.store_remove_many(raw_store(store), packed.view_of())
+}
+/// Removes what [[Store.keys_under]] returns, as one change.
+pub fn Store.remove_under(store: Store, prefix: str, separator: str = ".") needs { Native } {
+    provide { std.mem.Arena } {
+        let under = c_text(prefix) ?? return
+        let by = c_text(separator) ?? return
+        Native.store_remove_under(raw_store(store), under, by)
+    }
+}
+
+/// What becomes of the space of a store that is emptied. Keep it for what is written again soon.
+@derive(Copy, Eq, Hash, Show)
+pub enum Capacity { Release, Keep }
+
+/// Removes everything.
+pub fn Store.remove_all(store: Store, capacity: Capacity = .Release) needs { Native } { Native.store_remove_all(raw_store(store), capacity == .Keep) }
+/// Copies everything in `source` into this store, and returns how many keys that was.
+pub fn Store.import_all(store: Store, source: Store) -> u64 needs { Native } { Native.store_import_all(raw_store(store), raw_store(source)).to_u64() }
+
+// Exclusive access
+
+/// Runs `body` with nothing else reading or writing the store, here or in another process.
+/// `.None` means the store is suspended or closed, and `body` did not run. What `body` changes is
+/// one change to whoever listens. A lock can be taken inside another.
+pub fn Store.with_lock<R: ?Discard>(store: Store, body: () -> R from { body } fails E) -> Option<R> needs { Native } fails E {
+    if !Native.store_lock_exclusive(raw_store(store)) { return .None }
+    Native.lock_entered(store.identity)
+    defer unlock(store)
+    .Some(body()?)
+}
+priv fn unlock(store: Store) needs { Native } {
+    Native.lock_left(store.identity)
+    let gave_up = Native.store_unlock_exclusive(raw_store(store))
+    // Otherwise the block ended on another thread than it began on.
+    assert gave_up
+}
+
+// Suspension
+
+/// Turns operations away, and returns once nothing holds the store's file lock. For an iOS app that
+/// is about to stop running. Fails `Locked` inside [[Store.with_lock]].
+pub fn Store.suspend(store: Store) needs { Native } fails { Error } {
+    if Native.lock_is_held(store.identity) { fail Error.Locked }
+    Native.store_suspend(raw_store(store))
+}
+pub fn Store.resume(store: Store) needs { Native } { Native.store_resume(raw_store(store)) }
+pub fn Store.is_suspended(store: Store) -> bool needs { Native } { Native.store_is_suspended(raw_store(store)) }
+
+// Maintenance
+
+/// The size of the store's file.
+pub fn Store.byte_size(store: Store) -> u64 needs { Native } { Native.store_byte_size(raw_store(store)).to_u64() }
+/// How much of the file holds data.
+pub fn Store.used_byte_size(store: Store) -> u64 needs { Native } { Native.store_used_byte_size(raw_store(store)).to_u64() }
+/// Rewrites the file without the space of removed and overwritten values.
+pub fn Store.trim(store: Store) needs { Native } { Native.store_trim(raw_store(store)) }
+/// Lets go of the store's memory until it is next used.
+pub fn Store.release_memory(store: Store) needs { Native } { Native.store_release_memory(raw_store(store)) }
+/// Waits until everything is on disk, which only a loss of power makes a difference to.
+pub fn Store.sync(store: Store) needs { Native } fails { Error } { check(Native.store_sync(raw_store(store)))? }
+pub fn Store.is_expiry_enabled(store: Store) -> bool needs { Native } { Native.store_is_expiry_enabled(raw_store(store)) }
+/// Returns the file to the format without expiries, which react-native-mmkv reads.
+pub fn Store.disable_expiry(store: Store) needs { Native } fails { Error } { check(Native.store_disable_expiry(raw_store(store)))? }
+/// Encrypts the store again, or decrypts it with `.None`.
+pub fn Store.rekey(store: Store, encryption: Encryption) needs { Native } fails { Error } {
+    let (cipher, key) = raw_cipher(encryption)
+    check(Native.store_rekey(raw_store(store), cipher, key))?
+}
+/// Copies the store's files into the directory `backup`.
+pub fn Store.back_up(store: Store, backup: str) needs { Native } fails { Error } {
+    provide { std.mem.Arena } { check(Native.store_back_up(raw_store(store), c_path(backup)?))? }
+}
+/// Replaces the store's contents with those of its copy in `backup`, and returns whether it had one.
+pub fn Store.restore(store: Store, backup: str) -> bool needs { Native } fails { Error } {
+    provide { std.mem.Arena } {
+        let restored = false
+        check(Native.store_restore(raw_store(store), c_path(backup)?, mut restored))?
+        restored
+    }
+}

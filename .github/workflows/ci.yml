@@ -186,3 +186,77 @@ jobs:
           swift-build-flags: --traits Sharing,Logging,UUIDV7,Tagged,Foundation
           build-tests: false
           run-tests: false
+
+  # The Blood binding, linked with libmhkv.a, with stores that Swift and Blood read from each other.
+  blood-linux:
+    name: Blood (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.3.3
+    env:
+      # The program is run again on another machine, whose CPU may be older.
+      BLOOD_CPU: generic
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install zlib, binutils and curl
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends zlib1g-dev binutils curl ca-certificates
+
+      # The version that blood/workspace.blood pins. The installer checks what it downloads
+      # against the checksums of the release.
+      - name: Install Blood
+        run: |
+          curl -fsSL https://github.com/anomalyco/blood/raw/v0.0.22/tools/install/install.sh -o "$RUNNER_TEMP/install-blood.sh"
+          echo "1ea6e84a721766502bac2cdcb22c96eb5157e161f321ef13d95f656d68ffc6cd  $RUNNER_TEMP/install-blood.sh" | sha256sum --check
+          sh "$RUNNER_TEMP/install-blood.sh" --version 0.0.22
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Test, with Swift interop
+        run: blood/test.sh --interop
+        env:
+          MHKV_EXAMPLE_OUTPUT: mhkv-blood-example
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blood-example-linux
+          path: blood/mhkv-blood-example
+          if-no-files-found: error
+
+  blood-macos:
+    name: Blood (macOS)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      # As on Linux.
+      - name: Install Blood
+        run: |
+          curl -fsSL https://github.com/anomalyco/blood/raw/v0.0.22/tools/install/install.sh -o "$RUNNER_TEMP/install-blood.sh"
+          echo "1ea6e84a721766502bac2cdcb22c96eb5157e161f321ef13d95f656d68ffc6cd  $RUNNER_TEMP/install-blood.sh" | shasum -a 256 --check
+          sh "$RUNNER_TEMP/install-blood.sh" --version 0.0.22
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Test, with Swift interop
+        run: blood/test.sh --interop
+
+  # The library carries the Swift runtime, so a program runs where Swift was never installed.
+  blood-binary-linux:
+    name: Blood binary (Linux without Swift)
+    needs: blood-linux
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: blood-example-linux
+
+      - name: Run the example
+        run: |
+          chmod +x mhkv-blood-example
+          MHKV_DIR="$PWD/stores" ./mhkv-blood-example | tee output
+          grep -q "^blob 0.75 " output

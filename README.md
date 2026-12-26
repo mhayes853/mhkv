@@ -1254,7 +1254,8 @@ header documents each of them. Starting with ABI version 4, `mhkv_store_open` re
 A binding in another language uses the same interface as one library.
 [`Scripts/build-c-library.sh`](Scripts/build-c-library.sh) builds it as a shared library to load
 at run time, or with `--static` as a static library to link into the binding's own binary.
-[`BINDINGS.md`](BINDINGS.md) says what a binding provides.
+[`BINDINGS.md`](BINDINGS.md) says what a binding provides, and [`blood`](blood) holds the binding for
+Blood.
 
 ```c
 #include "mhkv.h"

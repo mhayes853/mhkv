@@ -1,0 +1,161 @@
+/// The types a store reads and writes.
+namespace mhkv
+
+/// How a value is laid out. A store's file records no types, so a key is read as the type it was
+/// written as.
+@derive(Copy, Eq, Hash, Show)
+pub enum Kind { Bool, I32, U32, I64, U64, F32, F64, Text, Bytes, Texts }
+
+/// One value, as a store holds it.
+@derive(Eq, Show)
+pub enum Stored {
+    Bool(bool), I32(i32), U32(u32), I64(i64), U64(u64), F32(f32), F64(f64),
+    Text(str), Bytes(Vec<u8>), Texts(Vec<str>),
+}
+
+/// A type that a store can hold. Implement it for a type of your own to choose how it is stored.
+pub trait Value {
+    /// What to read before [[Value.from_stored]].
+    fn kind() -> Kind
+    /// `.None` when what was stored is not a value of this type.
+    fn from_stored(move stored: Stored) -> Option<Self>
+    fn to_stored(value: Self) -> Stored
+}
+
+/// An integer stored as a double, which is the only number JavaScript reads.
+@derive(Copy, Eq, Hash, Show)
+pub struct Number { priv value: i64 }
+/// `.None` beyond 2^53 either way, where a double cannot hold every integer.
+pub fn Number.from_i64(value: i64) -> Option<Number> { if value >= -JS_LIMIT && value <= JS_LIMIT { .Some(Number { value }) } else { .None } }
+pub fn Number.to_i64(number: Number) -> i64 { number.value }
+
+impl Value for bool {
+    fn kind() -> Kind { .Bool }
+    fn from_stored(move stored: Stored) -> Option<bool> { match move stored { .Bool(value) => .Some(move value), _ => .None } }
+    fn to_stored(value: bool) -> Stored { .Bool(value) }
+}
+impl Value for i32 {
+    fn kind() -> Kind { .I32 }
+    fn from_stored(move stored: Stored) -> Option<i32> { match move stored { .I32(value) => .Some(move value), _ => .None } }
+    fn to_stored(value: i32) -> Stored { .I32(value) }
+}
+impl Value for u32 {
+    fn kind() -> Kind { .U32 }
+    fn from_stored(move stored: Stored) -> Option<u32> { match move stored { .U32(value) => .Some(move value), _ => .None } }
+    fn to_stored(value: u32) -> Stored { .U32(value) }
+}
+impl Value for i64 {
+    fn kind() -> Kind { .I64 }
+    fn from_stored(move stored: Stored) -> Option<i64> { match move stored { .I64(value) => .Some(move value), _ => .None } }
+    fn to_stored(value: i64) -> Stored { .I64(value) }
+}
+impl Value for u64 {
+    fn kind() -> Kind { .U64 }
+    fn from_stored(move stored: Stored) -> Option<u64> { match move stored { .U64(value) => .Some(move value), _ => .None } }
+    fn to_stored(value: u64) -> Stored { .U64(value) }
+}
+impl Value for f32 {
+    fn kind() -> Kind { .F32 }
+    fn from_stored(move stored: Stored) -> Option<f32> { match move stored { .F32(value) => .Some(move value), _ => .None } }
+    fn to_stored(value: f32) -> Stored { .F32(value) }
+}
+impl Value for f64 {
+    fn kind() -> Kind { .F64 }
+    fn from_stored(move stored: Stored) -> Option<f64> { match move stored { .F64(value) => .Some(move value), _ => .None } }
+    fn to_stored(value: f64) -> Stored { .F64(value) }
+}
+impl Value for str {
+    fn kind() -> Kind { .Text }
+    fn from_stored(move stored: Stored) -> Option<str> { match move stored { .Text(value) => .Some(move value), _ => .None } }
+    fn to_stored(value: str) -> Stored { .Text(value.clone()) }
+}
+impl Value for Vec<u8> {
+    fn kind() -> Kind { .Bytes }
+    fn from_stored(move stored: Stored) -> Option<Vec<u8>> { match move stored { .Bytes(value) => .Some(move value), _ => .None } }
+    fn to_stored(value: Vec<u8>) -> Stored { .Bytes(value.clone()) }
+}
+impl Value for Vec<str> {
+    fn kind() -> Kind { .Texts }
+    fn from_stored(move stored: Stored) -> Option<Vec<str>> { match move stored { .Texts(value) => .Some(move value), _ => .None } }
+    fn to_stored(value: Vec<str>) -> Stored { .Texts(value.clone()) }
+}
+
+priv const JS_LIMIT: i64 = 9007199254740992
+impl Value for Number {
+    fn kind() -> Kind { .F64 }
+    fn from_stored(move stored: Stored) -> Option<Number> {
+        match move stored {
+            .F64(x) => if x.to_i64().to_f64() == x { Number.from_i64(x.to_i64()) } else { .None }
+            _ => .None
+        }
+    }
+    fn to_stored(number: Number) -> Stored { .F64(number.value.to_f64()) }
+}
+
+/// Stored as an ISO 8601 string with milliseconds, such as `"2026-11-21T08:30:00.000Z"`, which is
+/// what JavaScript's `toISOString()` writes. Anything finer than a millisecond is lost.
+impl Value for std.time.Timestamp {
+    fn kind() -> Kind { .Text }
+    fn from_stored(move stored: Stored) -> Option<std.time.Timestamp> {
+        match stored { .Text(text) => .Some(std.time.parse_rfc3339(text) catch { _ => return .None }), _ => .None }
+    }
+    fn to_stored(moment: std.time.Timestamp) -> Stored {
+        let nanos = std.time.format_civil(std.time.utc(moment), "%FT%T.%N")
+        .Text("${nanos[0..nanos.len - 6]}Z")
+    }
+}
+
+/// Stored as its text in uppercase, and read in either case.
+impl Value for std.Uuid {
+    fn kind() -> Kind { .Text }
+    fn from_stored(move stored: Stored) -> Option<std.Uuid> {
+        match stored { .Text(text) => .Some(std.Uuid.parse(text) catch { _ => return .None }), _ => .None }
+    }
+    fn to_stored(id: std.Uuid) -> Stored { .Text(std.text.ascii_upper_str("$id")) }
+}
+
+priv fn read(store: Store, key: str, kind: Kind) -> Option<Stored> needs { Native } {
+    let handle = raw_store(store)
+    provide { std.mem.Arena } {
+        let name = c_text(key)?
+        match kind {
+            .Bool => { let out = false; if Native.store_get_bool(handle, name, mut out) { .Some(.Bool(out)) } else { .None } }
+            .I32 => { let out = 0i32; if Native.store_get_int32(handle, name, mut out) { .Some(.I32(out)) } else { .None } }
+            .U32 => { let out = 0u32; if Native.store_get_uint32(handle, name, mut out) { .Some(.U32(out)) } else { .None } }
+            .I64 => { let out = 0i64; if Native.store_get_int64(handle, name, mut out) { .Some(.I64(out)) } else { .None } }
+            .U64 => { let out = 0u64; if Native.store_get_uint64(handle, name, mut out) { .Some(.U64(out)) } else { .None } }
+            .F32 => { let out = 0.0f32; if Native.store_get_float(handle, name, mut out) { .Some(.F32(out)) } else { .None } }
+            .F64 => { let out = 0.0f64; if Native.store_get_double(handle, name, mut out) { .Some(.F64(out)) } else { .None } }
+            .Text => .Some(.Text(read_text() { mut buffer, mut size => Native.store_get_string(handle, name, mut buffer, mut size) }?))
+            .Bytes => {
+                let bytes = std.bytes.Bytes.zeroed(256)
+                let found = fill(mut bytes, 0) { mut buffer, mut size => Native.store_get_bytes(handle, name, mut buffer, mut size) }
+                if found { .Some(.Bytes(std.bytes.Bytes.into_vec(move bytes))) } else { .None }
+            }
+            .Texts => {
+                let count = std.ffi.CSize.from_u64(0)
+                .Some(.Texts(read_list() { mut buffer, mut size => Native.store_get_strings(handle, name, mut buffer, mut size, mut count) }?))
+            }
+        }
+    }
+}
+
+priv fn write(store: Store, key: str, stored: Stored, expiry: Expiry) -> bool needs { Native } {
+    let handle = raw_store(store)
+    let until = raw_expiry(expiry)
+    provide { std.mem.Arena } {
+        let name = c_text(key) ?? return false
+        match stored {
+            .Bool(value) => Native.store_set_bool(handle, name, value, until)
+            .I32(value) => Native.store_set_int32(handle, name, value, until)
+            .U32(value) => Native.store_set_uint32(handle, name, value, until)
+            .I64(value) => Native.store_set_int64(handle, name, value, until)
+            .U64(value) => Native.store_set_uint64(handle, name, value, until)
+            .F32(value) => Native.store_set_float(handle, name, value, until)
+            .F64(value) => Native.store_set_double(handle, name, value, until)
+            .Text(text) => Native.store_set_string(handle, name, c_text(text) ?? return false, until)
+            .Bytes(bytes) => Native.store_set_bytes(handle, name, bytes, until)
+            .Texts(list) => { let packed = pack(list) ?? return false; Native.store_set_strings(handle, name, packed.view_of(), until) }
+        }
+    }
+}
