@@ -4,7 +4,7 @@ import {
   describeValues,
   distinguishesNull,
   type FieldDescription,
-} from 'mhkv-core';
+} from 'mhkv-schema';
 import type { KeySchema } from './keys.js';
 import { objectFields } from './object-fields.js';
 

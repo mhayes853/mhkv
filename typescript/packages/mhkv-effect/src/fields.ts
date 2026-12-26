@@ -7,7 +7,7 @@ import {
   type FieldStorage,
   type MMKVFieldsKey,
   type ObjectShape,
-} from 'mhkv-core';
+} from 'mhkv-schema';
 import { describe } from './describe.js';
 import type { KeySchema } from './keys.js';
 import type { SchemaShape } from './shape.js';

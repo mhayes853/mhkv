@@ -15,6 +15,9 @@
     "dist",
     "README.md"
   ],
+  "dependencies": {
+    "mhkv-schema": "0.1.0"
+  },
   "peerDependencies": {
     "mhkv-core": "0.1.0",
     "valibot": "^1.0.0"

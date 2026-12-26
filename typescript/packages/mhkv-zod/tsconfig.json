@@ -6,7 +6,8 @@
     "composite": true
   },
   "references": [
-    { "path": "../mhkv-core" }
+    { "path": "../mhkv-core" },
+    { "path": "../mhkv-schema" }
   ],
   "include": ["src/**/*.ts"]
 }

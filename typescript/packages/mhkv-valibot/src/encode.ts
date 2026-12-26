@@ -1,4 +1,4 @@
-import type { ObjectShape, ValueShape } from 'mhkv-core';
+import type { ObjectShape, ValueShape } from 'mhkv-schema';
 import { describe } from './describe.js';
 import type { Schema } from './schema.js';
 

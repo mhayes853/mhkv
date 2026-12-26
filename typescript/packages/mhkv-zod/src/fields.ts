@@ -7,7 +7,7 @@ import {
   type IsStorable,
   type MMKVFieldsKey,
   type ObjectShape,
-} from 'mhkv-core';
+} from 'mhkv-schema';
 import * as z from 'zod/v4/core';
 import { zodCoding } from './coding.js';
 import { describe } from './describe.js';

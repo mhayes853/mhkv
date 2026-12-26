@@ -1,5 +1,5 @@
 import type { Schema } from 'effect';
-import type { ObjectShape, ValueShape } from 'mhkv-core';
+import type { ObjectShape, ValueShape } from 'mhkv-schema';
 
 /**
  * The fields of the struct or class inside of `S`. A `decodeTo` is taken to be a renaming, which is

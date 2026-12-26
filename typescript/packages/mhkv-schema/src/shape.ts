@@ -1,5 +1,4 @@
-import type { IsJson } from '../json.js';
-import type { KeyTarget, MMKVKey } from '../keys.js';
+import type { IsJson, KeyTarget, MMKVKey } from 'mhkv-core';
 
 /**
  * The shape of an object that is spread over keys, worked out from the types of a schema library. It

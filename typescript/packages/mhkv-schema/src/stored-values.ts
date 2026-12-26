@@ -1,11 +1,5 @@
-import {
-  KEY_READ,
-  KEY_WRITE,
-  type KeyReader,
-  type KeyValueWriter,
-  type PlainKey,
-  type WriteOptions,
-} from '../keys.js';
+import type { PlainKey, WriteOptions } from 'mhkv-core';
+import { KEY_READ, KEY_WRITE, type KeyReader, type KeyValueWriter } from 'mhkv-core/keys';
 
 /** What some of the keys of a store hold, by name. A key that is not in it has no value. */
 export type StoredValues = Map<string, unknown>;

@@ -7,7 +7,7 @@ import {
   type IsStorable,
   type MMKVFieldsKey,
   type ObjectShape,
-} from 'mhkv-core';
+} from 'mhkv-schema';
 import * as v from 'valibot';
 import { describe } from './describe.js';
 import {

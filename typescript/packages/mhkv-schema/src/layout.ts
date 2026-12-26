@@ -1,5 +1,5 @@
-import { coding, type ValueCoding } from '../coding.js';
-import { encodeFor, type PlainKey } from '../keys.js';
+import type { PlainKey, ValueCoding } from 'mhkv-core';
+import { coding, encodeFor } from 'mhkv-core/keys';
 import type { StoredValues } from './stored-values.js';
 
 /** An object in the form its schema encodes it to. */

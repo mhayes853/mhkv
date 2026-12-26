@@ -77,4 +77,5 @@ stored, and what happens when some are missing. `default`, `separator` and `stor
 - A one-way `.transform()` makes every write throw, since Zod cannot undo it. So does asynchronous
   validation, since reads and writes are synchronous.
 
-`zodCoding(schema)` gives the `encode` and `decode` pair alone, for `Key.coded` and `Key.json`.
+`zodCoding(schema)` gives the `encode` and `decode` pair alone, for `createValueKey`, `Key.coded` and
+`Key.json`.

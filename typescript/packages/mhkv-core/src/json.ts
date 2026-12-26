@@ -59,16 +59,22 @@ function parseJson<T>(raw: string, options: AnyJsonOptions<T> | undefined): T {
   return options?.decode ? options.decode(json) : (json as T);
 }
 
+/** `JSON.stringify`, which throws for a value that JSON has nothing for, such as `undefined`. */
+export function stringifyJson(value: unknown, replacer?: AnyJsonOptions<unknown>['replacer']): string {
+  const raw = JSON.stringify(value, replacer);
+  if (raw === undefined) {
+    throw new TypeError('Value cannot be serialized as JSON (JSON.stringify returned undefined)');
+  }
+  return raw;
+}
+
 export function decodeJson<T>(key: string, raw: string, options?: AnyJsonOptions<T>): T {
   return coding(key, 'decode', () => parseJson(raw, options));
 }
 
 export function encodeJson<T>(key: string, value: T, options?: AnyJsonOptions<T>): string {
   return coding(key, 'encode', () => {
-    const raw = JSON.stringify(options?.encode ? options.encode(value) : value, options?.replacer);
-    if (raw === undefined) {
-      throw new TypeError('Value cannot be serialized as JSON (JSON.stringify returned undefined)');
-    }
+    const raw = stringifyJson(options?.encode ? options.encode(value) : value, options?.replacer);
     // Checks what a read would, so that nothing is stored that cannot be read.
     if (options?.schema || options?.decode) parseJson(raw, options);
     return raw;

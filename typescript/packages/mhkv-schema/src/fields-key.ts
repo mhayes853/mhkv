@@ -1,5 +1,5 @@
-import { coding, type ValueCoding } from '../coding.js';
-import { KEY_FIELDS, KEY_READ, KEY_WRITE, type MMKVKey } from '../keys.js';
+import type { MMKVKey, ValueCoding } from 'mhkv-core';
+import { coding, KEY_FIELDS, KEY_READ, KEY_WRITE } from 'mhkv-core/keys';
 import type { FieldSchemaAdapter } from './description.js';
 import { LayoutBuilder, type AnyFieldStorage } from './layout-builder.js';
 import { ObjectLayout, type EncodedObject, type LayoutField } from './layout.js';

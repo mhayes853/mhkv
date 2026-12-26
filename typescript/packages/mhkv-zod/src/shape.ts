@@ -1,4 +1,4 @@
-import type { ObjectShape, ValueShape } from 'mhkv-core';
+import type { ObjectShape, ValueShape } from 'mhkv-schema';
 import type * as z from 'zod/v4/core';
 
 /** The definitions of schemas that wrap another, and take and give the values that it does. */

@@ -12,6 +12,7 @@
     "react-native": "0.88.1",
     "react-native-mhkv": "file:../../packages/react-native-mhkv",
     "mhkv-core": "file:../../packages/mhkv-core",
+    "mhkv-schema": "file:../../packages/mhkv-schema",
     "mhkv-zod": "file:../../packages/mhkv-zod",
     "mhkv-valibot": "file:../../packages/mhkv-valibot",
     "mhkv-effect": "file:../../packages/mhkv-effect",

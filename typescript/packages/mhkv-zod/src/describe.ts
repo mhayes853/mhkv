@@ -3,7 +3,7 @@ import {
   describeValues,
   type FieldDescription,
   type FieldKind,
-} from 'mhkv-core';
+} from 'mhkv-schema';
 import type * as z from 'zod/v4/core';
 
 type Description = FieldDescription<z.$ZodType>;

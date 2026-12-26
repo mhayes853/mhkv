@@ -3,7 +3,7 @@ import {
   describeValues,
   type FieldDescription,
   type FieldKind,
-} from 'mhkv-core';
+} from 'mhkv-schema';
 import type { Schema } from './schema.js';
 
 type Description = FieldDescription<Schema>;

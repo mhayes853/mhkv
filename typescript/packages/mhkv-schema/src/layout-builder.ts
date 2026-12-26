@@ -1,5 +1,5 @@
-import type { ValueCoding } from '../coding.js';
-import { Key, type PlainKey } from '../keys.js';
+import { Key, type PlainKey, type ValueCoding } from 'mhkv-core';
+import { stringifyJson } from 'mhkv-core/keys';
 import {
   distinguishesNull,
   type FieldDescription,
@@ -25,11 +25,7 @@ const STORAGE: Readonly<Record<FieldKind, StorageFactory>> = {
 };
 
 const JSON_CODING: ValueCoding<unknown, string> = {
-  encode(value) {
-    const json = JSON.stringify(value);
-    if (json === undefined) throw new TypeError('The value cannot be serialized as JSON');
-    return json;
-  },
+  encode: (value) => stringifyJson(value),
   decode: (json) => JSON.parse(json),
 };
 

@@ -1,4 +1,4 @@
-import type { ValueCoding } from '../coding.js';
+import type { ValueCoding } from 'mhkv-core';
 
 /** How a field is stored: in the type of a plain key, or as JSON. */
 export type FieldKind = 'boolean' | 'number' | 'string' | 'bigint' | 'bytes' | 'json';

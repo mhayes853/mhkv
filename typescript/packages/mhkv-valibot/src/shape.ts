@@ -1,4 +1,4 @@
-import type { ObjectShape, ValueShape } from 'mhkv-core';
+import type { ObjectShape, ValueShape } from 'mhkv-schema';
 import type * as v from 'valibot';
 import type { ObjectSchema } from './schema.js';
 
