@@ -9,6 +9,7 @@ on iOS and Android (alongside the Swift↔`react-native-mmkv` interop app in [`E
 - All `mhkv.h` primitive types including `bigint` `int64`/`uint64` and `string[]`
 - Typed keys, `Key.json` with Standard Schema validation, and atomic `update()`
 - Zod, Valibot and Effect schemas as keys, and objects stored with a key for each field
+- Effect snapshots, synchronous atoms and Reactivity invalidation from one batch
 - `withExclusiveLock()` batching and `close()`-inside-lock safety
 - Encryption, `rekey`, expiry, `backUp`, and `restore`
 - React hooks (`useMMKVString`, `useMMKVKey`) updating synchronously via `useSyncExternalStore`
