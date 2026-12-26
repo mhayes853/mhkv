@@ -501,7 +501,7 @@ Call `try store.sync()` when a write needs to survive a power loss. It flushes t
 confirming the size and checksum in the metadata, even after `releaseMemory()`. A
 `.syncFailed` error means the flush could not be confirmed. You can retry it. Suspended and
 closed stores throw their usual errors. In C, check the status returned by
-`mhkv_store_sync` (ABI version 3).
+`mhkv_store_sync` (available since ABI version 3).
 
 A store also keeps its contents in memory. `releaseMemory()` lets go of that, and of the store's
 mapping of its file, without losing anything: the next read or write loads the file again. Call
@@ -564,6 +564,11 @@ A store that is open in this process cannot be removed: `removeStore(id:)` throw
 created for it, until it is closed, so close a store before removing it, or empty an open one
 with `removeAll()`. `removeAllStores()` removes every store that is not open and then throws an
 `MMKVError` with the code `.storesAreOpen`, whose message names the ones it left.
+
+Opening the same directory and identifier twice in one process shares the open store.
+All handles must agree on `isReadOnly`, which defaults to `false`. A conflicting open throws
+`.openFailed` and leaves the existing handles unchanged. To switch between read-only and
+writable access, call `close()` first.
 
 ### Closing a store
 
@@ -1206,7 +1211,8 @@ either way. The trait does not need the `Foundation` trait.
 
 Other languages can use the package through a C interface. The `MHKVC` product implements
 the functions that [`mhkv.h`](swift/Sources/CMHKV/include/mhkv.h) declares, and the
-header documents each of them.
+header documents each of them. Starting with ABI version 4, `mhkv_store_open` returns
+`MHKV_OPEN_FAILED` when the requested read-only setting conflicts with an open store.
 
 A binding in another language uses the same interface as one library.
 [`Scripts/build-c-library.sh`](Scripts/build-c-library.sh) builds it as a shared library to load
