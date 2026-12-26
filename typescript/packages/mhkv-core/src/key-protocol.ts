@@ -3,7 +3,10 @@
  * it: `Key` and `createValueKey` make keys.
  */
 export {
+  codedWriter,
   encodeFor,
+  keyNamesOf,
+  prepareWrite,
   KEY_ACCEPTS,
   KEY_FIELDS,
   KEY_READ,
@@ -16,3 +19,5 @@ export { coding } from './coding.js';
 export { stringifyJson } from './json.js';
 export { readKey, readKeyResult } from './changes/values.js';
 export { readSnapshot, snapshotSource, subscribeSnapshot } from './snapshot.js';
+export { DISPOSE } from './changes/subscription.js';
+export { warnRejectedWrite } from './logging.js';

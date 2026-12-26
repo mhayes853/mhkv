@@ -1,3 +1,4 @@
+import { warnRejectedWrite } from './logging.js';
 import type { MMKVStore } from './store.js';
 
 /** The synchronous Web Storage API, usable without DOM types. */
@@ -38,8 +39,7 @@ export function createLocalStorage(
   const keys = () => store.getAllKeys().filter((name) => name.startsWith(prefix));
 
   function rejected(operation: 'setItem' | 'removeItem', key: string): void {
-    const message = `MMKV rejected ${operation} for key ${JSON.stringify(key)}`;
-    store.log.write('warning', logSource, message, operation);
+    warnRejectedWrite(store.log, logSource, operation, key);
     onWriteRejected?.(key);
   }
 

@@ -1,5 +1,5 @@
 import type { MMKVKey, ValueCoding } from 'mhkv-core';
-import { coding, KEY_FIELDS, KEY_READ, KEY_WRITE } from 'mhkv-core/keys';
+import { codedWriter, coding, KEY_FIELDS, KEY_READ } from 'mhkv-core/keys';
 import type { FieldSchemaAdapter } from './description.js';
 import { LayoutBuilder, type AnyFieldStorage } from './layout-builder.js';
 import { ObjectLayout, type EncodedObject, type LayoutField } from './layout.js';
@@ -63,8 +63,10 @@ function layoutKey<S>(
       const encoded = layout.decode(values);
       return coding(name, 'decode', () => objectCoding.decode(encoded));
     },
-    [KEY_WRITE]: (writer, value, options) =>
-      writeStoredValues(writer, layout.keys, encode(value), options),
+    ...codedWriter((value) => {
+      const values = encode(value);
+      return (writer, options) => writeStoredValues(writer, layout.keys, values, options);
+    }),
   };
 }
 
