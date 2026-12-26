@@ -106,7 +106,7 @@ import { Key } from 'mhkv-core';
 
 const locale = Key.string('locale', { default: 'en' });
 const keys = { session: sessionKey, locale };
-type Preferences = Mhkv.Snapshot<typeof keys>; // { session: Option<Session>, locale: string }
+type PreferenceValues = Mhkv.Snapshot<typeof keys>; // { session: Option<Session>, locale: string }
 
 const once = store.snapshot(keys);
 const updates = store.snapshots(keys);

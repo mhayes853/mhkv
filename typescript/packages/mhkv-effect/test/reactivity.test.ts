@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Effect, Fiber, Queue, Schema, Stream } from 'effect';
-import { Reactivity } from 'effect/reactivity';
+import { Effect, Fiber, Layer, Queue, Schema, Stream } from 'effect';
+import { AsyncResult, Atom, AtomRegistry, Reactivity } from 'effect/reactivity';
 import { Key, openTemporary } from 'node-mhkv';
 import { fromStore, schemaKey } from '../src/index.js';
 import { connect, stream } from '../src/Reactivity.js';
@@ -132,4 +132,37 @@ test('query and snapshot failures reach the stream error channel', async () => {
   raw.setString('name', '"bad"');
   const error = await Effect.runPromise(failure);
   assert.equal(typeof error === 'object' && error._tag, 'MhkvCodingError');
+});
+
+test('an atom and a stream share one connection in an Atom runtime', async () => {
+  using raw = openTemporary();
+  const store = fromStore(raw);
+  const registry = AtomRegistry.make();
+  let listeners = 0;
+  const subscribe = raw.subscribe.bind(raw);
+  raw.subscribe = (listener) => {
+    listeners++;
+    return subscribe(listener);
+  };
+  const connection = connect(store, { locale: [locale] });
+  const runtime = Atom.runtime(Layer.effectDiscard(connection));
+  const language = runtime.atom(store.get(locale)).pipe(Atom.withReactivity(['locale']));
+  const updates = runtime.atom(Reactivity.stream(store.get(locale), ['locale']));
+  try {
+    await Effect.runPromise(Effect.gen(function* () {
+      const seen = yield* Queue.make<string>();
+      registry.mount(language);
+      registry.subscribe(updates, (result) => {
+        if (AsyncResult.isSuccess(result)) Queue.offerUnsafe(seen, result.value);
+      }, { immediate: true });
+      assert.equal(yield* Queue.take(seen), 'en');
+      assert.equal(yield* AtomRegistry.getResult(registry, language), 'en');
+      raw.set(locale, 'fr');
+      assert.equal(yield* Queue.take(seen), 'fr');
+      assert.equal(yield* AtomRegistry.getResult(registry, language), 'fr');
+      assert.equal(listeners, 1);
+    }).pipe(Effect.timeout(3000)));
+  } finally {
+    registry.dispose();
+  }
 });
