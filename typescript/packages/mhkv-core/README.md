@@ -53,3 +53,30 @@ The handler receives the package name in `file`, the optional operation in
 `functionName`, and `0` in `line`. Without a handler, TypeScript messages go to
 `console.info`, `console.warn`, or `console.error` with a package prefix. Changing
 the settings through one store affects every store using the same backend.
+
+## A localStorage-compatible view
+
+`createLocalStorage` exposes the six synchronous Web Storage members without a
+browser or a DOM type dependency. It uses native MMKV strings.
+
+```ts
+import { createLocalStorage } from 'mhkv-core';
+
+const storage = createLocalStorage(store, { prefix: 'ui:' });
+storage.setItem('theme', 'dark'); // store.getString('ui:theme') === 'dark'
+storage.getItem('missing');      // null
+storage.length;                  // 1
+storage.key(0);                  // 'theme'
+storage.removeItem('theme');
+storage.clear();                 // removes only keys beginning with 'ui:'
+```
+
+Reserve a dedicated store or literal prefix for strings. **Without a prefix,
+`clear()` removes every key in the store**, including other types. Enumeration
+uses MMKV's order. This view provides methods and `length`, without browser
+storage events or named property access.
+
+The key after prefixing must be nonempty. Keys and values cannot contain NUL.
+A rejected `setItem` or `removeItem` logs a warning without the value and calls
+the optional `onWriteRejected(key)` callback. Removing a missing key is a no-op.
+Use the typed store directly for boolean write results.

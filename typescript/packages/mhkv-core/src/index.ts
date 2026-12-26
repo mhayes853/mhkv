@@ -20,6 +20,12 @@ export {
 } from './store.js';
 
 export {
+  createLocalStorage,
+  type LocalStorageOptions,
+  type MMKVLocalStorage,
+} from './local-storage.js';
+
+export {
   MMKVDirectory,
 } from './directory.js';
 
