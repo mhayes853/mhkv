@@ -19,8 +19,8 @@
 /// ```
 ///
 /// Opening the same root directory and identifier again returns a store over the same underlying
-/// instance, so both see each other's writes and share change listeners. A store's files stay
-/// open for the rest of the process.
+/// instance, so both see each other's writes and share change listeners. All handles must agree
+/// on ``MMKVConfiguration/isReadOnly`` until the store is closed with ``close()``.
 ///
 /// ## Sharing a store with React Native
 ///
@@ -38,7 +38,8 @@ public final class MMKVStore: Sendable {
   /// Opens the store described by `configuration`, creating its files if they do not exist.
   ///
   /// - Throws: ``MMKVError/Code/invalidEncryptionKey`` if the encryption key is empty or too long,
-  ///   or ``MMKVError/Code/openFailed`` if the store cannot be opened.
+  ///   or ``MMKVError/Code/openFailed`` if the store cannot be opened, including when it is
+  ///   already open in this process with a different ``MMKVConfiguration/isReadOnly`` setting.
   public init(_ configuration: MMKVConfiguration) throws(MMKVError) {
     self.instance = try StoreRegistry.open(configuration)
     self.defaultExpiry = configuration.defaultExpiry
