@@ -79,8 +79,7 @@ extension StoreState {
           as: UInt32.self
         )
         (base + Self.journalHeaderSize).copyMemory(from: data, byteCount: dataSize)
-        return self.fileSystem.lseek(descriptor, 0, SEEK_SET) == 0
-          && self.fileSystem.writeAll(descriptor, UnsafeRawBufferPointer(buffer))
+        return self.fileSystem.writeAll(descriptor, UnsafeRawBufferPointer(buffer), at: 0)
       }
     } else {
       didWrite = withUnsafeTemporaryAllocation(
@@ -93,11 +92,11 @@ extension StoreState {
           toByteOffset: MetaInfo.size,
           as: UInt32.self
         )
-        return self.fileSystem.lseek(descriptor, 0, SEEK_SET) == 0
-          && self.fileSystem.writeAll(descriptor, UnsafeRawBufferPointer(header))
+        return self.fileSystem.writeAll(descriptor, UnsafeRawBufferPointer(header), at: 0)
           && self.fileSystem.writeAll(
             descriptor,
-            UnsafeRawBufferPointer(start: data, count: dataSize)
+            UnsafeRawBufferPointer(start: data, count: dataSize),
+            at: off_t(Self.journalHeaderSize)
           )
       }
     }
@@ -253,7 +252,7 @@ extension StoreState {
     var count = 0
     while count < size {
       let read = bytes.withUnsafeMutableBytes {
-        self.fileSystem.read(descriptor, $0.baseAddress! + count, size - count)
+        self.fileSystem.pread(descriptor, $0.baseAddress! + count, size - count, off_t(count))
       }
       if read < 0 && errno == EINTR {
         continue

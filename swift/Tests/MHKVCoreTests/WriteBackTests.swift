@@ -126,8 +126,8 @@
     var fileSystem: FileSystem {
       let live = FileSystem.live
       var fileSystem = live
-      fileSystem.write = { descriptor, bytes, count in
-        self.allows("write") ? live.write(descriptor, bytes, count) : -1
+      fileSystem.pwrite = { descriptor, bytes, count, offset in
+        self.allows("pwrite") ? live.pwrite(descriptor, bytes, count, offset) : -1
       }
       fileSystem.ftruncate = { descriptor, size in
         self.allows("ftruncate") ? live.ftruncate(descriptor, size) : -1
