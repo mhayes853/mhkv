@@ -15,10 +15,11 @@ struct FileSystem: Sendable {
   var close: @Sendable (_ descriptor: Int32) -> Int32
   var ftruncate: @Sendable (_ descriptor: Int32, _ size: off_t) -> Int32
   var lseek: @Sendable (_ descriptor: Int32, _ offset: off_t, _ whence: Int32) -> off_t
-  var read:
-    @Sendable (_ descriptor: Int32, _ buffer: UnsafeMutableRawPointer, _ count: Int) -> Int
-  var write:
-    @Sendable (_ descriptor: Int32, _ buffer: UnsafeRawPointer, _ count: Int) -> Int
+  var pread:
+    @Sendable (
+      _ descriptor: Int32, _ buffer: UnsafeMutableRawPointer, _ count: Int, _ offset: off_t
+    ) -> Int
+  var write: @Sendable (_ descriptor: Int32, _ buffer: UnsafeRawPointer, _ count: Int) -> Int
   /// The size of an open file, or `nil` if it cannot be read.
   var fileSize: @Sendable (_ descriptor: Int32) -> Int?
   /// The size of a file by path, or `nil` if it cannot be read.
@@ -28,8 +29,7 @@ struct FileSystem: Sendable {
       _ hint: UnsafeMutableRawPointer?, _ size: Int, _ protection: Int32, _ descriptor: Int32
     ) -> UnsafeMutableRawPointer?
   var munmap: @Sendable (_ address: UnsafeMutableRawPointer, _ size: Int) -> Int32
-  var msync:
-    @Sendable (_ address: UnsafeMutableRawPointer, _ size: Int, _ flags: Int32) -> Int32
+  var msync: @Sendable (_ address: UnsafeMutableRawPointer, _ size: Int, _ flags: Int32) -> Int32
   /// Flushes writes to a descriptor, including ordinary writes to the rewrite journal.
   var flushToDrive: @Sendable (_ descriptor: Int32) -> Int32
   var flock: @Sendable (_ descriptor: Int32, _ operation: Int32) -> Int32
@@ -64,7 +64,7 @@ struct FileSystem: Sendable {
     close: systemClose,
     ftruncate: systemFtruncate,
     lseek: systemLseek,
-    read: systemRead,
+    pread: systemPread,
     write: systemWrite,
     fileSize: { descriptor in
       var status = stat()
@@ -101,12 +101,13 @@ struct FileSystem: Sendable {
 @Sendable private func systemLseek(_ descriptor: Int32, _ offset: off_t, _ whence: Int32) -> off_t {
   lseek(descriptor, offset, whence)
 }
-@Sendable private func systemRead(
+@Sendable private func systemPread(
   _ descriptor: Int32,
   _ buffer: UnsafeMutableRawPointer,
-  _ count: Int
+  _ count: Int,
+  _ offset: off_t
 ) -> Int {
-  read(descriptor, buffer, count)
+  pread(descriptor, buffer, count, offset)
 }
 @Sendable private func systemWrite(_ descriptor: Int32, _ buffer: UnsafeRawPointer, _ count: Int)
   -> Int

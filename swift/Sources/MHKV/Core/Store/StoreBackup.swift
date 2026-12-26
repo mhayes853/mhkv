@@ -427,7 +427,9 @@ private func readWholeFile(atPath path: String) -> [UInt8]? {
   var contents = [UInt8]()
   var chunk = [UInt8](repeating: 0, count: 64 * 1_024)
   while true {
-    let count = chunk.withUnsafeMutableBytes { read(descriptor, $0.baseAddress!, $0.count) }
+    let count = chunk.withUnsafeMutableBytes {
+      pread(descriptor, $0.baseAddress!, $0.count, off_t(contents.count))
+    }
     if count == 0 {
       return contents
     }

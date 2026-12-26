@@ -142,6 +142,27 @@ import Testing
     expectRemainingKeys(in: store)
   }
 
+  @Test func `Recovery Resumes A Short Journal Read At The Next Byte`() throws {
+    let rewrite = try Rewrite { _ = $0.removeValues(forKeys: Self.removed) }
+    let root = try rewrite.makeFiles(
+      data: rewrite.after.data,
+      meta: rewrite.before.meta,
+      hasJournal: true
+    )
+    var fs = FileSystem.live
+    let interrupted = LockedValue(false)
+    fs.pread = { fd, buffer, count, offset in
+      if offset == 17, !interrupted.get() {
+        interrupted.set(true)
+        errno = EINTR
+        return -1
+      }
+      return FileSystem.live.pread(fd, buffer, min(count, 17), offset)
+    }
+    expectEveryKey(in: makeStore(root: root, fileSystem: fs))
+    #expect(interrupted.get())
+  }
+
   @Test func `A Journal That Was Not Written Whole Is Ignored`() throws {
     let rewrite = try Rewrite { _ = $0.removeValues(forKeys: Self.removed) }
     let root = try rewrite.makeFiles(
@@ -199,7 +220,7 @@ import Testing
       }
       return FileSystem.live.fileSize(fd)
     }
-    fs.read = { fd, buffer, count in
+    fs.pread = { fd, buffer, count, offset in
       if fd == journalFD.get(), failing.get() {
         if failure == .read {
           errno = EIO
@@ -208,10 +229,10 @@ import Testing
         if failure == .earlyEOF {
           // The journal on disk is complete, but only its first bytes reach the reader.
           if count < rewrite.journal.count { return 0 }
-          return FileSystem.live.read(fd, buffer, 8)
+          return FileSystem.live.pread(fd, buffer, 8, offset)
         }
       }
-      return FileSystem.live.read(fd, buffer, count)
+      return FileSystem.live.pread(fd, buffer, count, offset)
     }
     fs.ftruncate = { fd, size in
       if failure == .grow, failing.get() {

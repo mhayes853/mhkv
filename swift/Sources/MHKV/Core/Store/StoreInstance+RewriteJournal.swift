@@ -245,7 +245,7 @@ extension StoreState {
     var count = 0
     while count < size {
       let read = bytes.withUnsafeMutableBytes {
-        self.fileSystem.read(descriptor, $0.baseAddress! + count, size - count)
+        self.fileSystem.pread(descriptor, $0.baseAddress! + count, size - count, off_t(count))
       }
       if read < 0 && errno == EINTR {
         continue
