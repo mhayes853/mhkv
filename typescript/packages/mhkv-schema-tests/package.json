@@ -1,0 +1,24 @@
+{
+  "name": "mhkv-schema-tests",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tests that each package that supports a schema library runs.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "mhkv-core": "0.1.0",
+    "mhkv-schema": "0.1.0",
+    "node-mhkv": "0.1.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

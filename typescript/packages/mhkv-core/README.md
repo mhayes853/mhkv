@@ -12,6 +12,8 @@ Shared, zero-dependency TypeScript core API and raw backend contract for
   and ABI version validation (`assertBackendCompatible`).
 - `mhkv-core`: the idiomatic TypeScript API (`MMKVStore`, `MMKVDirectory`, `Key`, `Expiry`,
   `MMKVError`, `createMHKV`), which is also a drop-in superset of `react-native-mmkv` v4.
+- `mhkv-core/keys`: what a package needs to make a kind of key of its own, such as
+  [`mhkv-schema`](../mhkv-schema). An app has no use for it.
 - `mhkv-core/react`: optional React hooks built on `useSyncExternalStore` (`react` is an
   optional peer dependency).
 

@@ -37,14 +37,39 @@ export {
 export {
   Key,
   isMMKVKey,
-  type CodedKeyOptions,
-  type JsonKeyOptions,
   type KeyResult,
+  type KeyTarget,
   type MMKVKey,
-  type SchemaJsonKeyOptions,
-  type StandardSchemaV1,
+  type PlainKey,
+  type StorableValue,
   type WriteOptions,
 } from './keys.js';
+
+export {
+  createValueKey,
+} from './value-key.js';
+
+export {
+  KeyCodingError,
+  type ValueCoding,
+} from './coding.js';
+
+export {
+  type IsJson,
+  type JsonKeyOptions,
+  type SchemaEncode,
+  type SchemaJsonKeyOptions,
+  type SchemaJsonReadOptions,
+} from './json.js';
+
+export {
+  SchemaValidationError,
+  type SchemaInput,
+  type SchemaOutput,
+  type StandardSchemaIssue,
+  type StandardSchemaResult,
+  type StandardSchemaV1,
+} from './standard-schema.js';
 
 export {
   type ChangeBatch,

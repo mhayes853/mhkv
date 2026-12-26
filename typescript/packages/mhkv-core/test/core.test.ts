@@ -2,11 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   createMHKV,
+  createValueKey,
   Expiry,
   Key,
+  KeyCodingError,
   MMKVError,
   Mode,
   MHKV_ABI_VERSION,
+  SchemaValidationError,
+  type MMKVKey,
+  type MMKVStore,
+  type PlainKey,
   type StandardSchemaV1,
   type ChangeBatch,
   type Compaction,
@@ -396,13 +402,201 @@ test('typed keys, JSON convenience keys, Standard Schema, and custom coded keys'
   assert.deepEqual(store.getJSON('oneoff'), { a: 1, b: [2, 3] });
 
   // Custom binary codec.
-  const pairKey = Key.coded('pair', {
-    storage: 'bytes',
+  const pairKey = Key.coded(Key.bytes('pair'), {
     encode: ([a, b]: [number, number]) => new Uint8Array([a, b]),
     decode: (bytes) => [bytes[0] ?? 0, bytes[1] ?? 0] as [number, number],
   });
   store.set(pairKey, [7, 42]);
   assert.deepEqual(store.get(pairKey), [7, 42]);
+});
+
+/** A schema of two types, which stands in for a library's. */
+function schemaOf<Input, Output = Input>(
+  validate: (value: unknown) => Output | undefined,
+): StandardSchemaV1<Input, Output> {
+  return {
+    '~standard': {
+      version: 1,
+      vendor: 'test',
+      validate(value) {
+        const output = validate(value);
+        return output === undefined ? { issues: [{ message: 'not valid' }] } : { value: output };
+      },
+    },
+  };
+}
+
+function codingErrorFrom(body: () => unknown): KeyCodingError {
+  try {
+    body();
+  } catch (error) {
+    assert.ok(error instanceof KeyCodingError, String(error));
+    return error;
+  }
+  throw new assert.AssertionError({ message: 'expected a KeyCodingError' });
+}
+
+test('a schema key turns an invalid value away before it is stored', () => {
+  const store = createMHKV(createMockRaw()).openTemporary();
+  const count = Key.json('count', {
+    schema: schemaOf<number>((v) => (typeof v === 'number' && v >= 0 ? v : undefined)),
+  });
+
+  assert.equal(store.set(count, 3), true);
+  const encodeError = codingErrorFrom(() => store.set(count, -1));
+  assert.equal(encodeError.key, 'count');
+  assert.equal(encodeError.operation, 'encode');
+  assert.ok(encodeError.cause instanceof SchemaValidationError);
+  assert.deepEqual(encodeError.cause.issues, [{ message: 'not valid' }]);
+  // JSON has no NaN or Infinity, so the schema is given what a read would find.
+  codingErrorFrom(() => store.set(count, Infinity));
+  assert.equal(store.get(count), 3);
+
+  // An update that fails gives up the lock and leaves the value.
+  codingErrorFrom(() => store.update(count, () => -1));
+  assert.equal(store.update(count, (c) => (c ?? 0) + 1), true);
+  assert.equal(store.get(count), 4);
+
+  store.setString('count', '-1');
+  assert.equal(codingErrorFrom(() => store.get(count)).operation, 'decode');
+  store.setString('count', '{');
+  assert.ok(codingErrorFrom(() => store.get(count)).cause instanceof SyntaxError);
+  assert.equal(codingErrorFrom(() => store.getJSON('count')).key, 'count');
+  assert.equal(codingErrorFrom(() => store.setJSON('count', undefined)).operation, 'encode');
+});
+
+test('a schema key encodes an output that is not an input', () => {
+  const store = createMHKV(createMockRaw()).openTemporary();
+  const dateSchema = schemaOf<string, Date>((v) =>
+    typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v) : undefined,
+  );
+  const at = Key.json('at', { schema: dateSchema, encode: (date) => date.toISOString() });
+
+  assert.equal(store.set(at, new Date(5)), true);
+  assert.equal(store.getString('at'), '"1970-01-01T00:00:00.005Z"');
+  assert.deepEqual(store.get(at), new Date(5));
+
+  // @ts-expect-error A Date is not what the schema reads, so `encode` is required.
+  Key.json('at', { schema: dateSchema });
+  // @ts-expect-error JSON cannot hold what the schema reads.
+  Key.json('at', { schema: schemaOf<{ at: Date }>(() => undefined) });
+  // @ts-expect-error The default is an output.
+  Key.json('at', { schema: dateSchema, encode: (date) => date.toISOString(), default: 'now' });
+
+  // An interface, an optional property and an unknown one are all JSON.
+  interface Profile {
+    readonly name: string;
+    readonly nickname?: string;
+    readonly links: readonly Profile[];
+    readonly extra?: unknown;
+  }
+  const profile = Key.json('profile', {
+    schema: schemaOf<Profile>((v) => v as Profile),
+    default: { name: 'blob', links: [] },
+  });
+  assert.equal(store.get(profile).name, 'blob');
+
+  const asynchronous: StandardSchemaV1<number> = {
+    '~standard': { version: 1, vendor: 'test', validate: async (v) => ({ value: v as number }) },
+  };
+  const error = codingErrorFrom(() => store.set(Key.json('n', { schema: asynchronous }), 1));
+  assert.match(error.message, /asynchronous/);
+  assert.equal(store.contains('n'), false);
+});
+
+test('Key.json and Key.coded turn other types into ones a store holds', () => {
+  const store = createMHKV(createMockRaw()).openTemporary();
+
+  const tags = Key.json('tags', {
+    encode: (set: Set<string>) => [...set],
+    decode: (json) => new Set(json as string[]),
+    default: new Set<string>(),
+  });
+  assert.equal(store.update(tags, (set) => new Set([...set, 'a'])), true);
+  assert.equal(store.getString('tags'), '["a"]');
+  assert.deepEqual(store.get(tags), new Set(['a']));
+
+  const createdAt = Key.coded(Key.double('createdAt'), {
+    encode: (date: Date) => date.getTime(),
+    decode: (ms) => new Date(ms),
+  });
+  assert.equal(store.set(createdAt, new Date(5)), true);
+  assert.equal(store.getDouble('createdAt'), 5);
+  assert.deepEqual(store.get(createdAt), new Date(5));
+
+  // A name alone stores a string as it is, without JSON's quotes.
+  const url = Key.coded('url', { encode: (u: URL) => u.href, decode: (href) => new URL(href) });
+  assert.equal(store.set(url, new URL('https://example.com/')), true);
+  assert.equal(store.getString('url'), 'https://example.com/');
+  store.setString('url', 'nope');
+  assert.equal(codingErrorFrom(() => store.get(url)).operation, 'decode');
+
+  // @ts-expect-error A key with a default would hide a missing value from the coding.
+  Key.coded(Key.double('d', { default: 1 }), { encode: (n: number) => n, decode: (n) => n });
+});
+
+test('nothing is stored that a coding could not read again', () => {
+  const store = createMHKV(createMockRaw()).openTemporary();
+  const finite = (value: unknown): number => {
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new RangeError('not finite');
+    return value;
+  };
+
+  // JSON has no Infinity, so a read would be given `null`.
+  const json = Key.json('json', { encode: (n: number) => n, decode: finite });
+  const plain = Key.coded(Key.double('plain'), { encode: (n: number) => n, decode: finite });
+  for (const key of [json, plain]) {
+    assert.equal(store.set(key, 1), true);
+    const error = codingErrorFrom(() => store.set(key, Infinity));
+    assert.equal(error.key, key.name);
+    assert.equal(error.operation, 'encode');
+    assert.ok(error.cause instanceof RangeError);
+    assert.equal(store.get(key), 1);
+  }
+});
+
+test('a coded key turns away an integer that its type cannot hold', () => {
+  const store = createMHKV(createMockRaw()).openTemporary();
+  const check = <T>(plain: PlainKey<T>, held: T, outside: readonly T[]): void => {
+    const key = Key.coded<T, T>(plain, { encode: (value) => value, decode: (stored) => stored });
+    assert.equal(store.set(key, held), true);
+    for (const value of outside) {
+      const error = codingErrorFrom(() => store.set(key, value));
+      assert.equal(error.key, plain.name);
+      assert.ok(error.cause instanceof RangeError);
+    }
+    assert.equal(store.get(key), held);
+  };
+  check(Key.int32('i32'), -(2 ** 31), [2 ** 31, 1.5, NaN]);
+  check(Key.uint32('u32'), 2 ** 32 - 1, [2 ** 32, -1]);
+  check(Key.int64('i64'), -(2n ** 63n), [2n ** 63n]);
+  check(Key.uint64('u64'), 2n ** 64n - 1n, [2n ** 64n, -1n]);
+});
+
+test('createValueKey stores JSON under a name, and the type of a plain key', () => {
+  const store = createMHKV(createMockRaw()).openTemporary();
+  const iso = {
+    encode: (date: Date) => date.toISOString(),
+    decode: (text: string) => new Date(text),
+  };
+  const json = createValueKey('json', iso);
+  const plain = createValueKey(Key.string('plain'), { ...iso, default: new Date(0) });
+  json satisfies MMKVKey<Date, false, true>;
+  plain satisfies MMKVKey<Date, true, true>;
+
+  assert.equal(store.get(json), undefined);
+  assert.deepEqual(store.get(plain), new Date(0));
+  store.set(json, new Date(5));
+  store.set(plain, new Date(5));
+  assert.equal(store.getString('json'), '"1970-01-01T00:00:00.005Z"');
+  assert.equal(store.getString('plain'), '1970-01-01T00:00:00.005Z');
+  assert.deepEqual(store.get(json), new Date(5));
+  assert.deepEqual(store.get(plain), new Date(5));
+
+  // @ts-expect-error A string cannot be stored as a number.
+  createValueKey(Key.double('n'), iso);
+  // @ts-expect-error JSON does not hold a bigint.
+  createValueKey('n', { encode: (n: string) => BigInt(n), decode: (n: bigint) => String(n) });
 });
 
 test('withExclusiveLock guards against close, suspend, async callbacks, and unlock mismatch', () => {
@@ -694,4 +888,40 @@ test('createMMKV respects backend defaultDirectory and react-native-mmkv surface
     () => clientWithoutDefault.createMMKV(),
     (err: unknown) => err instanceof MMKVError && err.code === 'invalid-argument',
   );
+});
+
+test('update() accepts literals in what the updater returns, and rejects other types', () => {
+  // Compiled and never called, since what matters is which of these the compiler accepts.
+  const typesOnly = (store: MMKVStore): void => {
+    type Settings = {
+      theme: 'light' | 'dark';
+      size: 1 | 2;
+      tags: string[];
+      kinds: ('a' | 'b')[];
+      nested: { mode: 'x' | 'y' };
+      pair: [number, 'p' | 'q'];
+    };
+    const settings = Key.json<Settings>('settings');
+    const withDefault = Key.json('settings', { default: {} as Settings });
+    const theme = Key.json<'light' | 'dark'>('theme', { default: 'light' });
+    const name = Key.string('name', { default: '' });
+
+    store.update(withDefault, (s) => ({ ...s, theme: 'dark', size: 2 }));
+    store.update(withDefault, (s) => ({ ...s, nested: { ...s.nested, mode: 'y' }, pair: [1, 'p'] }));
+    store.update(withDefault, (s) => ({ ...s, tags: [...s.tags, 't'], kinds: [...s.kinds, 'a'] }));
+    store.update(settings, (s) => (s ? { ...s, theme: 'dark' } : undefined));
+    store.update(theme, (t) => (t === 'dark' ? 'light' : 'dark'));
+    store.update(name, () => 'a');
+
+    // @ts-expect-error 'blue' is not a theme.
+    store.update(withDefault, (s) => ({ ...s, theme: 'blue' }));
+    // @ts-expect-error The other fields are missing.
+    store.update(withDefault, () => ({ theme: 'dark' }));
+    // @ts-expect-error A number is not a string.
+    store.update(name, () => 1);
+  };
+  const generic = <T>(store: MMKVStore, key: MMKVKey<T, true>, value: T): boolean =>
+    store.update(key, () => value);
+  assert.equal(typeof typesOnly, 'function');
+  assert.equal(typeof generic, 'function');
 });

@@ -1,17 +1,14 @@
+import { coding, type ValueCoding } from './coding.js';
 import type { Expiry } from './expiry.js';
-
-/** Zero-dependency structural subset of Standard Schema v1 (Zod, Valibot, ArkType, etc.). */
-export interface StandardSchemaV1<Output = unknown> {
-  readonly '~standard': {
-    readonly version: 1;
-    readonly vendor: string;
-    readonly validate: (
-      value: unknown,
-    ) =>
-      | { readonly value: Output; readonly issues?: undefined }
-      | { readonly issues: readonly { readonly message: string }[] };
-  };
-}
+import {
+  decodeJson,
+  encodeJson,
+  type AnyJsonOptions,
+  type IsJson,
+  type JsonKeyOptions,
+  type SchemaJsonKeyOptions,
+} from './json.js';
+import type { SchemaInput, SchemaOutput, StandardSchemaV1 } from './standard-schema.js';
 
 export type KeyResult<T> =
   | { readonly ok: true; readonly value: T }
@@ -19,27 +16,6 @@ export type KeyResult<T> =
 
 export interface WriteOptions {
   readonly expiry?: Expiry;
-}
-
-export interface JsonKeyOptions<T> {
-  readonly default?: T;
-  readonly reviver?: (key: string, value: unknown) => unknown;
-  readonly replacer?: (key: string, value: unknown) => unknown;
-  readonly parse?: (raw: unknown) => T;
-}
-
-export interface SchemaJsonKeyOptions<T> {
-  readonly schema: StandardSchemaV1<T>;
-  readonly default?: T;
-  readonly reviver?: (key: string, value: unknown) => unknown;
-  readonly replacer?: (key: string, value: unknown) => unknown;
-}
-
-export interface CodedKeyOptions<T, Storage extends 'string' | 'bytes' = 'string'> {
-  readonly storage?: Storage;
-  readonly encode: (value: T) => Storage extends 'bytes' ? Uint8Array : string;
-  readonly decode: (raw: Storage extends 'bytes' ? Uint8Array : string) => T;
-  readonly default?: T;
 }
 
 /** Minimal store reader used internally by typed keys and change batches. */
@@ -56,8 +32,17 @@ export interface KeyValueReader {
   getStrings(key: string): string[] | undefined;
 }
 
+interface KeyLocking {
+  withExclusiveLock(body: () => void): { readonly locked: boolean };
+}
+
+/** What a key reads from: a store, since a key that is several keys reads them under one lock. */
+export interface KeyReader extends KeyValueReader, KeyLocking {}
+
 /** Minimal store writer used internally by typed keys. */
-export interface KeyValueWriter {
+export interface KeyValueWriter extends KeyLocking {
+  contains(key: string): boolean;
+  remove(key: string): boolean;
   setBoolean(key: string, value: boolean, options?: WriteOptions): boolean;
   setInt32(key: string, value: number, options?: WriteOptions): boolean;
   setUint32(key: string, value: number, options?: WriteOptions): boolean;
@@ -70,8 +55,48 @@ export interface KeyValueWriter {
   setStrings(key: string, values: readonly string[], options?: WriteOptions): boolean;
 }
 
-export const KEY_READ = Symbol('mhkv.key.read');
-export const KEY_WRITE = Symbol('mhkv.key.write');
+// Registered symbols, so that a key works with a store from another copy of this package.
+export const KEY_READ: unique symbol = Symbol.for('mhkv.key.read');
+export const KEY_WRITE: unique symbol = Symbol.for('mhkv.key.write');
+/** Has whether a plain key's type can hold a value, for a type with a range of its own. */
+export const KEY_ACCEPTS: unique symbol = Symbol.for('mhkv.key.accepts');
+/** Has the names of a key that is stored under several, all of which are under its own name. */
+export const KEY_FIELDS: unique symbol = Symbol.for('mhkv.key.fields');
+
+export interface KeyFields {
+  readonly names: readonly string[];
+  readonly separator: string;
+}
+
+/** The part of a key that says where it is stored. */
+export interface NamedKey {
+  readonly name: string;
+  readonly [KEY_FIELDS]?: KeyFields;
+}
+
+/** The names of every key of the store that `key` is stored under. */
+export function keyNamesOf(key: string | NamedKey): readonly string[] {
+  return typeof key === 'string' ? [key] : (key[KEY_FIELDS]?.names ?? [key.name]);
+}
+
+type LiteralHint =
+  | ''
+  | 0
+  | 0n
+  | false
+  | null
+  | undefined
+  | { readonly [key: string]: LiteralHint }
+  | []
+  | LiteralHint[];
+
+/**
+ * Any value at all, as a constraint for the value type of a key in functions that take an updater.
+ *
+ * TypeScript widens the literals in what a callback returns, such as `'dark'` to `string`, unless the
+ * constraint of the type parameter it returns has literals in the same place.
+ */
+export type StorableValue = LiteralHint | {};
 
 export interface MMKVKey<
   T,
@@ -82,7 +107,9 @@ export interface MMKVKey<
   readonly hasDefault: HasDefault;
   readonly isCoded: Coded;
   readonly defaultValue: HasDefault extends true ? T : undefined;
-  readonly [KEY_READ]: (reader: KeyValueReader) => HasDefault extends true ? T : T | undefined;
+  readonly [KEY_FIELDS]?: KeyFields;
+  readonly [KEY_ACCEPTS]?: (value: unknown) => boolean;
+  readonly [KEY_READ]: (reader: KeyReader) => HasDefault extends true ? T : T | undefined;
   readonly [KEY_WRITE]: (
     writer: KeyValueWriter,
     value: T,
@@ -100,44 +127,21 @@ export function isMMKVKey(value: unknown): value is MMKVKey<unknown> {
   );
 }
 
-export function validateStandardSchema<T>(schema: StandardSchemaV1<T>, value: unknown): T {
-  const result = schema['~standard'].validate(value);
-  if (typeof (result as unknown as PromiseLike<unknown>)?.then === 'function') {
-    throw new TypeError(
-      'Async Standard Schema validators are not supported in synchronous MMKV reads',
-    );
-  }
-  if ('issues' in result && result.issues) {
-    const messages = result.issues.map((issue) => issue.message).join('; ');
-    throw new Error(`Schema validation failed: ${messages || 'invalid value'}`);
-  }
-  return (result as { readonly value: T }).value;
-}
+/** A key that stores one of the store's own types, with no default and no coding. */
+export type PlainKey<Stored> = MMKVKey<Stored, false, false>;
 
-export function decodeJsonString<T>(
-  raw: string,
-  options?: SchemaJsonKeyOptions<T> | JsonKeyOptions<T>,
-): T {
-  const parsed: unknown = JSON.parse(raw, options?.reviver);
-  if (options && 'schema' in options && options.schema) {
-    return validateStandardSchema(options.schema, parsed);
-  }
-  if (options && 'parse' in options && options.parse) {
-    return options.parse(parsed);
-  }
-  return parsed as T;
-}
-
-export function encodeJsonValue<T>(
-  value: T,
-  replacer?: (key: string, value: unknown) => unknown,
-): string {
-  const encoded = JSON.stringify(value, replacer);
-  if (encoded === undefined) {
-    throw new TypeError('Value cannot be serialized as JSON (JSON.stringify returned undefined)');
-  }
-  return encoded;
-}
+/**
+ * Where a value encoded as `Stored` can be kept: under a name, as JSON, when JSON holds it, or in a
+ * plain key of its type.
+ */
+export type KeyTarget<Stored> =
+  | (IsJson<Stored> extends true ? string : never)
+  | ([Stored] extends [string] ? PlainKey<string> : never)
+  | ([Stored] extends [number] ? PlainKey<number> : never)
+  | ([Stored] extends [boolean] ? PlainKey<boolean> : never)
+  | ([Stored] extends [bigint] ? PlainKey<bigint> : never)
+  | ([Stored] extends [Uint8Array] ? PlainKey<Uint8Array> : never)
+  | ([Stored] extends [string[]] ? PlainKey<string[]> : never);
 
 interface PrimitiveKeyFactory<T, DefaultInput = T> {
   (name: string): MMKVKey<T, false, false>;
@@ -149,7 +153,7 @@ function makeKey<T, HasDefault extends boolean, Coded extends boolean>(
   hasDefault: HasDefault,
   isCoded: Coded,
   defaultValue: HasDefault extends true ? T : undefined,
-  read: (reader: KeyValueReader) => T | undefined,
+  read: (reader: KeyReader) => T | undefined,
   write: (writer: KeyValueWriter, value: T, options?: WriteOptions) => boolean,
 ): MMKVKey<T, HasDefault, Coded> {
   return {
@@ -177,39 +181,58 @@ function hasDefaultOption<T>(
   );
 }
 
-function primitiveKey<T, DefaultInput = T>(
-  readRaw: (reader: KeyValueReader, key: string) => T | undefined,
-  writeRaw: (writer: KeyValueWriter, key: string, value: T, options?: WriteOptions) => boolean,
-  normalizeDefault: (d: DefaultInput) => T = (d) => d as unknown as T,
+interface PrimitiveKeyType<T, DefaultInput> {
+  read(reader: KeyValueReader, key: string): T | undefined;
+  write(writer: KeyValueWriter, key: string, value: T, options?: WriteOptions): boolean;
+  /** Whether the type can hold `value`. Left out for a type that holds every `T`. */
+  accepts?(value: T): boolean;
+  copyDefault?(value: DefaultInput): T;
+}
+
+function primitiveKey<T, DefaultInput extends T | Readonly<T> = T>(
+  type: PrimitiveKeyType<T, DefaultInput>,
 ): PrimitiveKeyFactory<T, DefaultInput> {
+  const { copyDefault = (value: DefaultInput) => value as T } = type;
   function factory(name: string, options?: { readonly default?: DefaultInput }) {
     const hasDef = hasDefaultOption(options);
-    return makeKey<T, boolean, false>(
+    const key = makeKey<T, boolean, false>(
       name,
       hasDef,
       false,
-      hasDef ? normalizeDefault(options.default) : undefined,
-      (r) => readRaw(r, name),
-      (w, v, o) => writeRaw(w, name, v, o),
+      hasDef ? copyDefault(options.default) : undefined,
+      (reader) => type.read(reader, name),
+      (writer, value, writeOptions) => type.write(writer, name, value, writeOptions),
     );
+    return type.accepts ? { ...key, [KEY_ACCEPTS]: type.accepts } : key;
   }
   return factory as PrimitiveKeyFactory<T, DefaultInput>;
 }
 
+const isIntegerBetween =
+  (minimum: number, maximum: number) =>
+  (value: number): boolean =>
+    Number.isInteger(value) && value >= minimum && value <= maximum;
+
+type JsonName<S extends StandardSchemaV1<any, any>> =
+  IsJson<SchemaInput<S>> extends true ? string : never;
+
+function jsonKey<S extends StandardSchemaV1<any, any>>(
+  name: JsonName<S>,
+  options: SchemaJsonKeyOptions<S> & { readonly default: SchemaOutput<S> },
+): MMKVKey<SchemaOutput<S>, true, true>;
+function jsonKey<S extends StandardSchemaV1<any, any>>(
+  name: JsonName<S>,
+  options: SchemaJsonKeyOptions<S>,
+): MMKVKey<SchemaOutput<S>, false, true>;
 function jsonKey<T>(
   name: string,
-  options: SchemaJsonKeyOptions<T> & { readonly default: T },
+  options: JsonKeyOptions<T> & { readonly schema?: undefined; readonly default: T },
 ): MMKVKey<T, true, true>;
-function jsonKey<T>(name: string, options: SchemaJsonKeyOptions<T>): MMKVKey<T, false, true>;
 function jsonKey<T>(
   name: string,
-  options: JsonKeyOptions<T> & { readonly default: T },
-): MMKVKey<T, true, true>;
-function jsonKey<T>(name: string, options?: JsonKeyOptions<T>): MMKVKey<T, false, true>;
-function jsonKey<T>(
-  name: string,
-  options?: SchemaJsonKeyOptions<T> | JsonKeyOptions<T>,
-): MMKVKey<T, boolean, true> {
+  options?: JsonKeyOptions<T> & { readonly schema?: undefined },
+): MMKVKey<T, false, true>;
+function jsonKey<T>(name: string, options?: AnyJsonOptions<T>): MMKVKey<T, boolean, true> {
   const hasDef = hasDefaultOption(options);
   return makeKey<T, boolean, true>(
     name,
@@ -218,60 +241,118 @@ function jsonKey<T>(
     hasDef ? options.default : undefined,
     (r) => {
       const raw = r.getString(name);
-      return raw === undefined ? undefined : decodeJsonString<T>(raw, options);
+      return raw === undefined ? undefined : decodeJson(name, raw, options);
     },
-    (w, value, writeOptions) => w.setString(name, encodeJsonValue(value, options?.replacer), writeOptions),
+    (w, value, writeOptions) =>
+      w.setString(name, encodeJson(name, value, options), writeOptions),
   );
 }
 
-function codedKey<T, S extends 'string' | 'bytes' = 'string'>(
-  name: string,
-  options: CodedKeyOptions<T, S> & { readonly default: T },
+/**
+ * Encodes what `key` stores. Throws a `KeyCodingError` when its type cannot hold it, such as `1.5` in
+ * an `int32`.
+ */
+export function encodeFor<Stored>(key: PlainKey<Stored>, encode: () => Stored): Stored {
+  return coding(key.name, 'encode', () => {
+    const stored = encode();
+    if (key[KEY_ACCEPTS]?.(stored) === false) {
+      throw new RangeError(`${String(stored)} is out of the range of the type it is stored as`);
+    }
+    return stored;
+  });
+}
+
+function codedKey<T, Stored = string>(
+  target: string | PlainKey<Stored>,
+  options: ValueCoding<T, NoInfer<Stored>> & { readonly default: T },
 ): MMKVKey<T, true, true>;
-function codedKey<T, S extends 'string' | 'bytes' = 'string'>(
-  name: string,
-  options: CodedKeyOptions<T, S>,
+function codedKey<T, Stored = string>(
+  target: string | PlainKey<Stored>,
+  options: ValueCoding<T, NoInfer<Stored>>,
 ): MMKVKey<T, false, true>;
-function codedKey<T, S extends 'string' | 'bytes' = 'string'>(
-  name: string,
-  options: CodedKeyOptions<T, S>,
+function codedKey<T, Stored>(
+  target: string | PlainKey<Stored>,
+  options: ValueCoding<T, Stored> & { readonly default?: T },
 ): MMKVKey<T, boolean, true> {
   const hasDef = hasDefaultOption(options);
-  const storage = options.storage ?? 'string';
+  const plain =
+    typeof target === 'string' ? (Key.string(target) as unknown as PlainKey<Stored>) : target;
   return makeKey<T, boolean, true>(
-    name,
+    plain.name,
     hasDef,
     true,
     hasDef ? options.default : undefined,
     (r) => {
-      const raw = storage === 'bytes' ? r.getBytes(name) : r.getString(name);
-      return raw === undefined ? undefined : (options.decode as (raw: unknown) => T)(raw);
+      const stored = plain[KEY_READ](r);
+      return stored === undefined
+        ? undefined
+        : coding(plain.name, 'decode', () => options.decode(stored));
     },
     (w, value, writeOptions) => {
-      const encoded = (options.encode as (v: T) => unknown)(value);
-      return storage === 'bytes'
-        ? w.setBytes(name, encoded as Uint8Array, writeOptions)
-        : w.setString(name, encoded as string, writeOptions);
+      const stored = encodeFor(plain, () => options.encode(value));
+      // Checks what a read would, so that nothing is stored that cannot be read.
+      coding(plain.name, 'encode', () => options.decode(stored));
+      return plain[KEY_WRITE](w, stored, writeOptions);
     },
   );
 }
 
-/** Factory for typed keys that pair a key name with its wire type or codec. */
+/** Factory for typed keys, which pair a name with the type stored under it or with a coding. */
 export const Key = {
-  boolean: primitiveKey<boolean>((r, k) => r.getBoolean(k), (w, k, v, o) => w.setBoolean(k, v, o)),
-  int32: primitiveKey<number>((r, k) => r.getInt32(k), (w, k, v, o) => w.setInt32(k, v, o)),
-  uint32: primitiveKey<number>((r, k) => r.getUint32(k), (w, k, v, o) => w.setUint32(k, v, o)),
-  int64: primitiveKey<bigint>((r, k) => r.getInt64(k), (w, k, v, o) => w.setInt64(k, v, o)),
-  uint64: primitiveKey<bigint>((r, k) => r.getUint64(k), (w, k, v, o) => w.setUint64(k, v, o)),
-  float: primitiveKey<number>((r, k) => r.getFloat(k), (w, k, v, o) => w.setFloat(k, v, o)),
-  double: primitiveKey<number>((r, k) => r.getDouble(k), (w, k, v, o) => w.setDouble(k, v, o)),
-  string: primitiveKey<string>((r, k) => r.getString(k), (w, k, v, o) => w.setString(k, v, o)),
-  bytes: primitiveKey<Uint8Array>((r, k) => r.getBytes(k), (w, k, v, o) => w.setBytes(k, v, o)),
-  strings: primitiveKey<string[], readonly string[]>(
-    (r, k) => r.getStrings(k),
-    (w, k, v, o) => w.setStrings(k, v, o),
-    (d) => [...d],
-  ),
+  boolean: primitiveKey<boolean>({
+    read: (r, k) => r.getBoolean(k),
+    write: (w, k, v, o) => w.setBoolean(k, v, o),
+  }),
+  int32: primitiveKey<number>({
+    read: (r, k) => r.getInt32(k),
+    write: (w, k, v, o) => w.setInt32(k, v, o),
+    accepts: isIntegerBetween(-(2 ** 31), 2 ** 31 - 1),
+  }),
+  uint32: primitiveKey<number>({
+    read: (r, k) => r.getUint32(k),
+    write: (w, k, v, o) => w.setUint32(k, v, o),
+    accepts: isIntegerBetween(0, 2 ** 32 - 1),
+  }),
+  int64: primitiveKey<bigint>({
+    read: (r, k) => r.getInt64(k),
+    write: (w, k, v, o) => w.setInt64(k, v, o),
+    accepts: (value) => BigInt.asIntN(64, value) === value,
+  }),
+  uint64: primitiveKey<bigint>({
+    read: (r, k) => r.getUint64(k),
+    write: (w, k, v, o) => w.setUint64(k, v, o),
+    accepts: (value) => BigInt.asUintN(64, value) === value,
+  }),
+  float: primitiveKey<number>({
+    read: (r, k) => r.getFloat(k),
+    write: (w, k, v, o) => w.setFloat(k, v, o),
+  }),
+  double: primitiveKey<number>({
+    read: (r, k) => r.getDouble(k),
+    write: (w, k, v, o) => w.setDouble(k, v, o),
+  }),
+  string: primitiveKey<string>({
+    read: (r, k) => r.getString(k),
+    write: (w, k, v, o) => w.setString(k, v, o),
+  }),
+  bytes: primitiveKey<Uint8Array>({
+    read: (r, k) => r.getBytes(k),
+    write: (w, k, v, o) => w.setBytes(k, v, o),
+  }),
+  strings: primitiveKey<string[], readonly string[]>({
+    read: (r, k) => r.getStrings(k),
+    write: (w, k, v, o) => w.setStrings(k, v, o),
+    copyDefault: (value) => [...value],
+  }),
+  /**
+   * A value stored as JSON. `schema` is any Standard Schema, and checks a value both as it is read
+   * and before it is written. `encode` and `decode` turn a type JSON cannot hold into one it can, and
+   * a value that `decode` would throw for is not written.
+   */
   json: jsonKey,
+  /**
+   * A value stored through a plain key, such as `Key.bytes('id')`, or as a string under a name. One
+   * that `decode` would throw for, or that is out of the range of the key's type, is not written.
+   */
   coded: codedKey,
 } as const;

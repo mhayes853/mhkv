@@ -3,9 +3,11 @@
 TypeScript bindings for [mhkv](https://github.com/mhayes853/mhkv), split into a
 shared zero-dependency core and pluggable runtime backends:
 
-- [`packages/mhkv-core`](packages/mhkv-core) — shared idiomatic API, raw backend contract (`MHKVRaw`), typed keys & JSON/Standard Schema codecs, and optional React hooks (`mhkv-core/react`).
+- [`packages/mhkv-core`](packages/mhkv-core) — shared idiomatic API, raw backend contract (`MHKVRaw`), typed keys, JSON and Standard Schema values, and optional React hooks (`mhkv-core/react`).
 - [`packages/node-mhkv`](packages/node-mhkv) — Node.js, Bun, and Deno backend using a Node-API (N-API v8) C bridge over `libmhkv.{so,dylib}` built by [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh).
 - [`packages/react-native-mhkv`](packages/react-native-mhkv) — React Native (iOS & Android) backend using a pure C++ JSI TurboModule linking `MHKVC`, drop-in compatible with `react-native-mmkv` v4.
+- [`packages/mhkv-zod`](packages/mhkv-zod), [`packages/mhkv-valibot`](packages/mhkv-valibot) and [`packages/mhkv-effect`](packages/mhkv-effect) — optional: typed keys from Zod, Valibot and Effect schemas, objects stored with a key for each field, and stores as Effect services, on any backend.
+- [`packages/mhkv-schema`](packages/mhkv-schema) — what those three share, for writing a package that supports another schema library.
 - [`e2e/react-native`](e2e/react-native) — dedicated Expo/React Native E2E test app.
 
 All backends reach MMKV solely through [`mhkv.h`](../swift/Sources/CMHKV/include/mhkv.h)
@@ -91,9 +93,99 @@ rely on it to check a key that somebody typed. See
 [Docs/swift-core-migration.md](../Docs/swift-core-migration.md).
 
 ### Typed keys & caller-chosen coding
-`Key.*` constructs typed keys (with optional `{ default }`), `Key.json` adds JSON serialization
-with optional Standard Schema (`Zod`, `Valibot`, `ArkType`, etc.) validation and zero runtime
-dependencies, and `Key.coded` accepts any caller-provided string or `Uint8Array` serializer.
+`Key.string`, `Key.double`, `Key.bytes` and the rest pair a name with the type stored under it, and
+optionally a `{ default }`. Two more kinds of key hold types of your own:
+
+```ts
+// Stored as JSON. `encode` and `decode` are for a type JSON cannot hold.
+const tags = Key.json('tags', {
+  encode: (set: Set<string>) => [...set],
+  decode: (json) => new Set(json as string[]),
+});
+
+// Stored through a plain key, so `store.getDouble('createdAt')` and other languages read it too.
+const createdAt = Key.coded(Key.double('createdAt'), {
+  encode: (date: Date) => date.getTime(),
+  decode: (ms) => new Date(ms),
+});
+```
+
+`Key.coded` with a name alone stores a string as it is, without JSON's quotes.
+
+`createValueKey(target, { encode, decode })` takes either: a name, which stores JSON, or a plain key.
+Use it in a function of your own that makes keys, such as one for the schemas of a library, so that
+whoever calls it chooses where the value is stored.
+
+`Key.json(name, { schema })` takes any [Standard Schema](https://standardschema.dev), and has no
+dependency on the library it comes from. The schema checks a value as it is read, and before it is
+written:
+
+- A schema only reads. When its output is not a valid input, as with one that turns a string into a
+  `Date`, the types require an `encode` that turns it back.
+- A schema whose input JSON cannot hold, such as a `Date` or a `Map`, does not compile.
+- A transform between values of one type, such as `n => n * 100`, passes both checks and is applied
+  again on every read. Give an `encode` that undoes it.
+- A schema with asynchronous validation always fails, since reads and writes are synchronous.
+
+[`mhkv-zod`](packages/mhkv-zod), [`mhkv-valibot`](packages/mhkv-valibot) and
+[`mhkv-effect`](packages/mhkv-effect) make keys from those libraries' own schemas. They also run Zod
+codecs and Effect schemas backwards, keep the library's own errors, and store through a plain key.
+
+A key that has a coding throws a `KeyCodingError` when it fails, with the `key`, the `operation`
+(`'encode'` or `'decode'`), and what was thrown as its `cause`. A write decodes what it is about to
+store, and fails if a read would, or if an integer is out of the range of its type. Nothing is stored
+when a write fails. A default is read only when the key is missing, and never in place of a value that
+does not decode.
+
+### One object over several keys
+`zodFields`, `valibotFields` and `schemaFields` (Effect) store an object with a key for each of its
+fields, named by a prefix and the path to the field. It is what `encode(_:intoKeysUnder:)` does in
+Swift, and either language reads what the other wrote. The schema gives the names and the types:
+
+```ts
+const settings = zodFields('settings', z.object({
+  theme: z.enum(['light', 'dark']).optional(),
+  fontSize: z.number().default(16),
+  sync: z.object({ isEnabled: z.boolean() }),
+}));
+
+store.set(settings, { fontSize: 14, sync: { isEnabled: true } });
+// settings.fontSize = 14, settings.sync.isEnabled = true
+store.get(settings);                              // The whole object, or undefined
+store.update(settings.fields.fontSize, (n) => n + 1); // One field, with a key of its own
+useMMKVKey(settings.fields.sync.isEnabled);       // Renders again for this field only
+```
+
+The object's key works wherever a key does, with `get`, `set`, `update`, `remove`, `contains`,
+`subscribeValue`, `subscribeKey`, `values()` and the hooks.
+
+| Field | Stored as |
+|---|---|
+| string, number, boolean | `String`, `Double`, `Boolean` |
+| `bigint` | `Int64` |
+| `Uint8Array` | `Bytes` |
+| Object | A key for each of its fields |
+| Array, record, mixed union, lazy schema | JSON, under one key |
+
+- **Reading and writing** the object happens under one exclusive lock, and listeners are told once. A
+  value is encoded and checked before anything is written, so it is stored whole or not at all, unless
+  the process is killed part way.
+- **A missing value** has no key: writing `undefined`, or `null` to a field that takes `null`, removes
+  it. A field that takes both is stored as JSON, which tells them apart.
+- **An object with none of its keys** in the store is `undefined`, or the key's `default`. So is an
+  object that was stored with every field missing. If some keys are there and a required one is not,
+  reading throws a `KeyCodingError`.
+- **Other keys under the prefix** are left alone, such as those of a field that the schema no longer
+  has. Swift removes them unless it is told otherwise. `store.removeUnder(prefix)` does so here.
+- **A rule between fields**, such as a minimum below a maximum, is checked when the object is written,
+  and not when one field is. A field written on its own can leave an object that no longer reads.
+- **`{ storage: { count: Key.int32 } }`** stores a field in another type, and `{ separator: '/' }`
+  joins names with something other than `.`.
+- **Swift** reads every number as a `Double` by default. Decode an object that has a `bigint`, or a
+  `storage` of integers, with `numbers: .native`.
+
+The three are made with [`mhkv-schema`](packages/mhkv-schema), which can support the schemas of other
+libraries.
 
 ### Exclusive lock
 `store.withExclusiveLock((s) => ...)` holds the OS thread lock for a synchronous callback and

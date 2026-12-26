@@ -1,3 +1,7 @@
+import { Schema } from 'effect';
+import { schemaFields, schemaKey } from 'mhkv-effect';
+import { valibotFields, valibotKey } from 'mhkv-valibot';
+import { zodFields, zodKey } from 'mhkv-zod';
 import {
   createMMKV,
   defaultDirectory,
@@ -6,12 +10,15 @@ import {
   existsMMKV,
   Expiry,
   Key,
+  KeyCodingError,
   MMKVError,
   Mode,
   open,
   openTemporary,
   type StandardSchemaV1,
 } from 'react-native-mhkv';
+import * as v from 'valibot';
+import * as z from 'zod';
 
 export type CheckResult = {
   name: string;
@@ -131,6 +138,96 @@ const checks: [name: string, run: () => void][] = [
         expectEqual(store.get(settingsKey), { theme: 'light', fontSize: 16 }, 'default');
         store.update(settingsKey, (cur) => ({ ...cur, theme: 'dark', fontSize: 20 }));
         expectEqual(store.get(settingsKey), { theme: 'dark', fontSize: 20 }, 'updated');
+      } finally {
+        store.close();
+      }
+    },
+  ],
+  [
+    'Zod, Valibot and Effect schemas as keys',
+    () => {
+      const store = openTemporary();
+      try {
+        const date = new Date(5);
+        const epochDate = z.codec(z.number(), z.date(), {
+          decode: (ms) => new Date(ms),
+          encode: (d) => d.getTime(),
+        });
+        const viaZod = zodKey('zod', z.object({ at: epochDate }));
+        const viaValibot = valibotKey(Key.string('valibot'), v.picklist(['light', 'dark']));
+        const viaEffect = schemaKey('effect', Schema.Struct({ at: Schema.Date }));
+
+        expectEqual(store.set(viaZod, { at: date }), true, 'zod write');
+        expectEqual(store.getString('zod'), '{"at":5}', 'zod stored');
+        expectEqual(store.get(viaZod)?.at.getTime(), 5, 'zod read');
+        expectEqual(store.set(viaValibot, 'dark'), true, 'valibot write');
+        expectEqual(store.getString('valibot'), 'dark', 'valibot stored');
+        expectEqual(store.get(viaValibot), 'dark', 'valibot read');
+        expectEqual(store.set(viaEffect, { at: date }), true, 'effect write');
+        expectEqual(store.get(viaEffect)?.at.getTime(), 5, 'effect read');
+
+        store.setString('valibot', 'pink');
+        let failed = false;
+        try {
+          store.get(viaValibot);
+        } catch (error) {
+          failed = error instanceof KeyCodingError;
+        }
+        expectEqual(failed, true, 'invalid value');
+      } finally {
+        store.close();
+      }
+    },
+  ],
+  [
+    'Objects stored with a key for each field',
+    () => {
+      const store = openTemporary();
+      try {
+        const value = { size: 14, sync: { isOn: true }, tags: ['a'] };
+        const keys = [
+          zodFields(
+            'zod',
+            z.object({
+              size: z.number(),
+              sync: z.object({ isOn: z.boolean() }),
+              tags: z.array(z.string()),
+            }),
+          ),
+          valibotFields(
+            'valibot',
+            v.object({
+              size: v.number(),
+              sync: v.object({ isOn: v.boolean() }),
+              tags: v.array(v.string()),
+            }),
+          ),
+        ];
+        for (const key of keys) {
+          let changes = 0;
+          const sub = store.subscribeKey(key, () => changes++);
+          expectEqual(store.get(key), undefined, `${key.name} missing`);
+          expectEqual(store.set(key, value), true, `${key.name} write`);
+          expectEqual(changes, 1, `${key.name} changes`);
+          expectEqual(store.get(key), value, `${key.name} read`);
+          expectEqual(store.getDouble(`${key.name}.size`), 14, `${key.name} number`);
+          expectEqual(store.getBoolean(`${key.name}.sync.isOn`), true, `${key.name} nested`);
+          expectEqual(store.getString(`${key.name}.tags`), '["a"]', `${key.name} array`);
+          expectEqual(store.set(key.fields.sync.isOn, false), true, `${key.name} field`);
+          expectEqual(store.get(key)?.sync.isOn, false, `${key.name} after field`);
+          expectEqual(store.remove(key), true, `${key.name} removal`);
+          sub.cancel();
+        }
+
+        const viaEffect = schemaFields(
+          'effect',
+          Schema.Struct({ at: Schema.Date, icon: Schema.optionalKey(Schema.Uint8Array) }),
+        );
+        store.set(viaEffect, { at: new Date(5), icon: new Uint8Array([1]) });
+        expectEqual(store.getString('effect.at'), '1970-01-01T00:00:00.005Z', 'effect date');
+        expectEqual(store.getBytes('effect.icon')?.length, 1, 'effect bytes');
+        expectEqual(store.get(viaEffect)?.at.getTime(), 5, 'effect read');
+        expectEqual(store.getAllKeys().length, 2, 'keys left');
       } finally {
         store.close();
       }

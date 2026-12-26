@@ -1,10 +1,16 @@
 import {
-  decodeJsonString,
-  KEY_READ,
+  decodeJson,
+  type AnyJsonOptions,
   type JsonKeyOptions,
+  type SchemaJsonReadOptions,
+} from './json.js';
+import {
+  KEY_READ,
+  keyNamesOf,
+  type KeyReader,
   type KeyValueReader,
   type MMKVKey,
-  type SchemaJsonKeyOptions,
+  type NamedKey,
 } from './keys.js';
 import {
   MHKV_CHANGE_EXTERNAL_KEYS,
@@ -18,6 +24,7 @@ import {
   type MHKVRaw,
   type RawChangeBatch,
 } from './raw.js';
+import type { SchemaOutput, StandardSchemaV1 } from './standard-schema.js';
 
 export const DISPOSE: typeof Symbol.dispose = (
   typeof Symbol.dispose === 'symbol' ? Symbol.dispose : Symbol.for('Symbol.dispose')
@@ -54,7 +61,7 @@ interface ChangeBatchBase extends KeyValueReader {
    * Whether this batch may have changed the value of `key`: it names `key`, or it is a whole-store
    * batch.
    */
-  hasChangeCandidate(key: string | { readonly name: string }): boolean;
+  hasChangeCandidate(key: string | NamedKey): boolean;
   /**
    * Whether this batch may have changed the value of `prefix` or of any key under it: it names such
    * a key, or it is a whole-store batch. Which keys are under `prefix` is as for
@@ -63,7 +70,10 @@ interface ChangeBatchBase extends KeyValueReader {
   hasChangeCandidatesUnder(prefix: string, options?: { readonly separator?: string }): boolean;
   getNumber(key: string): number | undefined;
   getBuffer(key: string): ArrayBuffer | undefined;
-  getJSON<T>(key: string, options: SchemaJsonKeyOptions<T>): T | undefined;
+  getJSON<S extends StandardSchemaV1<any, any>>(
+    key: string,
+    options: SchemaJsonReadOptions<S>,
+  ): SchemaOutput<S> | undefined;
   getJSON<T = unknown>(key: string, options?: JsonKeyOptions<T>): T | undefined;
   get<T>(key: MMKVKey<T, true, boolean>): T;
   get<T>(key: MMKVKey<T, false, boolean>): T | undefined;
@@ -109,7 +119,7 @@ export function createSubscription(onCancel: () => void): Subscription {
   return { cancel, remove: cancel, [DISPOSE]: cancel };
 }
 
-export interface BatchStoreAccess extends KeyValueReader {
+export interface BatchStoreAccess extends KeyReader {
   getNumber(key: string): number | undefined;
   getBuffer(key: string): ArrayBuffer | undefined;
 }
@@ -162,6 +172,21 @@ function changeToRaw(change: Change): RawChangeBatch {
   };
 }
 
+/** `batch` with only the keys in `names`, or `undefined` when it cannot have changed any of them. */
+export function narrowChangeBatch(
+  raw: MHKVRaw,
+  store: BatchStoreAccess,
+  batch: ChangeBatch,
+  names: ReadonlySet<string>,
+): ChangeBatch | undefined {
+  if (batch.kind === 'whole-store') return batch;
+  const keys = batch.keys.filter((key) => names.has(key));
+  if (keys.length === batch.keys.length) return batch;
+  return keys.length === 0
+    ? undefined
+    : createChangeBatch(raw, store, changeToRaw({ kind: batch.kind, keys }));
+}
+
 export function createChangeBatch(
   raw: MHKVRaw,
   store: BatchStoreAccess,
@@ -176,10 +201,7 @@ export function createChangeBatch(
     keys,
     isExternal: known.isExternal,
     hasChangeCandidate: (key) =>
-      raw.mhkv_change_batch_has_change_candidate(
-        known,
-        typeof key === 'string' ? key : key.name,
-      ),
+      keyNamesOf(key).some((name) => raw.mhkv_change_batch_has_change_candidate(known, name)),
     hasChangeCandidatesUnder: (prefix, options) =>
       raw.mhkv_change_batch_has_change_candidates_under(
         known,
@@ -198,9 +220,9 @@ export function createChangeBatch(
     getBytes: (key) => store.getBytes(key),
     getBuffer: (key) => store.getBuffer(key),
     getStrings: (key) => store.getStrings(key),
-    getJSON<T>(key: string, options?: SchemaJsonKeyOptions<T> | JsonKeyOptions<T>): T | undefined {
+    getJSON<T>(key: string, options?: AnyJsonOptions<T>): T | undefined {
       const raw = store.getString(key);
-      return raw === undefined ? undefined : decodeJsonString<T>(raw, options);
+      return raw === undefined ? undefined : decodeJson<T>(key, raw, options);
     },
     get<T>(key: MMKVKey<T, boolean, boolean>) {
       return key[KEY_READ](store) as T;
@@ -371,12 +393,15 @@ export function createChangesAsyncIterable(
 export function createValuesAsyncIterable<T>(
   store: BatchStoreAccess & { readonly isClosed: boolean },
   key: MMKVKey<T, boolean, boolean>,
-  subscribeKey: (name: string, listener: (batch: ChangeBatch) => void) => Subscription,
+  subscribeKey: (
+    key: MMKVKey<T, boolean, boolean>,
+    listener: (batch: ChangeBatch) => void,
+  ) => Subscription,
   options?: ChangesOptions,
 ): AsyncIterable<T> {
   return createSubscriptionAsyncIterable<T>(
     store,
-    (listener) => subscribeKey(key.name, listener),
+    (listener) => subscribeKey(key, listener),
     () => {
       let dirty = true;
       return {
