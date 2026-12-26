@@ -1,3 +1,4 @@
+import { observations, present, type Observations } from './observations.js';
 import { Effect, Option, Stream, type Scope } from 'effect';
 import {
   MMKVError,
@@ -43,7 +44,7 @@ export type Present<T, HasDefault extends boolean> = [HasDefault] extends [true]
  * A store whose operations are effects. A missing key is an `Option`, unless the key has a default,
  * and a write that the store turns away fails.
  */
-export interface EffectStore {
+export interface EffectStore extends Observations {
   /** The store itself, for what has no effect of its own here. */
   readonly store: MMKVStore;
 
@@ -97,10 +98,8 @@ type AnyKey = MMKVKey<any, boolean, boolean>;
 
 /** Gives an open store the operations of `EffectStore`. Closing it is left to its owner. */
 export function fromStore(store: MMKVStore): EffectStore {
-  const present = (key: AnyKey, value: unknown): unknown =>
-    key.hasDefault ? value : Option.fromUndefinedOr(value);
-
   const operations = {
+    ...observations(store),
     store,
     get: (key: AnyKey) => attempt(() => present(key, store.get(key as MMKVKey<unknown, false>))),
     set: (key: AnyKey, value: unknown, options?: WriteOptions) =>
