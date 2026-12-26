@@ -179,20 +179,18 @@ struct MemoryFile: ~Copyable {
   }
 
   private func zeroFill(from start: Int, count: Int) -> Bool {
-    guard self.fileSystem.lseek(self.descriptor, off_t(start), SEEK_SET) >= 0 else { return false }
     let zeros = [UInt8](repeating: 0, count: 4_096)
-    var remaining = count
-    while remaining > 0 {
-      let written = zeros.withUnsafeBytes {
-        self.fileSystem.write(self.descriptor, $0.baseAddress!, min(remaining, $0.count))
+    return zeros.withUnsafeBytes { bytes in
+      var written = 0
+      while written < count {
+        let chunk = UnsafeRawBufferPointer(rebasing: bytes.prefix(count - written))
+        guard self.fileSystem.writeAll(self.descriptor, chunk, at: off_t(start + written)) else {
+          return false
+        }
+        written += chunk.count
       }
-      if written < 0 && errno == EINTR {
-        continue
-      }
-      guard written > 0 else { return false }
-      remaining -= written
+      return true
     }
-    return true
   }
 
   /// Records that `bytes` of the memory changed. A mapping needs no telling.
@@ -218,9 +216,7 @@ struct MemoryFile: ~Copyable {
         count: changedBytes.count
       )
       let position = off_t(changedBytes.lowerBound)
-      guard self.fileSystem.lseek(self.descriptor, position, SEEK_SET) == position,
-        self.fileSystem.writeAll(self.descriptor, bytes)
-      else {
+      guard self.fileSystem.writeAll(self.descriptor, bytes, at: position) else {
         Log.error("fail to write [\(self.path)], errno: \(errno)")
         return false
       }

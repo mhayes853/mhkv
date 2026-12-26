@@ -71,8 +71,8 @@ import Testing
     let root = temporaryDirectory()
     var fs = FileSystem.live
     let full = LockedValue(false)
-    fs.write = { fd, bytes, count in
-      if !full.get() { return FileSystem.live.write(fd, bytes, count) }
+    fs.pwrite = { fd, bytes, count, offset in
+      if !full.get() { return FileSystem.live.pwrite(fd, bytes, count, offset) }
       errno = ENOSPC
       return -1
     }
@@ -142,6 +142,30 @@ import Testing
     expectRemainingKeys(in: store)
   }
 
+  @Test(arguments: [false, true])
+  func `Recovery Resumes A Short Journal Read At The Next Byte`(large: Bool) throws {
+    let rewrite = try Rewrite(includeLargeValue: large) {
+      _ = $0.removeValues(forKeys: Self.removed)
+    }
+    let root = try rewrite.makeFiles(
+      data: rewrite.after.data,
+      meta: rewrite.before.meta,
+      hasJournal: true
+    )
+    var fs = FileSystem.live
+    let interrupted = LockedValue(false)
+    fs.pread = { fd, buffer, count, offset in
+      if offset == 17, !interrupted.get() {
+        interrupted.set(true)
+        errno = EINTR
+        return -1
+      }
+      return FileSystem.live.pread(fd, buffer, min(count, 17), offset)
+    }
+    expectEveryKey(in: makeStore(root: root, fileSystem: fs))
+    #expect(interrupted.get())
+  }
+
   @Test func `A Journal That Was Not Written Whole Is Ignored`() throws {
     let rewrite = try Rewrite { _ = $0.removeValues(forKeys: Self.removed) }
     let root = try rewrite.makeFiles(
@@ -199,7 +223,7 @@ import Testing
       }
       return FileSystem.live.fileSize(fd)
     }
-    fs.read = { fd, buffer, count in
+    fs.pread = { fd, buffer, count, offset in
       if fd == journalFD.get(), failing.get() {
         if failure == .read {
           errno = EIO
@@ -208,10 +232,10 @@ import Testing
         if failure == .earlyEOF {
           // The journal on disk is complete, but only its first bytes reach the reader.
           if count < rewrite.journal.count { return 0 }
-          return FileSystem.live.read(fd, buffer, 8)
+          return FileSystem.live.pread(fd, buffer, 8, offset)
         }
       }
-      return FileSystem.live.read(fd, buffer, count)
+      return FileSystem.live.pread(fd, buffer, count, offset)
     }
     fs.ftruncate = { fd, size in
       if failure == .grow, failing.get() {
@@ -231,7 +255,9 @@ import Testing
     expectEveryKey(in: store)
     #expect(!store.contains("other"))
     if failure == .grow {
-      #expect(store.string(forKey: "large") == String(repeating: "x", count: pageSize))
+      #expect(
+        store.string(forKey: "large") == String(repeating: "x", count: Rewrite.largeValueSize)
+      )
     }
     #expect(store.set(.int32(2), forKey: "later", expiresInSeconds: 0))
     let reopened = makeStore(root: root, isMultiProcess: isMultiProcess)
@@ -361,6 +387,9 @@ import Testing
 /// A store's files just before a rewrite touched its data, with the journal written, and once the
 /// rewrite ended.
 private struct Rewrite {
+  // Force the header and data to be written separately, even on systems with small pages.
+  static let largeValueSize = max(pageSize, 10_000)
+
   struct Files {
     var data = [UInt8]()
     var meta = [UInt8]()
@@ -414,7 +443,7 @@ private struct Rewrite {
       _ = store.set(.int32(Int32(index)), forKey: "key-\(index)", expiresInSeconds: 0)
     }
     if includeLargeValue {
-      let bytes = [UInt8](repeating: 120, count: pageSize)
+      let bytes = [UInt8](repeating: 120, count: Self.largeValueSize)
       try #require(
         bytes.withUnsafeBytes {
           store.set(.bytes($0), forKey: "large", expiresInSeconds: 0)

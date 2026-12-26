@@ -404,7 +404,7 @@ extension StoreSnapshot {
       close(fd)
       _ = unlink(temporary)
     }
-    guard self.data.withUnsafeBytes({ fileSystem.writeAll(fd, $0) }),
+    guard self.data.withUnsafeBytes({ fileSystem.writeAll(fd, $0, at: 0) }),
       fileSystem.flushToDrive(fd) == 0
     else { return false }
 
@@ -415,7 +415,7 @@ extension StoreSnapshot {
     guard lock.lock(.exclusive) else { return false }
     defer { lock.unlock(.exclusive) }
     guard fileSystem.fileSizeAtPath(paths.data) == nil, errno == ENOENT,
-      self.metadataBytes.withUnsafeBytes({ fileSystem.writeAll(meta, $0) }),
+      self.metadataBytes.withUnsafeBytes({ fileSystem.writeAll(meta, $0, at: 0) }),
       fileSystem.flushToDrive(meta) == 0, fileSystem.syncDirectory(paths.directory),
       link(temporary, paths.data) == 0
     else { return false }
@@ -431,7 +431,9 @@ private func readWholeFile(atPath path: String) -> [UInt8]? {
   var contents = [UInt8]()
   var chunk = [UInt8](repeating: 0, count: 64 * 1_024)
   while true {
-    let count = chunk.withUnsafeMutableBytes { read(descriptor, $0.baseAddress!, $0.count) }
+    let count = chunk.withUnsafeMutableBytes {
+      pread(descriptor, $0.baseAddress!, $0.count, off_t(contents.count))
+    }
     if count == 0 {
       return contents
     }

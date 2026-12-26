@@ -191,13 +191,13 @@ import Testing
 
     let reads = LockedValue(0)
     var fileSystem = FileSystem.live
-    fileSystem.read = { descriptor, buffer, count in
+    fileSystem.pread = { descriptor, buffer, count, offset in
       reads.set(reads.get() + 1)
       if reads.get() == failingRead {
         errno = EIO
         return -1
       }
-      return FileSystem.live.read(descriptor, buffer, count)
+      return FileSystem.live.pread(descriptor, buffer, count, offset)
     }
     let configuration = StoreConfiguration(
       id: "store",
