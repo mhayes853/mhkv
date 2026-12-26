@@ -73,13 +73,13 @@ export {
 
 export {
   type ChangeBatch,
-  type ChangesOptions,
   type ExternalKeysBatch,
   type LocalKeysBatch,
-  type Subscription,
   type WholeStoreBatch,
   type WholeStoreReason,
-} from './changes.js';
+} from './changes/batch.js';
+export type { ChangesOptions, Subscription } from './changes/subscription.js';
+export type { CoreSnapshot, SnapshotKeys, KeyValue } from './snapshot.js';
 
 export {
   type IntegrityFailure,

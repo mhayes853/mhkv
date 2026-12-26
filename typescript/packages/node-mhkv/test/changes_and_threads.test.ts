@@ -317,3 +317,28 @@ test('concurrent worker_threads access and cross-thread change callbacks', async
 
 // Silence unused import warning for `here`.
 void here;
+
+test('snapshots follow another process and refresh after suspension', { timeout: 10000 }, async () => {
+  const directory = makeTempDir();
+  try {
+    using store = open({ directory, mode: Mode.MULTI_PROCESS, id: 'shared', externalChanges: 'manual' });
+    const keys = { mine: Key.string('mine'), theirs: Key.string('theirs') };
+    store.set(keys.mine, '1');
+    const snapshots = store.snapshots(keys)[Symbol.asyncIterator]();
+    assert.deepEqual((await snapshots.next()).value, { mine: '1', theirs: undefined });
+    writeFromAnotherProcess(directory, 'theirs');
+    store.checkForExternalChanges();
+    assert.deepEqual((await snapshots.next()).value, { mine: '1', theirs: '2' });
+    store.suspend();
+    const waiting = store.snapshots(keys)[Symbol.asyncIterator]();
+    const next = waiting.next();
+    writeFromAnotherProcess(directory, 'mine');
+    store.resume();
+    assert.deepEqual((await next).value, { mine: '2', theirs: '2' });
+    store.close();
+    assert.equal((await snapshots.next()).done, true);
+    assert.equal((await waiting.next()).done, true);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

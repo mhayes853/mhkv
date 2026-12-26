@@ -1,4 +1,4 @@
-import { createSubscription, type Subscription } from './changes.js';
+import { createSubscription, type Subscription } from './changes/subscription.js';
 import {
   MHKV_INTEGRITY_FAILURE_CHECKSUM,
   MHKV_INTEGRITY_FAILURE_FILE_LENGTH,

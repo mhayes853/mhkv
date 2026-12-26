@@ -1,14 +1,14 @@
+import { createChangeBatch, narrowChangeBatch, type ChangeBatch } from './changes/batch.js';
+import { createChangesAsyncIterable } from './changes/queue.js';
+import { createSubscription, DISPOSE, type ChangesOptions, type Subscription } from './changes/subscription.js';
+import { latestValues, readResult } from './changes/values.js';
 import {
-  createChangeBatch,
-  createChangesAsyncIterable,
-  createSubscription,
-  createValuesAsyncIterable,
-  DISPOSE,
-  narrowChangeBatch,
-  type ChangeBatch,
-  type ChangesOptions,
-  type Subscription,
-} from './changes.js';
+  readSnapshot,
+  subscribeSnapshot,
+  type CoreSnapshot,
+  type KeyValue,
+  type SnapshotKeys,
+} from './snapshot.js';
 import { resolveDirectoryPath, type MMKVDirectory } from './directory.js';
 import { MMKVError, throwIfNotOk } from './errors.js';
 import { encodeExpiry } from './expiry.js';
@@ -518,13 +518,43 @@ export class MMKVStore implements Iterable<string>, Disposable {
     key: MMKVKey<T, boolean, boolean>,
     options?: ChangesOptions,
   ): AsyncIterable<T | undefined> {
-    return createValuesAsyncIterable(
+    return latestValues(
       this,
-      key,
-      (target, listener) => this.subscribeKey(target, listener),
+      (listener) => this.subscribeKey(key, listener),
+      () => ({ locked: true, value: key[KEY_READ](this) }),
       options,
     );
   }
+
+  /** Like `values`, but a failed decode is delivered as a result and observation continues. */
+  valueResults<K extends MMKVKey<any>>(
+    key: K,
+    options?: ChangesOptions,
+  ): AsyncIterable<KeyResult<KeyValue<K>>> {
+    return latestValues(
+      this,
+      (listener) => this.subscribeKey(key, listener),
+      () => ({ locked: true, value: readResult(this, key) }),
+      options,
+    );
+  }
+
+  /** Read the selected keys together under one lock. A failed decode throws KeyCodingError. */
+  snapshot<K extends SnapshotKeys>(keys: K): LockResult<CoreSnapshot<K>> {
+    return readSnapshot(this, keys, (key) => key[KEY_READ](this)) as LockResult<CoreSnapshot<K>>;
+  }
+
+  /** The current snapshot and the latest after each relevant batch. Waits through suspension. */
+  snapshots<K extends SnapshotKeys>(keys: K, options?: ChangesOptions): AsyncIterable<CoreSnapshot<K>> {
+    const selection = { ...keys };
+    return latestValues(
+      this,
+      (listener) => subscribeSnapshot(this, selection, listener),
+      () => this.snapshot(selection),
+      options,
+    );
+  }
+
   checkForExternalChanges(): void {
     this.#raw.mhkv_store_check_for_external_changes(this.#handle);
   }

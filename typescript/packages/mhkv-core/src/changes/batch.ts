@@ -3,7 +3,7 @@ import {
   type AnyJsonOptions,
   type JsonKeyOptions,
   type SchemaJsonReadOptions,
-} from './json.js';
+} from '../json.js';
 import {
   KEY_READ,
   keyNamesOf,
@@ -11,7 +11,7 @@ import {
   type KeyValueReader,
   type MMKVKey,
   type NamedKey,
-} from './keys.js';
+} from '../keys.js';
 import {
   MHKV_CHANGE_EXTERNAL_KEYS,
   MHKV_CHANGE_LOCAL_KEYS,
@@ -23,19 +23,8 @@ import {
   MHKV_WHOLE_STORE_REASON_RESUMED,
   type MHKVRaw,
   type RawChangeBatch,
-} from './raw.js';
-import type { SchemaOutput, StandardSchemaV1 } from './standard-schema.js';
-
-export const DISPOSE: typeof Symbol.dispose = (
-  typeof Symbol.dispose === 'symbol' ? Symbol.dispose : Symbol.for('Symbol.dispose')
-) as typeof Symbol.dispose;
-
-export interface Subscription extends Disposable {
-  cancel(): void;
-  /** Alias for `cancel()` matching `react-native-mmkv`'s `Listener.remove()`. */
-  remove(): void;
-  [Symbol.dispose](): void;
-}
+} from '../raw.js';
+import type { SchemaOutput, StandardSchemaV1 } from '../standard-schema.js';
 
 /**
  * Why any key of a store may read differently.
@@ -105,27 +94,13 @@ export interface WholeStoreBatch extends ChangeBatchBase {
  */
 export type ChangeBatch = LocalKeysBatch | ExternalKeysBatch | WholeStoreBatch;
 
-export interface ChangesOptions {
-  readonly signal?: AbortSignal;
-}
-
-export function createSubscription(onCancel: () => void): Subscription {
-  let cancelled = false;
-  const cancel = (): void => {
-    if (cancelled) return;
-    cancelled = true;
-    onCancel();
-  };
-  return { cancel, remove: cancel, [DISPOSE]: cancel };
-}
-
 export interface BatchStoreAccess extends KeyReader {
   getNumber(key: string): number | undefined;
   getBuffer(key: string): ArrayBuffer | undefined;
 }
 
 /** What a batch changed, without the store it reads from. */
-type Change =
+export type Change =
   | { readonly kind: 'local-keys' | 'external-keys'; readonly keys: readonly string[] }
   | { readonly kind: 'whole-store'; readonly reason: WholeStoreReason };
 
@@ -153,7 +128,7 @@ function changeFromRaw(rawBatch: RawChangeBatch): Change {
   }
 }
 
-function changeToRaw(change: Change): RawChangeBatch {
+export function changeToRaw(change: Change): RawChangeBatch {
   if (change.kind === 'whole-store') {
     return {
       kind: MHKV_CHANGE_WHOLE_STORE,
@@ -228,200 +203,4 @@ export function createChangeBatch(
       return key[KEY_READ](store) as T;
     },
   } as ChangeBatch;
-}
-
-/**
- * Changes waiting to be delivered, merged as Swift's `ChangeQueue` merges them, so that at most one
- * batch of each kind waits. The batches keep the order in which the first of each was added.
- */
-class ChangeQueue {
-  /** The waiting batches, in order: the two kinds that name keys, or a whole-store reason. */
-  #batches: ('local-keys' | 'external-keys' | WholeStoreReason)[] = [];
-  readonly #keys = { 'local-keys': new Set<string>(), 'external-keys': new Set<string>() };
-
-  add(change: Change): void {
-    if (change.kind === 'whole-store') {
-      if (this.#batches.includes(change.reason)) return;
-      // Any key may have changed, which already covers the external keys that wait.
-      this.#batches = this.#batches.filter((batch) => batch !== 'external-keys');
-      this.#keys['external-keys'].clear();
-      this.#batches.push(change.reason);
-      return;
-    }
-    if (change.kind === 'external-keys' && this.#hasWholeStore) return;
-    const waiting = this.#keys[change.kind];
-    if (waiting.size === 0 && change.keys.length > 0) this.#batches.push(change.kind);
-    for (const key of change.keys) waiting.add(key);
-  }
-
-  /** Removes and returns the batch that has waited longest. */
-  removeFirst(): Change | undefined {
-    const first = this.#batches.shift();
-    if (first === undefined) return undefined;
-    if (first !== 'local-keys' && first !== 'external-keys') {
-      return { kind: 'whole-store', reason: first };
-    }
-    const keys = [...this.#keys[first]];
-    this.#keys[first].clear();
-    return { kind: first, keys };
-  }
-
-  clear(): void {
-    this.#batches = [];
-    this.#keys['local-keys'].clear();
-    this.#keys['external-keys'].clear();
-  }
-
-  get #hasWholeStore(): boolean {
-    return this.#batches.some((batch) => batch !== 'local-keys' && batch !== 'external-keys');
-  }
-}
-
-/** Shared subscription/abort/wake-up driver for both `changes()` and `values()`. */
-function createSubscriptionAsyncIterable<T>(
-  store: { readonly isClosed: boolean },
-  subscribe: (listener: (batch: ChangeBatch) => void) => Subscription,
-  createHandlers: () => {
-    onEvent(batch: ChangeBatch, finish: () => void): void;
-    takePending(): { readonly has: true; readonly value: T } | { readonly has: false };
-    clearPending(): void;
-  },
-  options?: ChangesOptions,
-): AsyncIterable<T> {
-  return {
-    [Symbol.asyncIterator](): AsyncIterator<T> {
-      const signal = options?.signal;
-      if (signal?.aborted || store.isClosed) {
-        const done = () => Promise.resolve({ done: true as const, value: undefined });
-        return { next: done, return: done };
-      }
-
-      const handlers = createHandlers();
-      let done = false;
-      let wake: (() => void) | null = null;
-
-      const notifyWaiter = (): void => {
-        const fn = wake;
-        wake = null;
-        fn?.();
-      };
-
-      const finish = (): void => {
-        if (done) return;
-        done = true;
-        sub.cancel();
-        signal?.removeEventListener('abort', finish);
-        notifyWaiter();
-      };
-
-      const sub = subscribe((batch) => {
-        if (done) return;
-        handlers.onEvent(batch, finish);
-        notifyWaiter();
-      });
-
-      signal?.addEventListener('abort', finish, { once: true });
-      // Another thread may have closed the store before the subscription could hear of it.
-      if (store.isClosed) finish();
-
-      return {
-        async next(): Promise<IteratorResult<T>> {
-          while (true) {
-            try {
-              const pending = handlers.takePending();
-              if (pending.has) {
-                return { done: false, value: pending.value };
-              }
-            } catch (err) {
-              finish();
-              throw err;
-            }
-            if (done) return { done: true, value: undefined };
-            await new Promise<void>((resolve) => {
-              wake = resolve;
-            });
-          }
-        },
-        return(): Promise<IteratorResult<T>> {
-          handlers.clearPending();
-          finish();
-          return Promise.resolve({ done: true, value: undefined });
-        },
-      };
-    },
-  };
-}
-
-/**
- * `AsyncIterable<ChangeBatch>` that misses no key under backpressure: batches that wait are merged
- * by kind, as `ChangeQueue` describes.
- */
-export function createChangesAsyncIterable(
-  raw: MHKVRaw,
-  store: BatchStoreAccess & { readonly isClosed: boolean },
-  subscribe: (listener: (batch: ChangeBatch) => void) => Subscription,
-  options?: ChangesOptions,
-): AsyncIterable<ChangeBatch> {
-  return createSubscriptionAsyncIterable<ChangeBatch>(
-    store,
-    subscribe,
-    () => {
-      const queue = new ChangeQueue();
-      return {
-        onEvent(batch, finish) {
-          queue.add(batch);
-          // Not `store.isClosed`: a batch from another thread can arrive after the store closed
-          // and before the batch that says so, which is always the last.
-          if (batch.reason === 'closed') finish();
-        },
-        takePending() {
-          const change = queue.removeFirst();
-          return change === undefined
-            ? { has: false }
-            : { has: true, value: createChangeBatch(raw, store, changeToRaw(change)) };
-        },
-        clearPending() {
-          queue.clear();
-        },
-      };
-    },
-    options,
-  );
-}
-
-/** Latest-value `AsyncIterable` for a typed key: yields immediately, then after each change. */
-export function createValuesAsyncIterable<T>(
-  store: BatchStoreAccess & { readonly isClosed: boolean },
-  key: MMKVKey<T, boolean, boolean>,
-  subscribeKey: (
-    key: MMKVKey<T, boolean, boolean>,
-    listener: (batch: ChangeBatch) => void,
-  ) => Subscription,
-  options?: ChangesOptions,
-): AsyncIterable<T> {
-  return createSubscriptionAsyncIterable<T>(
-    store,
-    (listener) => subscribeKey(key, listener),
-    () => {
-      let dirty = true;
-      return {
-        onEvent(_batch, finish) {
-          if (store.isClosed) {
-            finish();
-            return;
-          }
-          dirty = true;
-        },
-        takePending() {
-          if (!dirty || store.isClosed) return { has: false };
-          dirty = false;
-          return { has: true, value: key[KEY_READ](store) as T };
-        },
-        clearPending() {
-          dirty = false;
-        },
-      };
-    },
-    options,
-  );
 }

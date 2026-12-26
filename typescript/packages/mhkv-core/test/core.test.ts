@@ -925,3 +925,62 @@ test('update() accepts literals in what the updater returns, and rejects other t
   assert.equal(typeof typesOnly, 'function');
   assert.equal(typeof generic, 'function');
 });
+
+test('snapshots select named values under one lock and coalesce pending reads', async () => {
+  const store = createMHKV(createMockRaw()).openTemporary();
+  const keys = { name: Key.string('user.name'), score: Key.double('score', { default: 0 }) };
+  const snapshots = store.snapshots(keys)[Symbol.asyncIterator]();
+  assert.deepEqual(await snapshots.next(), { done: false, value: { name: undefined, score: 0 } });
+  store.setString('unrelated', 'ignored');
+  const pending = snapshots.next();
+  store.withExclusiveLock((s) => {
+    s.set(keys.name, 'A');
+    s.set(keys.score, 1);
+  });
+  assert.deepEqual((await pending).value, { name: 'A', score: 1 });
+  store.set(keys.score, 2);
+  store.set(keys.score, 3);
+  assert.deepEqual((await snapshots.next()).value, { name: 'A', score: 3 });
+  store.suspend();
+  assert.deepEqual(store.snapshot(keys), { locked: false });
+  const resumed = snapshots.next();
+  store.resume();
+  assert.deepEqual((await resumed).value, { name: 'A', score: 3 });
+  store.close();
+  assert.equal((await snapshots.next()).done, true);
+  assert.deepEqual(store.snapshot(keys), { locked: false });
+});
+
+test('valueResults survives a failed decode, while snapshots throw and release their subscription', async () => {
+  const store = createMHKV(createMockRaw()).openTemporary();
+  const key = Key.json<number>('count');
+  store.setString('count', '{');
+  const results = store.valueResults(key)[Symbol.asyncIterator]();
+  const failure = (await results.next()).value;
+  assert.equal(failure.ok, false);
+  assert.ok(failure.error instanceof KeyCodingError);
+  const snapshots = store.snapshots({ key })[Symbol.asyncIterator]();
+  assert.throws(() => store.snapshot({ key }), KeyCodingError);
+  await assert.rejects(snapshots.next(), KeyCodingError);
+  store.set(key, 2);
+  assert.equal((await snapshots.next()).done, true);
+  assert.deepEqual((await results.next()).value, { ok: true, value: 2 });
+  store.remove(key);
+  assert.deepEqual((await results.next()).value, { ok: true, value: undefined });
+  store.close();
+  assert.equal((await results.next()).done, true);
+});
+
+test('aborting snapshots clears a pending value and wakes a waiting reader', async () => {
+  const store = createMHKV(createMockRaw()).openTemporary();
+  const controller = new AbortController();
+  const source = store.snapshots({ key: Key.string('key') }, { signal: controller.signal });
+  const first = source[Symbol.asyncIterator]();
+  const second = source[Symbol.asyncIterator]();
+  await first.next();
+  const waiting = first.next();
+  controller.abort();
+  assert.equal((await waiting).done, true);
+  assert.equal((await second.next()).done, true);
+  assert.equal((await source[Symbol.asyncIterator]().next()).done, true);
+});

@@ -215,7 +215,26 @@ in an exclusive lock.
   the waiting batches are merged by kind: one of local keys, one of external keys, and one for each
   whole-store reason, in the order the first of each came. A waiting whole-store batch replaces
   waiting external keys, and local keys are always delivered. It ends after the `'closed'` batch.
-- `store.values(key)` is an `AsyncIterable` of a key's latest value.
+- `store.values(key)` is an `AsyncIterable` of a key's latest value. A decoding error ends it.
+  `store.valueResults(key)` delivers `{ ok: false, error }` on a failed decode and keeps listening.
+  Successful reads give `{ ok: true, value }`.
+- `store.snapshot(keys)` reads named keys together under one exclusive lock. The result is
+  `{ locked: true, value }`, or `{ locked: false }` if the store is closed or suspended.
+  `store.snapshots(keys)` gives the initial snapshot and the latest one after a relevant batch.
+  Either can throw `KeyCodingError` for a coded key.
+
+  ```ts
+  const keys = { theme: Key.string('settings.theme', { default: 'system' }), volume: Key.double('volume') };
+  for await (const { theme, volume } of store.snapshots(keys)) {
+    apply(theme, volume ?? 0.5);
+  }
+  ```
+
+  Names in the result come from the selection. A selection can mix plain, coded and per-field keys.
+  Write related values together in `withExclusiveLock` to deliver them as one change. A slow reader
+  skips to the latest state. Observations resume after suspension, and stop on close, loop exit or
+  cancellation with `{ signal }`. See [Effect observations](packages/mhkv-effect#observations) for
+  streams, atoms and reactive queries.
 - Expiry is always an explicit write option (`{ expiry: Expiry.after(60) }`, `Expiry.at(date)`,
   `Expiry.never()`), never an implicit default.
 
