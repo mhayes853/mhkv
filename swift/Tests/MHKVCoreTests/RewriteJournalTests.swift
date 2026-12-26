@@ -71,8 +71,8 @@ import Testing
     let root = temporaryDirectory()
     var fs = FileSystem.live
     let full = LockedValue(false)
-    fs.write = { fd, bytes, count in
-      if !full.get() { return FileSystem.live.write(fd, bytes, count) }
+    fs.pwrite = { fd, bytes, count, offset in
+      if !full.get() { return FileSystem.live.pwrite(fd, bytes, count, offset) }
       errno = ENOSPC
       return -1
     }
@@ -142,8 +142,11 @@ import Testing
     expectRemainingKeys(in: store)
   }
 
-  @Test func `Recovery Resumes A Short Journal Read At The Next Byte`() throws {
-    let rewrite = try Rewrite { _ = $0.removeValues(forKeys: Self.removed) }
+  @Test(arguments: [false, true])
+  func `Recovery Resumes A Short Journal Read At The Next Byte`(large: Bool) throws {
+    let rewrite = try Rewrite(includeLargeValue: large) {
+      _ = $0.removeValues(forKeys: Self.removed)
+    }
     let root = try rewrite.makeFiles(
       data: rewrite.after.data,
       meta: rewrite.before.meta,
@@ -252,7 +255,9 @@ import Testing
     expectEveryKey(in: store)
     #expect(!store.contains("other"))
     if failure == .grow {
-      #expect(store.string(forKey: "large") == String(repeating: "x", count: pageSize))
+      #expect(
+        store.string(forKey: "large") == String(repeating: "x", count: Rewrite.largeValueSize)
+      )
     }
     #expect(store.set(.int32(2), forKey: "later", expiresInSeconds: 0))
     let reopened = makeStore(root: root, isMultiProcess: isMultiProcess)
@@ -368,6 +373,9 @@ import Testing
 /// A store's files just before a rewrite touched its data, with the journal written, and once the
 /// rewrite ended.
 private struct Rewrite {
+  // Force the header and data to be written separately, even on systems with small pages.
+  static let largeValueSize = max(pageSize, 10_000)
+
   struct Files {
     var data = [UInt8]()
     var meta = [UInt8]()
@@ -421,7 +429,7 @@ private struct Rewrite {
       _ = store.set(.int32(Int32(index)), forKey: "key-\(index)", expiresInSeconds: 0)
     }
     if includeLargeValue {
-      let bytes = [UInt8](repeating: 120, count: pageSize)
+      let bytes = [UInt8](repeating: 120, count: Self.largeValueSize)
       try #require(
         bytes.withUnsafeBytes {
           store.set(.bytes($0), forKey: "large", expiresInSeconds: 0)

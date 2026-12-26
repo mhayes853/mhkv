@@ -77,8 +77,7 @@ extension StoreState {
           as: UInt32.self
         )
         (base + Self.journalHeaderSize).copyMemory(from: data, byteCount: dataSize)
-        return self.fileSystem.lseek(descriptor, 0, SEEK_SET) == 0
-          && self.fileSystem.writeAll(descriptor, UnsafeRawBufferPointer(buffer))
+        return self.fileSystem.writeAll(descriptor, UnsafeRawBufferPointer(buffer), at: 0)
       }
     } else {
       didWrite = withUnsafeTemporaryAllocation(
@@ -91,11 +90,11 @@ extension StoreState {
           toByteOffset: MetaInfo.size,
           as: UInt32.self
         )
-        return self.fileSystem.lseek(descriptor, 0, SEEK_SET) == 0
-          && self.fileSystem.writeAll(descriptor, UnsafeRawBufferPointer(header))
+        return self.fileSystem.writeAll(descriptor, UnsafeRawBufferPointer(header), at: 0)
           && self.fileSystem.writeAll(
             descriptor,
-            UnsafeRawBufferPointer(start: data, count: dataSize)
+            UnsafeRawBufferPointer(start: data, count: dataSize),
+            at: off_t(Self.journalHeaderSize)
           )
       }
     }
