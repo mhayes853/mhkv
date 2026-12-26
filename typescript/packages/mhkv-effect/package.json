@@ -10,6 +10,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./Atom": {
+      "types": "./dist/Atom.d.ts",
+      "default": "./dist/Atom.js"
+    },
     "./KeyValueStore": {
       "types": "./dist/KeyValueStore.d.ts",
       "default": "./dist/KeyValueStore.js"
