@@ -8,6 +8,7 @@ import * as MhkvReactivity from 'mhkv-effect/Reactivity';
 import { atomWithMMKV, atomWithMMKVSnapshot, createMMKVStorage } from 'mhkv-jotai';
 import { valibotFields, valibotKey } from 'mhkv-valibot';
 import { zodFields, zodKey } from 'mhkv-zod';
+import { createMMKVStorage as createZustandStorage } from 'mhkv-zustand';
 import {
   createMMKV,
   defaultDirectory,
@@ -25,6 +26,8 @@ import {
 } from 'react-native-mhkv';
 import * as v from 'valibot';
 import * as z from 'zod';
+import { persist } from 'zustand/middleware';
+import { createStore as createZustandStore } from 'zustand/vanilla';
 
 export type CheckResult = {
   name: string;
@@ -303,6 +306,26 @@ const checks: [name: string, run: () => void][] = [
       } finally {
         stopEnabled();
         stopPair();
+        store.close();
+      }
+    },
+  ],
+  [
+    'Zustand persist hydrates synchronously and saves through JSI',
+    () => {
+      const store = openTemporary();
+      try {
+        const storage = createZustandStorage<{ theme: string }>(store);
+        const openPrefs = () => createZustandStore(persist(
+          () => ({ theme: 'system' }),
+          { name: 'prefs', storage },
+        ));
+        openPrefs().setState({ theme: 'dark' });
+        const restored = openPrefs();
+        expectEqual(restored.getState().theme, 'dark', 'saved preference');
+        restored.persist.clearStorage();
+        expectEqual(store.contains('prefs'), false, 'cleared preference');
+      } finally {
         store.close();
       }
     },
