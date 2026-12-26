@@ -4,11 +4,16 @@ import type { MMKVStore } from 'mhkv-core';
 
 declare const mmkvStorage: unique symbol;
 
-interface Storage {
+/** A synchronous JSON adapter reusable across Jotai atoms of different types. */
+export interface MMKVStorage {
   readonly [mmkvStorage]: true;
+  /** Read JSON or use the initial value for a missing or malformed entry. */
   getItem<T>(key: string, initial: T): T;
+  /** Serialize the value and write it as a string. */
   setItem<T>(key: string, value: T): void;
+  /** Remove the entry when an atom is reset. */
   removeItem(key: string): void;
+  /** Follow changes until the returned cleanup function is called. */
   subscribe<T>(key: string, callback: (value: T) => void, initial: T): () => void;
 }
 
@@ -18,7 +23,7 @@ declare module 'jotai/vanilla/utils' {
   function atomWithStorage<T>(
     key: string,
     initialValue: T,
-    storage: Storage,
+    storage: MMKVStorage,
     options?: { getOnInit?: boolean },
   ): WritableAtom<T, [T | typeof RESET | ((current: T) => T | typeof RESET)], void>;
 }
@@ -27,7 +32,7 @@ declare module 'jotai/vanilla/utils' {
  * JSON storage for Jotai's atomWithStorage. Rejected writes warn and refresh mounted
  * atoms. Use atomWithMMKV for boolean write results and locked functional updates.
  */
-export function createMMKVStorage(store: MMKVStore): Storage {
+export function createMMKVStorage(store: MMKVStore): MMKVStorage {
   const listeners = new Map<string, Set<() => void>>();
   const getItem = (key: string) => store.getString(key) ?? null;
 
@@ -60,5 +65,5 @@ export function createMMKVStorage(store: MMKVStore): Storage {
         if (group.size === 0 && listeners.get(key) === group) listeners.delete(key);
       };
     },
-  })) as Storage;
+  })) as MMKVStorage;
 }
