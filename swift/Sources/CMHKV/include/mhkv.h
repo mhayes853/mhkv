@@ -45,7 +45,7 @@ extern "C" {
 
 /// The version of this interface. It changes when a function or constant is removed or changes
 /// meaning, and not when one is added.
-#define MHKV_ABI_VERSION 3
+#define MHKV_ABI_VERSION 4
 
 /// The `MHKV_ABI_VERSION` of the library that is linked, to compare with that of the
 /// header a binding was built against.
@@ -257,7 +257,8 @@ void mhkv_configuration_directory(
   size_t capacity, size_t *_Nonnull out_length);
 void mhkv_configuration_set_mode(
   mhkv_configuration *_Nonnull configuration, mhkv_mode mode);
-/// Sets whether writes are rejected.
+/// Sets whether writes and removals are rejected. All handles must agree until the store
+/// is closed with `mhkv_store_close`.
 void mhkv_configuration_set_read_only(
   mhkv_configuration *_Nonnull configuration, bool read_only);
 /// Sets the cipher and key the store's contents are encrypted with. The key is copied, and is
@@ -318,10 +319,15 @@ void mhkv_configuration_set_external_changes(
 // MARK: - Stores
 
 /// An open store. Handles opened over the same files share their contents and their
-/// listeners, and the configuration of the first to be opened wins.
+/// listeners. The first open selects the shared settings. Later opens must agree on whether
+/// the store is read-only.
 typedef struct mhkv_store mhkv_store;
 
 /// Opens a store. The configuration is copied, so it can be destroyed or changed afterwards.
+///
+/// If the store is already open in this process with a different read-only setting, returns
+/// `MHKV_OPEN_FAILED` and leaves the open store unchanged. Destroying the last handle does
+/// not close the store. Call `mhkv_store_close` before changing access.
 ///
 /// An option that was set to something invalid is reported here: a mode, cipher, recovery, or
 /// file protection that is not one of its constants as `MHKV_INVALID_ARGUMENT`, and a key
