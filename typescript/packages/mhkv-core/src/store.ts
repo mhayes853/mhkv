@@ -100,6 +100,7 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 export class MMKVStore implements Iterable<string>, Disposable {
   readonly id: string;
   readonly directory: string;
+  /** Whether the store was opened read-only. All handles share this setting until close. */
   readonly isReadOnly: boolean;
   #isEncrypted: boolean;
   readonly #raw: MHKVRaw;

@@ -50,6 +50,11 @@ Pass all configuration as an options object to `open({ directory, mode, ... })` 
 `openTemporary(options?)`. There is no global store configuration. `mode` is required on `open()`
 (`Mode.SINGLE_PROCESS` or `Mode.MULTI_PROCESS`).
 
+Set `readOnly: true` to reject writes and removals. The default is `false`. In one process,
+every call to `open()` or `createMMKV()` for the same directory and ID must agree on `readOnly`.
+A conflicting open throws `MMKVError` with code `'open-failed'` and leaves existing handles
+unchanged. To switch access, call `close()` first. This closes all handles to that store.
+
 Two options say what a store does while it is otherwise idle:
 
 | Option | Values |

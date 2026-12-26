@@ -75,6 +75,10 @@ export interface OpenOptions {
   readonly directory: string;
   readonly mode: Mode;
   readonly id?: string;
+  /**
+   * Reject writes and removals. Defaults to false. If this store is already open in this
+   * process with a different setting, opening it throws MMKVError with code 'open-failed'.
+   */
   readonly readOnly?: boolean;
   readonly encryption?: Encryption;
   readonly expectedCapacity?: number;

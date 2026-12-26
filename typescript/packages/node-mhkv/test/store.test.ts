@@ -177,6 +177,34 @@ test('keys, prefix operations, removal, importAll, and iteration', () => {
   assert.equal(store.count, 0);
 });
 
+test('all handles must agree on readOnly until close', () => {
+  const directory = makeTempDir();
+  try {
+    const options = { directory, mode: Mode.SINGLE_PROCESS };
+    using writer = open(options);
+    assert.equal(writer.setString('key', 'original'), true);
+    assert.throws(
+      () => open({ ...options, readOnly: true }),
+      (e: unknown) => e instanceof MMKVError && e.code === 'open-failed',
+    );
+    assert.equal(writer.isReadOnly, false);
+    assert.equal(writer.setString('key', 'updated'), true);
+    writer.close();
+
+    using reader = open({ ...options, readOnly: true });
+    assert.throws(
+      () => createMMKV({ path: directory }),
+      (e: unknown) => e instanceof MMKVError && e.code === 'open-failed',
+    );
+    using second = createMMKV({ path: directory, readOnly: true });
+    assert.equal(second.isReadOnly, true);
+    assert.equal(second.setString('key', 'rejected'), false);
+    assert.equal(reader.getString('key'), 'updated');
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('writes report failure as false without throwing', () => {
   const dir = makeTempDir();
   try {
