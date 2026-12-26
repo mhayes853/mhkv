@@ -4,3 +4,5 @@
 .DS_Store
 Package.resolved
 .benchmarkBaselines/
+rust/target/
+rust/Cargo.lock
