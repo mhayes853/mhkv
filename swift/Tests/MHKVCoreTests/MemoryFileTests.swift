@@ -4,6 +4,30 @@ import Testing
 @testable import MHKV
 
 @Suite struct MemoryFileTests {
+  @Test func `Short Writes Resume At The Right Offset Without Moving The File Position`() throws {
+    let path = temporaryFile()
+    try writeFile([0, 1, 2, 3, 4, 5, 6], atPath: path)
+    let fd = try openFile(path)
+    defer { _ = close(fd) }
+    try #require(lseek(fd, 1, SEEK_SET) == 1)
+
+    var fs = FileSystem.live
+    let offsets = LockedValue([off_t]())
+    fs.pwrite = { fd, bytes, count, offset in
+      offsets.set(offsets.get() + [offset])
+      if offsets.get().count == 2 {
+        errno = EINTR
+        return -1
+      }
+      return FileSystem.live.pwrite(fd, bytes, min(count, 2), offset)
+    }
+    let bytes: [UInt8] = [7, 8, 9, 10]
+    #expect(bytes.withUnsafeBytes { fs.writeAll(fd, $0, at: 2) })
+    #expect(offsets.get() == [2, 4, 4])
+    #expect(lseek(fd, 0, SEEK_CUR) == 1)
+    #expect(try readFile(atPath: path) == [0, 1, 7, 8, 9, 10, 6])
+  }
+
   @Test func `A New File Is One Zeroed Page`() throws {
     let path = temporaryFile()
     let file = MemoryFile(path: path, isReadOnly: false, isMayflyFD: true)
@@ -58,9 +82,7 @@ import Testing
     fileSystem.flock = { descriptor, operation in
       if operation == LOCK_EX | LOCK_NB {
         // The file was empty under the shared lock. Another opener grew it before we got it.
-        contents.withUnsafeBytes {
-          _ = FileSystem.live.write(descriptor, $0.baseAddress!, $0.count)
-        }
+        _ = contents.withUnsafeBytes { FileSystem.live.writeAll(descriptor, $0, at: 0) }
       }
       return FileSystem.live.flock(descriptor, operation)
     }
@@ -336,12 +358,12 @@ private final class FileSystemSpy: @unchecked Sendable {
       }
       return live.ftruncate(descriptor, size)
     }
-    fileSystem.write = { descriptor, buffer, count in
+    fileSystem.pwrite = { descriptor, buffer, count, offset in
       if self.failWrite {
         errno = ENOSPC
         return -1
       }
-      return live.write(descriptor, buffer, count)
+      return live.pwrite(descriptor, buffer, count, offset)
     }
     return fileSystem
   }
