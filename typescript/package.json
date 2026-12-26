@@ -1,0 +1,22 @@
+{
+  "name": "mhkv-workspace",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=mhkv-core && npm run build --workspace=node-mhkv && npm run build --workspace=react-native-mhkv",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test:core": "npm run test --workspace=mhkv-core",
+    "test:node": "npm run test --workspace=node-mhkv",
+    "test:rn": "npm run test --workspace=react-native-mhkv",
+    "test": "npm run test:core && npm run test:node && npm run test:rn"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "react": "^19.1.0",
+    "typescript": "^5.8.3"
+  }
+}

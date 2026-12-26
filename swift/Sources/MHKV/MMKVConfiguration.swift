@@ -1,8 +1,8 @@
 /// Describes which MMKV store to open and how to open it.
 ///
 /// A store is a pair of files named after ``id`` inside ``directory``. Opening the same pair
-/// twice in one process returns the same underlying store, and the configuration of the first
-/// open wins.
+/// twice in one process shares the underlying store. Both opens must agree on ``isReadOnly``.
+/// The first open selects the other instance-wide settings.
 ///
 /// ```swift
 /// let configuration = MMKVConfiguration(
@@ -22,7 +22,7 @@ public struct MMKVConfiguration: Sendable, Hashable {
   /// Whether anything else may have the store's files open.
   public var mode: Mode
 
-  /// Whether writes are rejected.
+  /// Whether writes and removals are rejected. To change this setting, close the store first.
   public var isReadOnly: Bool
 
   /// The key the store's contents are encrypted with, or `nil` for a plain-text store.

@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "React Native MHKV E2E",
+    "slug": "react-native-mhkv-e2e",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "ios": {
+      "bundleIdentifier": "dev.mhkv.rn.e2e",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "dev.mhkv.rn.e2e"
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 28
+          }
+        }
+      ]
+    ]
+  }
+}

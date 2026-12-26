@@ -28,6 +28,19 @@ enum MMKVErrors {
     )
   }
 
+  static func conflictingAccessMode(
+    id: MMKVStore.ID,
+    directory: MMKVDirectory,
+    isReadOnly: Bool
+  ) -> MMKVError {
+    let access = isReadOnly ? "read-only" : "writable"
+    return MMKVError(
+      code: .openFailed,
+      message: "The store \(quoted: id) in \(quoted: directory) is already open as \(access). "
+        + "Close it before changing its access mode."
+    )
+  }
+
   static func wrongEncryptionKey(id: MMKVStore.ID, directory: MMKVDirectory) -> MMKVError {
     MMKVError(
       code: .wrongEncryptionKey,

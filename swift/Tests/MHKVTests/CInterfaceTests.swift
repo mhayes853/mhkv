@@ -97,6 +97,43 @@ import Testing
     #expect(try makeStore(id: "shared", rootDirectory: directory)["username"] == "blob")
   }
 
+  @Test(arguments: [MHKV_MODE_SINGLE_PROCESS, MHKV_MODE_MULTI_PROCESS], [false, true])
+  func `Conflicting Access Fails Even After The Last Handle Is Destroyed`(
+    mode: mhkv_mode,
+    isReadOnly: Bool
+  ) throws {
+    let directory = temporaryRootDirectory()
+    try makeUnopenedStoreFiles(at: "\(directory)/shared")
+    let configuration = mhkv_configuration_create(directory, mode)
+    defer { mhkv_configuration_destroy(configuration) }
+    mhkv_configuration_set_id(configuration, "shared")
+    mhkv_configuration_set_read_only(configuration, !isReadOnly)
+
+    func openMatching() throws -> CStore {
+      try CStore(id: "shared", directory: directory, mode: mode) {
+        mhkv_configuration_set_read_only($0, isReadOnly)
+      }
+    }
+
+    let first = try openMatching()
+    var handle: OpaquePointer?
+    defer { mhkv_store_destroy(handle) }
+    #expect(mhkv_store_open(configuration, &handle) == MHKV_OPEN_FAILED)
+    #expect(handle == nil)
+    #expect(first.string(forKey: "key") == "value")
+    first.destroy()
+
+    #expect(mhkv_store_open(configuration, &handle) == MHKV_OPEN_FAILED)
+    #expect(handle == nil)
+    let matching = try openMatching()
+    defer { matching.destroy() }
+    mhkv_store_close(matching.handle)
+    #expect(mhkv_store_open(configuration, &handle) == MHKV_OK)
+    let reopened = try #require(handle)
+    #expect(mhkv_store_set_bool(reopened, "flag", true, 0) == isReadOnly)
+    mhkv_store_close(reopened)
+  }
+
   @Test func `An Unknown Mode Fails The Open Until It Is Replaced`() {
     let configuration = mhkv_configuration_create(temporaryRootDirectory(), 99)
     defer { mhkv_configuration_destroy(configuration) }
