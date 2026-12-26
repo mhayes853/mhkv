@@ -16,16 +16,18 @@
     "README.md"
   ],
   "peerDependencies": {
-    "mhkv-core": "0.1.0",
-    "jotai": "^2.20.3 || ^3.0.0"
+    "jotai": "^2.20.3 || ^3.0.0",
+    "mhkv-core": "0.1.0"
   },
   "devDependencies": {
     "@types/jsdom": "^21.1.7",
     "@types/react-dom": "^19.1.0",
-    "jsdom": "^26.1.0",
     "jotai": "^3.1.1",
+    "jsdom": "^26.1.0",
+    "mhkv-zod": "0.1.0",
     "node-mhkv": "0.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "zod": "^4.6.7"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
