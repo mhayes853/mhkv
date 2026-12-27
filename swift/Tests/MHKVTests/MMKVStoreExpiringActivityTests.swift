@@ -148,8 +148,8 @@ final class TestActivitySystem: Sendable {
   }
 
   func waitUntilIdle(sourceLocation: SourceLocation = #_sourceLocation) {
-    let deadline = Date(timeIntervalSinceNow: 5)
-    while self.runningCount > 0 && Date() < deadline {
+    let deadline = DispatchTime.now() + deadlockTimeout
+    while self.runningCount > 0 && DispatchTime.now() < deadline {
       Thread.sleep(forTimeInterval: 0.01)
     }
     #expect(self.runningCount == 0, sourceLocation: sourceLocation)
