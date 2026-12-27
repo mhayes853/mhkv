@@ -347,13 +347,10 @@ extension StoreState {
     let descriptor = file.fileDescriptor
     defer { file.cleanMayflyFD() }
     guard descriptor >= 0 else { return false }
-    let oldPosition = fileSystem.lseek(descriptor, 0, SEEK_CUR)
-    guard fileSystem.lseek(descriptor, 0, SEEK_SET) == 0 else { return false }
-    defer { _ = fileSystem.lseek(descriptor, oldPosition, SEEK_SET) }
     var info: UInt32 = 0
     return withUnsafeMutableBytes(of: &info) { bytes in
       while true {
-        let count = fileSystem.read(descriptor, bytes.baseAddress!, bytes.count)
+        let count = fileSystem.pread(descriptor, bytes.baseAddress!, bytes.count, 0)
         if count < 0 && errno == EINTR { continue }
         if count > 0 { return true }
         Log.error("fail to read [\(file.path)] from fd [\(descriptor)], errno: \(errno)")
