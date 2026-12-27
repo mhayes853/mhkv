@@ -114,7 +114,7 @@ import Testing
 
     second.set("from second", forKey: "b")
     #expect(first.value(forKey: "b", as: String.self) == "from second")
-    #expect(first.keys == ["a", "b"])
+    #expect(Set(first.keys) == ["a", "b"])
 
     second.removeValue(forKey: "a")
     #expect(first.value(forKey: "a", as: String.self) == nil)

@@ -4,11 +4,9 @@
  */
 export {
   encodeFor,
-  KEY_ACCEPTS,
   KEY_FIELDS,
   KEY_READ,
   KEY_WRITE,
-  type KeyFields,
   type KeyReader,
   type KeyValueWriter,
 } from './keys.js';

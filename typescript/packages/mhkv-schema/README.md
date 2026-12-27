@@ -35,9 +35,9 @@ const adapter: FieldSchemaAdapter<AnySchema> = {
 - For a key that holds a whole value, use `createValueKey` of [`mhkv-core`](../mhkv-core).
 - Export the types `MMKVKey` and `MMKVFieldsKey` from your package. An app that exports a key needs a
   name for its type, and may not be able to import this package.
-
-- In this repository, `testFieldsAdapter` of `mhkv-schema-tests` tests what every adapter has to do. It
-  is given a key for one object, and is not published.
+- In this repository, `testFieldsAdapter` of
+  [`test-support/fields-adapter.ts`](../../test-support/fields-adapter.ts) tests what every adapter
+  has to do. It is given a key for one object.
 
 See [One object over several keys](../../README.md#one-object-over-several-keys) for how each field is
 stored.

@@ -1,6 +1,6 @@
 // Raw backend contract mirroring swift/Sources/CMHKV/include/mhkv.h one-to-one.
 
-export const MHKV_ABI_VERSION = 3 as const;
+export const MHKV_ABI_VERSION = 4 as const;
 
 // Status codes
 export const MHKV_OK = 0 as const;

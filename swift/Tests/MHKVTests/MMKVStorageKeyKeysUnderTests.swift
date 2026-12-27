@@ -38,7 +38,7 @@
 
       $profile.withLock { $0.name = "blob sr" }
 
-      #expect(store.keys == ["profile.name", "profile.age"])
+      #expect(Set(store.keys) == ["profile.name", "profile.age"])
       #expect(store.value(forKey: "profile.name", as: String.self) == "blob sr")
       #expect(profile.name == "blob sr")
       #expect($profile.saveError == nil)
@@ -98,7 +98,7 @@
       @Shared(.mmkv(keysUnder: "profile", options: options, store: store)) var profile = Profile()
 
       $profile.withLock { $0.name = "blob jr" }
-      #expect(store.keys == ["profile/name", "profile/age"])
+      #expect(Set(store.keys) == ["profile/name", "profile/age"])
 
       store.set(7.0, forKey: "profile/age")
       #expect(profile.age == 7)

@@ -172,6 +172,7 @@ struct StoreState: ~Copyable {
   let isMultiProcess: Bool
   let isReadOnly: Bool
   let expectedCapacity: Int
+  let adaptiveGrowthLimit: Int
   let fileSystem: FileSystem
 
   /// Where each key's latest record is in a plain-text store (`m_dic`).
@@ -196,6 +197,8 @@ struct StoreState: ~Copyable {
   /// Lets the outer operation schedule work only after the index is up to date.
   var didAppend = false
   var pendingCompaction: PendingCompaction?
+  /// A second space shortage before this deadline can justify a larger mapping.
+  var adaptiveGrowthDeadline: MonotonicInstant?
   var hasStartedLoading = false
   /// Whether the data last loaded had its checksum but could not be decoded, which means the
   /// store was opened with the wrong encryption key, or with none. Nothing is written over such
@@ -241,6 +244,9 @@ struct StoreState: ~Copyable {
       roundUp(max(configuration.expectedCapacity, 0), toMultipleOf: pageSize)
     )
     self.expectedCapacity = expectedCapacity
+    self.adaptiveGrowthLimit =
+      configuration.isReadOnly || configuration.isMultiProcess
+      ? 0 : configuration.growth.adaptiveLimit
     self.file = MemoryFile(
       path: paths.data,
       expectedCapacity: expectedCapacity,
@@ -631,11 +637,6 @@ extension StoreInstance {
     self.perform { $0.allKeys() } ?? []
   }
 
-  /// Every key as a `Set`, built directly without an intermediate array.
-  var keySet: Set<String> {
-    self.perform { $0.allKeySet() } ?? []
-  }
-
   func contains(_ key: String) -> Bool {
     withKeyBytes(key) { key in
       self.perform { $0.contains(key) } ?? false
@@ -646,20 +647,9 @@ extension StoreInstance {
 extension StoreState {
   mutating func allKeys() -> [String] {
     var keys = [String]()
-    self.forEachLiveKey(reserve: { keys.reserveCapacity($0) }) { keys.append($0) }
-    return keys
-  }
-
-  mutating func allKeySet() -> Set<String> {
-    var keys = Set<String>()
-    self.forEachLiveKey(reserve: { keys.reserveCapacity($0) }) { keys.insert($0) }
-    return keys
-  }
-
-  private mutating func forEachLiveKey(reserve: (Int) -> Void, _ body: (String) -> Void) {
     // A plain-text store's keys are read from the file, which another process must not rewrite
     // or shrink meanwhile. Take the shared lock once; only filter expired keys when enabled.
-    guard self.lockProcess(.shared) else { return }
+    guard self.lockProcess(.shared) else { return keys }
     defer { self.unlockProcess(.shared) }
     self.checkLoadData()
     if self.enableKeyExpire {
@@ -667,17 +657,17 @@ extension StoreState {
       self.checkLoadData()
     }
     if self.crypter != nil {
-      reserve(self.dicCrypt.count)
+      keys.reserveCapacity(self.dicCrypt.count)
       self.dicCrypt.forEachEntry { slot, _ in
-        body(String(decoding: self.dicCrypt.key(at: slot), as: UTF8.self))
+        keys.append(String(decoding: self.dicCrypt.key(at: slot), as: UTF8.self))
       }
-      return
+    } else if let base = self.dataBase {
+      keys.reserveCapacity(self.dic.count)
+      self.dic.forEachRecord { _, location in
+        keys.append(String(decoding: RecordIndex.key(at: location, in: base), as: UTF8.self))
+      }
     }
-    guard let base = self.dataBase else { return }
-    reserve(self.dic.count)
-    self.dic.forEachRecord { _, location in
-      body(String(decoding: RecordIndex.key(at: location, in: base), as: UTF8.self))
-    }
+    return keys
   }
 
   mutating func filterExpiredKeysBeforeListing() {
@@ -882,6 +872,11 @@ extension StoreInstance {
     guard self.isMultiProcess else { return }
     self.externalChanges?.setSuspended(true)
     self.gate.suspend()
+  }
+
+  /// Waits for the operations under way, if the store is suspended.
+  func waitForSuspension() {
+    self.gate.waitForSuspension()
   }
 
   /// - Returns: Whether the store was suspended.

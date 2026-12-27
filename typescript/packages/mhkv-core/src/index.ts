@@ -29,8 +29,6 @@ export {
 
 export {
   MMKVError,
-  rawFromStatus,
-  statusFromRaw,
   type MMKVStatus,
 } from './errors.js';
 
@@ -78,7 +76,7 @@ export {
   type WholeStoreBatch,
   type WholeStoreReason,
 } from './changes/batch.js';
-export type { ChangesOptions, Subscription } from './changes/subscription.js';
+export { createSubscription, type ChangesOptions, type Subscription } from './changes/subscription.js';
 export type { CoreSnapshot, SnapshotKeys, KeyValue } from './snapshot.js';
 
 export {

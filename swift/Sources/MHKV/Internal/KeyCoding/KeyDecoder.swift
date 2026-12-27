@@ -7,7 +7,7 @@ final class KeyDecodingContext {
 
   /// Every key in the store, read once, when something first needs to know which keys exist
   /// under another.
-  private(set) lazy var storeKeys = Array(self.store.keys)
+  private(set) lazy var storeKeys = self.store.keys
 
   init(store: MMKVStore, options: MMKVKeyCodingOptions) {
     self.store = store
@@ -203,13 +203,15 @@ extension KeyDecoder {
     var codingPath: [any CodingKey] { self.decoder.codingPath }
 
     var allKeys: [Key] {
-      var parts = Set<String>()
+      var seen = Set<StoreKeyName>()
+      var parts = [Key]()
       for key in self.decoder.context.storeKeys {
-        guard let part = self.decoder.context.names.firstPart(of: key, under: self.decoder.key)
+        guard let part = self.decoder.context.names.firstPart(of: key, under: self.decoder.key),
+          seen.insert(StoreKeyName(part)).inserted, let key = Key(stringValue: part)
         else { continue }
-        parts.insert(part)
+        parts.append(key)
       }
-      return parts.compactMap { Key(stringValue: $0) }
+      return parts
     }
 
     func contains(_ key: Key) -> Bool {

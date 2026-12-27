@@ -9,16 +9,11 @@ declare global {
   var __MHKVRaw: MHKVRaw | undefined;
 }
 
-let cachedRaw: MHKVRaw | null = null;
-
 /**
  * Installs (if needed) and returns the JSI `MHKVRaw` backend.
  * Verifies ABI compatibility immediately.
  */
 export function loadReactNativeBackend(): MHKVRaw {
-  if (cachedRaw !== null) {
-    return cachedRaw;
-  }
   if (globalThis.__MHKVRaw === undefined) {
     const installed = NativeMHKV.install();
     if (!installed || globalThis.__MHKVRaw === undefined) {
@@ -29,6 +24,5 @@ export function loadReactNativeBackend(): MHKVRaw {
   }
   const raw = globalThis.__MHKVRaw;
   assertBackendCompatible(raw);
-  cachedRaw = raw;
   return raw;
 }
