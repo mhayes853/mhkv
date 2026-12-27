@@ -11,29 +11,24 @@ import java.nio.file.Files
  * directory that holds them already, for a program that cannot write or run files there.
  */
 internal fun loadNativeLibraries() {
-  val installed = System.getProperty("mhkv.library.path")
-  if (installed != null) {
-    libraryNames().forEach { System.load(File(installed, it).absolutePath) }
-  } else {
-    loadCopies()
-  }
+  val directory = System.getProperty("mhkv.library.path")?.let(::File) ?: copyLibraries()
+  for (name in libraryNames) System.load(File(directory, name).absolutePath)
 }
 
 /** The second library links the first, which the system then finds already loaded. */
-private fun libraryNames(): List<String> =
-  listOf(System.mapLibraryName("mhkv"), System.mapLibraryName("mhkv_jni"))
+private val libraryNames = listOf(System.mapLibraryName("mhkv"), System.mapLibraryName("mhkv_jni"))
 
-private fun loadCopies() {
+private fun copyLibraries(): File {
   val directory = Files.createTempDirectory("mhkv").toFile()
   // Files are deleted in the reverse of the order they are registered in, so the directory is
   // empty by the time its turn comes.
   directory.deleteOnExit()
-  for (name in libraryNames()) {
+  for (name in libraryNames) {
     val file = File(directory, name)
     file.deleteOnExit()
     openLibrary(name).use { source -> file.outputStream().use { source.copyTo(it) } }
-    System.load(file.absolutePath)
   }
+  return directory
 }
 
 private fun openLibrary(name: String) =

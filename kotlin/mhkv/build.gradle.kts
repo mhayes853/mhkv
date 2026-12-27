@@ -7,6 +7,7 @@ plugins {
 val hostPlatform = rootProject.extra["hostPlatform"] as String
 val isMac = hostPlatform.startsWith("macos")
 val libraryExtension = if (isMac) "dylib" else "so"
+val compiler = providers.environmentVariable("CC").getOrElse("cc")
 
 // The store
 //
@@ -61,56 +62,60 @@ val buildCompatibility = tasks.register<Exec>("buildCompatibility") {
   inputs.file(source)
   outputs.file(library)
   commandLine(
-    "sh", "-ec", "\"\${CC:-cc}\" -std=c11 -O2 -fPIC -c \"$1\" -o \"$2\" && ar rcs \"$3\" \"$2\"",
-    "sh", source.path, objectFile.path, library.path
+    "sh", "-ec", "\"$1\" -std=c11 -O2 -fPIC -c \"$2\" -o \"$3\" && ar rcs \"$4\" \"$3\"",
+    "sh", compiler, source.path, objectFile.path, library.path
   )
 }
 
-fun registerDefinition(target: KotlinNativeTarget) =
-  tasks.register("${target.name}Definition") {
-    description = "Writes the definition file that cinterop reads the header with."
-    val definition = layout.buildDirectory.file("cinterop/${target.name}/mhkv.def")
-    val isLinux = target.konanTarget.family.name == "LINUX"
-    val headerFile = header
-    val staticLibraries =
-      listOf("libmhkv.a") + if (isLinux) listOf("libmhkv_compatibility.a") else emptyList()
-    val libraryPaths =
-      listOf(staticStoreDirectory.get().asFile.path) +
-        if (isLinux) listOf(compatibilityLibrary.get().asFile.parent) else emptyList()
-    inputs.file(headerFile)
-    outputs.file(definition)
-    doLast {
-      // Cinterop passes a `const char *` as a `String`, unless it is told not to by name. The raw
-      // layer passes the bytes that the header asks for.
-      val functions =
-        Regex("""\b(mhkv_\w+)\(""").findAll(headerFile.readText()).map { it.groupValues[1] }.toSortedSet()
-      definition.get().asFile.writeText(
-        """
-        headers = mhkv.h
-        headerFilter = mhkv.h
-        noStringConversion = ${functions.joinToString(" ")}
-        staticLibraries = ${staticLibraries.joinToString(" ")}
-        libraryPaths = ${libraryPaths.joinToString(" ")}
-        linkerOpts.osx = -L/usr/lib/swift -lz
-        """.trimIndent() + "\n"
-      )
-    }
+// What the klib holds, by the task that builds each. The host's target is the only native one, so
+// these are the libraries of its system.
+val staticLibraries = buildMap {
+  put(buildStaticStore, staticStoreDirectory.get().file("libmhkv.a").asFile)
+  if (!isMac) put(buildCompatibility, compatibilityLibrary.get().asFile)
+}
+
+val definition = layout.buildDirectory.file("cinterop/mhkv.def")
+
+val writeDefinition = tasks.register("writeDefinition") {
+  description = "Writes the definition file that cinterop reads the header with."
+  val definitionFile = definition
+  val headerFile = header
+  val names = staticLibraries.values.joinToString(" ") { it.name }
+  val directories = staticLibraries.values.joinToString(" ") { it.parent }
+  inputs.file(headerFile)
+  inputs.property("names", names)
+  inputs.property("directories", directories)
+  outputs.file(definitionFile)
+  doLast {
+    // Cinterop passes a `const char *` as a `String`, unless it is told not to by name. The raw
+    // layer passes the bytes that the header asks for.
+    val functions =
+      Regex("""\b(mhkv_\w+)\(""").findAll(headerFile.readText()).map { it.groupValues[1] }.toSortedSet()
+    definitionFile.get().asFile.writeText(
+      """
+      headers = mhkv.h
+      headerFilter = mhkv.h
+      noStringConversion = ${functions.joinToString(" ")}
+      staticLibraries = $names
+      libraryPaths = $directories
+      linkerOpts.osx = -L/usr/lib/swift -lz
+      """.trimIndent() + "\n"
+    )
   }
+}
 
 fun KotlinNativeTarget.linkStore() {
   compilations["test"].cinterops.create("environment") {
     definitionFile.set(file("src/nativeTest/cinterop/environment.def"))
   }
-  val definition = registerDefinition(this)
   compilations["main"].cinterops.create("mhkv") {
-    definitionFile.set(layout.buildDirectory.file("cinterop/${this@linkStore.name}/mhkv.def"))
+    definitionFile.set(definition)
     packageName = "cmhkv"
     includeDirs(header.parentFile)
     tasks.named(interopProcessingTaskName) {
-      dependsOn(definition)
-      // The klib holds these, and cinterop does not track what a definition names.
-      inputs.files(buildStaticStore)
-      if (konanTarget.family.name == "LINUX") inputs.files(buildCompatibility)
+      dependsOn(writeDefinition)
+      // Cinterop does not track what a definition names.
+      inputs.files(staticLibraries.keys)
     }
   }
 }
@@ -121,7 +126,6 @@ val jniLibrary = layout.buildDirectory.file("jni/libmhkv_jni.$libraryExtension")
 
 val buildJniLibrary = tasks.register<Exec>("buildJniLibrary") {
   description = "Builds the library that joins the store to the JVM."
-  dependsOn(buildSharedStore)
   val source = file("src/jvmMain/c/jni.c")
   val javaHome = File(System.getProperty("java.home"))
   inputs.files(source, header)
@@ -129,8 +133,8 @@ val buildJniLibrary = tasks.register<Exec>("buildJniLibrary") {
   outputs.file(jniLibrary)
   commandLine(
     listOf(
-      "sh", "-ec", "exec \"\${CC:-cc}\" \"$@\"", "sh", "-std=c11", "-O2", "-Wall", "-Wextra",
-      "-Werror", "-fPIC", "-fvisibility=hidden", "-shared", source.path,
+      compiler, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC",
+      "-fvisibility=hidden", "-shared", source.path,
       "-I$javaHome/include", "-I$javaHome/include/${if (isMac) "darwin" else "linux"}",
       "-I${header.parent}", "-L${sharedStoreDirectory.get().asFile}", "-lmhkv", "-lpthread",
       "-o", jniLibrary.get().asFile.path
