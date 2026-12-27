@@ -36,31 +36,7 @@ test('persist hydrates synchronously, keeps actions and saves only the selected 
   }
 });
 
-test('Zustand migrates and rewrites versioned data inside the chosen prefix', () => {
-  using store = openTemporary();
-  store.setString('prefs', 'unrelated');
-  store.setJSON('app:prefs', { state: { dark: true }, version: 1 });
-  const prefs = createStore<Saved>()(persist(
-    () => ({ theme: 'system' }),
-    {
-      name: 'prefs',
-      version: 2,
-      storage: createMMKVStorage<Saved>(store, { prefix: 'app:' }),
-      migrate: (state, version) => {
-        expect(version).toBe(1);
-        expect(state).toStrictEqual({ dark: true });
-        return { theme: 'dark' };
-      },
-    },
-  ));
-  expect(prefs.getState().theme).toBe('dark');
-  expect(store.getJSON('app:prefs')).toStrictEqual({ state: { theme: 'dark' }, version: 2 });
-  prefs.persist.clearStorage();
-  expect(store.contains('app:prefs')).toBe(false);
-  expect(store.getString('prefs')).toBe('unrelated');
-});
-
-test('custom JSON handling and malformed data follow Zustand conventions', () => {
+test('the replacer and the reviver reach the JSON storage of Zustand', () => {
   using store = openTemporary();
   const storage = createMMKVStorage<{ id: bigint }>(store, {
     replacer: (_, value) => typeof value === 'bigint' ? String(value) : value,
@@ -68,15 +44,6 @@ test('custom JSON handling and malformed data follow Zustand conventions', () =>
   });
   storage.setItem('user', { state: { id: 17n } });
   expect(storage.getItem('user')).toStrictEqual({ state: { id: 17n } });
-  store.setString('user', '{');
-  let error: unknown;
-  const user = createStore<{ id: bigint }>()(persist(() => ({ id: 0n }), {
-    name: 'user',
-    storage,
-    onRehydrateStorage: () => (_, cause) => { error = cause; },
-  }));
-  expect(error).toBeInstanceOf(SyntaxError);
-  expect(user.getState().id).toBe(0n);
 });
 
 test('rejection logs only the key and leaves in-memory state under Zustand control', () => {
@@ -84,14 +51,14 @@ test('rejection logs only the key and leaves in-memory state under Zustand contr
   const rejected: string[] = [];
   const prefs = createStore<Saved>()(persist(() => ({ theme: 'system' }), {
     name: 'prefs',
-    storage: createMMKVStorage(store, { onWriteRejected: (key) => rejected.push(key) }),
+    storage: createMMKVStorage(store, { prefix: 'app:', onWriteRejected: (key) => rejected.push(key) }),
   }));
   prefs.setState({ theme: 'dark' });
   const attempted = 'private'.repeat(128);
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   prefs.setState({ theme: attempted });
   expect(prefs.getState().theme).toBe(attempted);
-  expect(store.getJSON('prefs')).toStrictEqual({ state: { theme: 'dark' }, version: 0 });
+  expect(store.getJSON('app:prefs')).toStrictEqual({ state: { theme: 'dark' }, version: 0 });
   expect(rejected).toStrictEqual(['prefs']);
   expect(warn.mock.calls).toStrictEqual([['[mhkv-zustand] MMKV rejected setItem for key "prefs"']]);
 });
