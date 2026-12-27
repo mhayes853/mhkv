@@ -1,6 +1,6 @@
 import { createMHKV, type MHKVClient } from 'mhkv-core';
 import { createReactHooks, type MMKVReactHooks } from 'mhkv-core/react';
-import { appGroupDirectory, bindAppStateSuspension, defaultDirectory } from './platform.js';
+import { defaultDirectory } from './platform.js';
 import { loadReactNativeBackend } from './raw.js';
 
 export * from 'mhkv-core';
@@ -13,37 +13,31 @@ export {
   type AppStateLike,
 } from './platform.js';
 
-let defaultClient: MHKVClient | null = null;
-let defaultHooks: MMKVReactHooks | null = null;
+let defaultClient: MHKVClient | undefined;
+let defaultHooks: MMKVReactHooks | undefined;
 
 function getClient(): MHKVClient {
-  if (defaultClient === null) {
-    defaultClient = createMHKV(loadReactNativeBackend(), {
-      defaultDirectory,
-    });
-  }
+  defaultClient ??= createMHKV(loadReactNativeBackend(), { defaultDirectory });
   return defaultClient;
 }
 
 function getHooks(): MMKVReactHooks {
-  if (defaultHooks === null) {
-    defaultHooks = createReactHooks(getClient());
-  }
+  defaultHooks ??= createReactHooks(getClient());
   return defaultHooks;
 }
 
+/** Calls the function that `resolve` gives, so that the bindings are installed on first use. */
+const lazy = <F extends (...args: never[]) => unknown>(resolve: () => F): F =>
+  ((...args) => resolve()(...args)) as F;
+
 // Core API bound to the React Native JSI backend
-export const open: MHKVClient['open'] = (...args) => getClient().open(...args);
-export const openTemporary: MHKVClient['openTemporary'] = (...args) =>
-  getClient().openTemporary(...args);
-export const createMMKV: MHKVClient['createMMKV'] = (...args) =>
-  getClient().createMMKV(...args);
-export const existsMMKV: MHKVClient['existsMMKV'] = (...args) =>
-  getClient().existsMMKV(...args);
-export const deleteMMKV: MHKVClient['deleteMMKV'] = (...args) =>
-  getClient().deleteMMKV(...args);
-export const directory: MHKVClient['directory'] = (...args) =>
-  getClient().directory(...args);
+export const open = lazy(() => getClient().open);
+export const openTemporary = lazy(() => getClient().openTemporary);
+export const createMMKV = lazy(() => getClient().createMMKV);
+export const existsMMKV = lazy(() => getClient().existsMMKV);
+export const deleteMMKV = lazy(() => getClient().deleteMMKV);
+export const directory = lazy(() => getClient().directory);
+export const subscribeToIntegrityFailures = lazy(() => getClient().subscribeToIntegrityFailures);
 export const log: MHKVClient['log'] = {
   get minimumLevel() {
     return getClient().log.minimumLevel;
@@ -55,25 +49,14 @@ export const log: MHKVClient['log'] = {
     getClient().log.setHandler(handler);
   },
 };
-export const subscribeToIntegrityFailures: MHKVClient['subscribeToIntegrityFailures'] = (
-  ...args
-) => getClient().subscribeToIntegrityFailures(...args);
 
 // React hooks (react-native-mmkv v4 drop-in + typed Key hook)
-export const useMMKV: MMKVReactHooks['useMMKV'] = (...args) => getHooks().useMMKV(...args);
-export const useMMKVString: MMKVReactHooks['useMMKVString'] = (...args) =>
-  getHooks().useMMKVString(...args);
-export const useMMKVNumber: MMKVReactHooks['useMMKVNumber'] = (...args) =>
-  getHooks().useMMKVNumber(...args);
-export const useMMKVBoolean: MMKVReactHooks['useMMKVBoolean'] = (...args) =>
-  getHooks().useMMKVBoolean(...args);
-export const useMMKVBuffer: MMKVReactHooks['useMMKVBuffer'] = (...args) =>
-  getHooks().useMMKVBuffer(...args);
-export const useMMKVObject: MMKVReactHooks['useMMKVObject'] = (...args) =>
-  getHooks().useMMKVObject(...args);
-export const useMMKVKeys: MMKVReactHooks['useMMKVKeys'] = (...args) =>
-  getHooks().useMMKVKeys(...args);
-export const useMMKVListener: MMKVReactHooks['useMMKVListener'] = (...args) =>
-  getHooks().useMMKVListener(...args);
-export const useMMKVKey: MMKVReactHooks['useMMKVKey'] = ((...args: Parameters<MMKVReactHooks['useMMKVKey']>) =>
-  (getHooks().useMMKVKey as (...a: unknown[]) => unknown)(...args)) as MMKVReactHooks['useMMKVKey'];
+export const useMMKV = lazy(() => getHooks().useMMKV);
+export const useMMKVString = lazy(() => getHooks().useMMKVString);
+export const useMMKVNumber = lazy(() => getHooks().useMMKVNumber);
+export const useMMKVBoolean = lazy(() => getHooks().useMMKVBoolean);
+export const useMMKVBuffer = lazy(() => getHooks().useMMKVBuffer);
+export const useMMKVObject = lazy(() => getHooks().useMMKVObject);
+export const useMMKVKeys = lazy(() => getHooks().useMMKVKeys);
+export const useMMKVListener = lazy(() => getHooks().useMMKVListener);
+export const useMMKVKey = lazy(() => getHooks().useMMKVKey);

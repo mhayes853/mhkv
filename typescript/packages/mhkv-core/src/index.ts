@@ -47,6 +47,7 @@ export {
 } from './keys.js';
 
 export {
+  createSubscription,
   type ChangeBatch,
   type ChangesOptions,
   type ExternalKeysBatch,
