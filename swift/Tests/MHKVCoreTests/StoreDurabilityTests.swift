@@ -103,11 +103,14 @@ import Testing
   {
     let root = temporaryDirectory()
     let other = makeStore(root: root, isMultiProcess: true)
-    _ = other.set(.int32(1), forKey: "other", expiresInSeconds: 0)
-    _ = other.set(.int32(1), forKey: "key", expiresInSeconds: 1)
     let interruption = LockInterruption()
     let store = makeStore(root: root, isMultiProcess: true, fileSystem: interruption.fileSystem)
-    #expect(store.count == 2)
+    let count = withinOneSecond {
+      _ = other.set(.int32(1), forKey: "other", expiresInSeconds: 0)
+      _ = other.set(.int32(1), forKey: "key", expiresInSeconds: 1)
+      return store.count
+    }
+    #expect(count == 2)
     try await Task.sleep(for: .seconds(2))
 
     // Reading the expired key upgrades the lock to remove it.
@@ -123,10 +126,13 @@ import Testing
   {
     let root = temporaryDirectory()
     let other = makeStore(root: root, isMultiProcess: true)
-    _ = other.set(.int32(1), forKey: "expiring", expiresInSeconds: 1)
     let interruption = LockInterruption()
     let store = makeStore(root: root, isMultiProcess: true, fileSystem: interruption.fileSystem)
-    #expect(store.count == 1)
+    let count = withinOneSecond {
+      _ = other.set(.int32(1), forKey: "expiring", expiresInSeconds: 1)
+      return store.count
+    }
+    #expect(count == 1)
     try await Task.sleep(for: .seconds(2))
 
     interruption.whenTheLockIsNextReleased {
