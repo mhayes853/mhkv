@@ -164,33 +164,49 @@ import Testing
     }
   }
 
-  // Zlib is what MMKV uses, so the CPU's instructions and the tables must agree with it at every
-  // alignment and for every length of tail.
-  @Test func `The Instructions And The Tables Agree With Zlib`() {
-    #if arch(arm64)
+  // Every way of computing the checksum, at every alignment and for every length of tail.
+  @Test func `The Instructions And The Tables Agree With The Definition`() {
+    #if arch(arm64) || arch(x86_64)
       #expect(mhkv_crc32_uses_hardware())
     #endif
+    #expect(definition(0, Array("123456789".utf8)[...]) == 0xCBF4_3926)
+
     var generator = SplitMix64(seed: 32)
     let bytes = (0..<4_096).map { _ in UInt8.random(in: .min ... .max, using: &generator) }
     bytes.withUnsafeBufferPointer { buffer in
       let base = buffer.baseAddress!
       for start in 0..<16 {
-        for length in [0, 1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 63, 64, 65, 127, 1_000, 4_000] {
+        // The longest takes most of the time, so two alignments have to do for it.
+        for length in Array(0...80) + [127, 128, 143, 255, 256, 257] + (start < 2 ? [4_000] : []) {
           let crc = UInt32(truncatingIfNeeded: generator.next())
-          let portable = mhkv_crc32_portable(crc, base + start, length)
-          #expect(
-            mhkv_crc32(crc, base + start, length) == portable,
-            "start \(start), length \(length)"
-          )
-          #if !os(WASI)
-            #expect(
-              mhkv_crc32_zlib(crc, base + start, length) == portable,
-              "start \(start), length \(length)"
-            )
+          let expected = definition(crc, bytes[start..<(start + length)])
+          var results = [
+            mhkv_crc32(crc, base + start, length), mhkv_crc32_portable(crc, base + start, length)
+          ]
+          #if arch(arm64)
+            results.append(mhkv_crc32_pmull(crc, base + start, length))
           #endif
+          // An expectation for each would take longer than the checksums do.
+          if results.contains(where: { $0 != expected }) {
+            Issue.record("start \(start), length \(length): \(results), not \(expected)")
+          }
         }
       }
     }
+  }
+
+  /// The CRC-32 of zlib, which MMKV uses, a bit at a time.
+  private func definition(_ crc: UInt32, _ bytes: ArraySlice<UInt8>) -> UInt32 {
+    var remainder = ~crc
+    for byte in bytes {
+      remainder ^= UInt32(byte)
+      for _ in 0..<8 {
+        let isDivisible = remainder & 1 != 0
+        remainder >>= 1
+        if isDivisible { remainder ^= 0xEDB8_8320 }
+      }
+    }
+    return ~remainder
   }
 }
 
