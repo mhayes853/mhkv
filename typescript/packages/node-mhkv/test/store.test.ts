@@ -306,12 +306,13 @@ test('directories, backups, restore, and status errors', () => {
   // Invalid encryption key & empty id/directory errors.
   expect(() => open({ directory: '', mode: Mode.SINGLE_PROCESS })).toThrow(expect.objectContaining({ code: 'open-failed' }));
   expect(() =>
-      open({
-        directory: dirPath,
-        mode: Mode.SINGLE_PROCESS,
-        id: 'badkey',
-        encryption: { cipher: 'aes128', key: '' },
-      })).toThrow(expect.objectContaining({ code: 'invalid-encryption-key' }));
+    open({
+      directory: dirPath,
+      mode: Mode.SINGLE_PROCESS,
+      id: 'badkey',
+      encryption: { cipher: 'aes128', key: '' },
+    }),
+  ).toThrow(expect.objectContaining({ code: 'invalid-encryption-key' }));
   const closed = open({ directory: dirPath, mode: Mode.SINGLE_PROCESS, id: 'closed' });
   closed.close();
   expect(() => closed.sync()).toThrow(expect.objectContaining({ code: 'store-is-closed' }));
@@ -380,9 +381,10 @@ test('exclusive lock batches notifications, and propagates errors', () => {
 
   // Error inside locked block propagates cleanly and releases lock.
   expect(() =>
-      store.withExclusiveLock(() => {
-        throw new Error('boom inside lock');
-      })).toThrow(/boom inside lock/);
+    store.withExclusiveLock(() => {
+      throw new Error('boom inside lock');
+    }),
+  ).toThrow(/boom inside lock/);
   // Store remains usable afterwards.
   expect(store.setString('after', 'ok')).toBe(true);
 });
