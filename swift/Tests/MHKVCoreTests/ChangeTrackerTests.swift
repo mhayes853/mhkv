@@ -30,4 +30,16 @@ import Testing
     #expect(self.fingerprint(value) != self.fingerprint([1, 2, 3, 4, 5, 6, 7, 9]))
     #expect(self.fingerprint(value) != self.fingerprint([1, 2, 3, 4, 5, 6, 7]))
   }
+
+  /// Swift's `String` calls the two forms of "é" equal, and MMKV tells them apart.
+  @Test func `Merged Changes Name Each Key Once, Told Apart By Its Bytes`() {
+    var change = ContentChange.keys(["\u{e9}", "a"])
+    change.merge(.keys(["a", "e\u{301}", "\u{e9}", "b"]))
+
+    guard case .keys(let keys) = change else {
+      Issue.record("The merged change names no keys.")
+      return
+    }
+    #expect(keys.map { Array($0.utf8) } == ["\u{e9}", "a", "e\u{301}", "b"].map { Array($0.utf8) })
+  }
 }

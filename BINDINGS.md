@@ -120,8 +120,9 @@ but not stand in for one.
   the subscription is cancelled.
 - An error raised inside a callback or a locked block **must not** cross the C boundary.
   Catch it, and raise it again on the caller's side where there is one.
-- The header forbids closing a store from inside a locked block. A binding **must** turn that
-  into an error, and not make the call.
+- A store may be closed or suspended from inside a locked block, which takes full effect once
+  the block ends, as the header describes. A binding **must** make the call, and **must not**
+  keep a record of its own of which threads hold a lock in order to refuse it.
 - The exclusive lock belongs to a thread of the operating system. Where the language moves
   its tasks between threads, as goroutines and coroutines are, a binding **must** keep a
   locked block on one thread: by pinning the task to its thread for the length of the block,

@@ -31,6 +31,9 @@ public struct MMKVConfiguration: Sendable, Hashable {
   /// The size in bytes to create the store's file with. Zero uses one memory page.
   public var expectedCapacity: Int
 
+  /// How much extra room the store can reserve under sustained write pressure.
+  public var growth: Growth
+
   /// When to reclaim space left by overwritten or removed records.
   ///
   /// Only writable single-process stores perform opportunistic compaction.
@@ -77,6 +80,7 @@ public struct MMKVConfiguration: Sendable, Hashable {
   ///   - isReadOnly: Whether writes are rejected.
   ///   - encryption: The key the store's contents are encrypted with.
   ///   - expectedCapacity: The size in bytes to create the store's file with.
+  ///   - growth: Whether frequent compactions can trigger extra file growth.
   ///   - compaction: Whether to also compact the store while it is idle.
   ///   - recovery: What to do when the store's file fails its integrity check.
   ///   - compareBeforeSet: Whether a write of an identical value is skipped.
@@ -91,6 +95,7 @@ public struct MMKVConfiguration: Sendable, Hashable {
     isReadOnly: Bool = false,
     encryption: Encryption? = nil,
     expectedCapacity: Int = 0,
+    growth: Growth = .default,
     compaction: Compaction = .onDemand,
     recovery: Recovery = .discard,
     compareBeforeSet: Bool = false,
@@ -105,6 +110,7 @@ public struct MMKVConfiguration: Sendable, Hashable {
     self.isReadOnly = isReadOnly
     self.encryption = encryption
     self.expectedCapacity = expectedCapacity
+    self.growth = growth
     self.compaction = compaction
     self.recovery = recovery
     self.compareBeforeSet = compareBeforeSet
@@ -149,6 +155,29 @@ extension MMKVConfiguration {
     /// An app that links react-native-mmkv has a second copy of MMKV in its process, so a store
     /// shared with JavaScript needs this mode here and `mode: 'multi-process'` there.
     case multiProcess
+  }
+
+  /// How the store grows when a write runs out of room. The first open selects the policy.
+  public struct Growth: Sendable, Hashable {
+    let adaptiveLimit: Int
+
+    /// Grow to fit the live records, the incoming write and room for future appends.
+    public static let `default` = Self(adaptiveLimit: 0)
+
+    /// Reserve extra room when repeated overwrites cause frequent compactions.
+    ///
+    /// This can reduce write stalls at the cost of more disk space, resident memory and
+    /// work on reopen. Only writable single-process stores without encryption or key
+    /// expiration use adaptive growth. Calling ``MMKVStore/trim()`` can reclaim the space.
+    ///
+    /// - Parameter capacity: The file size in bytes up to which the store may grow
+    ///   proactively, rounded down to whole pages. Nonpositive values disable extra
+    ///   growth. The initial capacity and ordinary growth can still exceed this size.
+    public static func adaptive(upTo capacity: Int) -> Self {
+      // Record offsets are 32-bit. Round down so the mapping stays within the budget.
+      let limit = min(max(0, capacity), Int(UInt32.max))
+      return Self(adaptiveLimit: limit - limit % pageSize)
+    }
   }
 
   /// When the store reclaims space for appends. Every policy still compacts synchronously

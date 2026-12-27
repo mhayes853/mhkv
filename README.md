@@ -401,7 +401,7 @@ Give a defaulted key a different name from a plain key over the same value type,
 ## Keys, removal, and locking
 
 ```swift
-store.keys                                  // Set<String>, in no particular order
+store.keys                                  // [String], in no particular order
 store.contains("username")
 store.removeValue(forKey: "username")
 store.removeAll { $0.hasPrefix("cache.") }
@@ -412,6 +412,12 @@ store.withExclusiveLock { store in
   store.set(count + 1, forKey: "launchCount")
 }
 ```
+
+MMKV tells keys apart by their UTF-8 bytes, and Swift's `String` by canonical equivalence. So
+`"\u{e9}"` and `"e\u{301}"`, the two forms of "é", are two keys of a store with a value each, and are
+equal as strings. The store and its listeners tell them apart, and so do typed keys, but a
+`Set<String>` or a dictionary cannot, so the dictionaries of `values(forKeys:)` and
+`subscribe(forKeys:as:)` hold only one of them.
 
 To read or write several keys of one type at once, pass them together. The store is locked once
 for the whole batch, which for a multi-process store means taking the file lock once instead of
@@ -472,8 +478,33 @@ if store.byteSize > 4 * 1024 * 1024 {
 }
 ```
 
-For a writable single-process store that gets bursts of writes, you can let MMKV reclaim
-space between bursts. The first open selects the policy for all handles to the store.
+For sustained overwrites, you can let a store reserve more space as it fills up. The first
+open selects both growth and compaction policies for all handles to the store.
+
+```swift
+let events = try MMKVStore(
+  MMKVConfiguration(
+    id: "events",
+    directory: directory,
+    mode: .singleProcess,
+    growth: .adaptive(upTo: 4 * 1024 * 1024)
+  )
+)
+```
+
+By default the file grows to fit live records, the next write and a reserve for future
+appends. Adaptive growth starts at the same size. When two compactions within a second
+can each reclaim at least a quarter of the file and leave the usual reserve, the second
+can double the file size. The `upTo` limit rounds down to whole pages and applies only
+to this extra growth. Ordinary growth and `expectedCapacity` can exceed it.
+
+Adaptive growth reduces how often a write has to compact the file. Compaction still
+runs synchronously. A larger file can use more disk space and memory and take longer
+to reopen. Use `trim()` to reclaim unused space. Adaptive growth applies only to
+writable single-process stores without encryption or key expiration.
+
+For bursts of writes, you can independently let a writable single-process store reclaim
+space between bursts.
 
 ```swift
 let cache = try MMKVStore(
@@ -594,6 +625,9 @@ encoded into several keys is written whole. Every `MMKVStore` over the same file
 together, since they share the open files. Their listeners are told once more, of an external
 change, because every value now reads as `nil`, and are told nothing after that; `changes` and
 the sequences of a key's values end.
+
+Inside `withExclusiveLock`, `close()` returns without waiting. The rest of the body can still read
+and write, and the files are closed after the body returns, so remove the store after that.
 
 `isClosed` says whether a store has been closed. The Observation framework tracks it, as it
 tracks `isSuspended`, so a SwiftUI view that reads it is drawn again when the store closes.
@@ -861,6 +895,9 @@ again:
 store.suspend()  // The app is about to stop running.
 store.resume()   // The app is running again.
 ```
+
+Suspend a store from outside `withExclusiveLock`. Inside it, `suspend()` returns while the lock is
+still held, so call it again after the body returns to wait until nothing holds the lock.
 
 While a store is suspended:
 

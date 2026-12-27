@@ -233,8 +233,8 @@ final class TestStore: Sendable {
 
   var keys: Set<String> {
     switch self.backing {
-    case .cxx(let store): store.keys
-    case .swift(let store): store.keys
+    case .cxx(let store): Set(store.keys)
+    case .swift(let store): Set(store.keys)
     }
   }
 
