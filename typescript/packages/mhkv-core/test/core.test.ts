@@ -3,7 +3,6 @@ import {
   createMHKV,
   Expiry,
   Key,
-  MMKVError,
   Mode,
   MHKV_ABI_VERSION,
   type StandardSchemaV1,

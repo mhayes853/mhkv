@@ -29,8 +29,6 @@ export {
 
 export {
   MMKVError,
-  rawFromStatus,
-  statusFromRaw,
   type MMKVStatus,
 } from './errors.js';
 

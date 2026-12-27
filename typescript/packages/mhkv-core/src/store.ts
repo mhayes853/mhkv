@@ -119,11 +119,6 @@ export class MMKVStore implements Iterable<string>, Disposable {
     storeFinalizer?.register(this, { raw, handle });
   }
 
-  /** @internal */
-  get _rawHandle(): StoreHandle {
-    return this.#handle;
-  }
-
   get isEncrypted(): boolean {
     return this.#isEncrypted;
   }

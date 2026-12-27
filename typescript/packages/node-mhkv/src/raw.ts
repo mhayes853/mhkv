@@ -1,5 +1,4 @@
 import { createRequire } from 'node:module';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertBackendCompatible, type MHKVRaw } from 'mhkv-core/raw';
@@ -15,45 +14,18 @@ interface NativeAddon {
   loadLibrary(libraryPath: string): MHKVRaw;
 }
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
-
-function findPackageRoot(start: string): string {
-  let dir = start;
-  for (let i = 0; i < 6; i++) {
-    if (fs.existsSync(path.join(dir, 'package.json'))) {
-      return dir;
-    }
-    dir = path.dirname(dir);
-  }
-  return path.resolve(start, '..');
-}
-
-const pkgRoot = findPackageRoot(here);
+const packageRoot = path.resolve(fileURLToPath(import.meta.url), '../..');
 
 function defaultLibraryPath(): string {
-  const libName = process.platform === 'darwin' ? 'libmhkv.dylib' : 'libmhkv.so';
-  const envDir = process.env.MHKV_LIB_DIR;
-  if (envDir) {
-    return path.join(envDir, libName);
-  }
-  return path.join(pkgRoot, 'lib', libName);
-}
-
-let cachedAddon: NativeAddon | null = null;
-
-function getAddon(): NativeAddon {
-  if (cachedAddon === null) {
-    const addonPath = path.join(pkgRoot, 'native', 'build', 'mhkv.node');
-    cachedAddon = require(addonPath) as NativeAddon;
-  }
-  return cachedAddon;
+  const directory = process.env.MHKV_LIB_DIR || path.join(packageRoot, 'lib');
+  return path.join(directory, process.platform === 'darwin' ? 'libmhkv.dylib' : 'libmhkv.so');
 }
 
 /** Loads the Node-API raw backend against `libmhkv.{so,dylib}` and verifies ABI version. */
 export function loadNodeBackend(options?: NodeBackendOptions): MHKVRaw {
-  const libPath = options?.libraryPath ?? defaultLibraryPath();
-  const raw = getAddon().loadLibrary(libPath);
+  const addon = require(path.join(packageRoot, 'native', 'build', 'mhkv.node')) as NativeAddon;
+  const raw = addon.loadLibrary(options?.libraryPath ?? defaultLibraryPath());
   assertBackendCompatible(raw);
   return raw;
 }
