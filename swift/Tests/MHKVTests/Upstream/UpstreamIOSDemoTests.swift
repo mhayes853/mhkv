@@ -65,19 +65,29 @@ import Testing
     #expect(store.keys.isEmpty)
 
     let expiry = MMKVExpiry.after(.seconds(expireDuringEnumeration ? 2 : 1))
-    for index in 0..<16 {
-      let key = "expired-dynamically-allocated-enumeration-key-\(index)"
-      #expect(store.set(Int32(42), forKey: key, expiry: expiry))
+    func write() {
+      for index in 0..<16 {
+        let key = "expired-dynamically-allocated-enumeration-key-\(index)"
+        #expect(store.set(Int32(42), forKey: key, expiry: expiry))
+      }
+      #expect(store.set(Int32(7), forKey: "live-key"))
     }
-    #expect(store.set(Int32(7), forKey: "live-key"))
-    if !expireDuringEnumeration {
+
+    let count: Int
+    let listed: [String]
+    if expireDuringEnumeration {
+      (count, listed) = withinOneSecond {
+        write()
+        return (store.count, store.keys)
+      }
+    } else {
+      write()
       try await Task.sleep(for: oneSecondExpiry)
+      (count, listed) = (store.count, store.keys)
     }
-
     // Upstream's unfiltered count is 17 either way.
-    #expect(store.count == (expireDuringEnumeration ? 17 : 1))
+    #expect(count == (expireDuringEnumeration ? 17 : 1))
 
-    let listed = store.keys
     if expireDuringEnumeration {
       // A value written to expire in two seconds is gone a little over two seconds later.
       try await Task.sleep(for: oneSecondExpiry + .seconds(1))

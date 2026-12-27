@@ -110,16 +110,6 @@ struct CStore {
   }
 }
 
-/// Runs `body` until it starts and ends within the same second. MMKV records an expiry in whole
-/// seconds, so a value that lasts one, the least it can, is then still there at the end.
-func withinOneSecond<T>(_ body: () throws -> T) rethrows -> T {
-  while true {
-    let start = time(nil)
-    let result = try body()
-    if time(nil) == start { return result }
-  }
-}
-
 /// `strings` as the C interface takes a list of them: end to end, each followed by a NUL.
 func packed(_ strings: [String]) -> [CChar] {
   strings.flatMap(\.utf8CString)
