@@ -185,6 +185,10 @@ or a lock upgrade. It also links to the regression tests and lists the remaining
   another process write in between. Where the C++ core then writes what it decided beforehand,
   the Swift core first loads what changed. The metadata mapping owns the process lock.
   Interrupted acquisitions retry and failed acquisitions prevent writes.
+- **Keys go on expiring after a rewrite.** `count`, `allKeys` and `trim` drop expired keys by
+  rewriting the file. The C++ core skips that when nothing was written since the last rewrite, so
+  it keeps listing keys that expire after it. The Swift core looks for expired keys first. It
+  drops them before it turns expiry off too, which would otherwise keep them for good.
 - **`clearAll` records the empty store before it shrinks the file**, and `keys` and `contains`
   hold the shared file lock while they read keys out of the mapping.
 

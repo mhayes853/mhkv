@@ -27,6 +27,7 @@ private struct Session: Codable, Equatable {
   private func makeStore(
     rootDirectory: String = temporaryRootDirectory(),
     mode: MMKVConfiguration.Mode = .singleProcess,
+    encryption: MMKVConfiguration.Encryption? = nil,
     isReadOnly: Bool = false,
     defaultExpiry: MMKVExpiry? = nil
   ) throws -> MMKVStore {
@@ -34,7 +35,8 @@ private struct Session: Codable, Equatable {
       id: "cache",
       directory: MMKVDirectory(path: rootDirectory),
       mode: mode,
-      isReadOnly: isReadOnly
+      isReadOnly: isReadOnly,
+      encryption: encryption
     )
     if let defaultExpiry {
       configuration.defaultExpiry = defaultExpiry
@@ -157,6 +159,68 @@ private struct Session: Codable, Equatable {
     try await Task.sleep(for: Self.expiredAfter)
 
     #expect(Set(store.keys) == ["extended", "kept"])
+  }
+
+  // MARK: - After A Rewrite
+
+  /// How a test leaves the store's file rewritten, with only each key's latest record in it, and
+  /// not written to since.
+  enum Rewrite: CaseIterable {
+    case droppingAnExpiredKey
+    case trimming
+
+    /// - Parameter key: A key to write that has not expired once the file is rewritten.
+    func perform(on store: MMKVStore, leaving key: String) async throws {
+      switch self {
+      case .droppingAnExpiredKey:
+        store.set("a", forKey: "dropped", expiry: .after(.seconds(1)))
+        store.set("b", forKey: key, expiry: .after(.seconds(3)))
+        try await Task.sleep(for: .seconds(1.1))
+        #expect(!store.keys.contains("dropped"))
+      case .trimming:
+        // Trimming only rewrites a file that has grown.
+        store.set([UInt8](repeating: 1, count: 100_000), forKey: "large")
+        store.removeValue(forKey: "large")
+        store.set("b", forKey: key, expiry: .after(.seconds(3)))
+        store.trim()
+      }
+    }
+
+    static let expiredAfter = Duration.seconds(3.1)
+  }
+
+  static let encryptions = [nil, MMKVConfiguration.Encryption.aes128(key: "secret")]
+
+  @Test(arguments: Rewrite.allCases, Self.encryptions)
+  func `Listings Leave Out Keys That Expire After The File Is Rewritten`(
+    rewrite: Rewrite,
+    encryption: MMKVConfiguration.Encryption?
+  ) async throws {
+    let store = try self.makeStore(encryption: encryption)
+    store.set("kept", forKey: "kept")
+    try await rewrite.perform(on: store, leaving: "otp")
+    try await Task.sleep(for: Rewrite.expiredAfter)
+
+    #expect(store.count == 1)
+    #expect(store.keys == ["kept"])
+    #expect(store.value(forKey: "kept", as: String.self) == "kept")
+  }
+
+  @Test(arguments: Rewrite.allCases, Self.encryptions)
+  func `Disabling Expiry Drops Keys That Expire After The File Is Rewritten`(
+    rewrite: Rewrite,
+    encryption: MMKVConfiguration.Encryption?
+  ) async throws {
+    let store = try self.makeStore(encryption: encryption)
+    store.set("kept", forKey: "kept")
+    try await rewrite.perform(on: store, leaving: "otp")
+    try await Task.sleep(for: Rewrite.expiredAfter)
+
+    try store.disableExpiry()
+
+    #expect(store.value(forKey: "otp", as: String.self) == nil)
+    #expect(store.keys == ["kept"])
+    #expect(!store.isExpiryEnabled)
   }
 
   // MARK: - The Default
