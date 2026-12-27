@@ -306,13 +306,15 @@ test('withExclusiveLock guards against close, suspend, async callbacks, and unlo
 
   // Forbid close() and suspend() inside lock.
   expect(() =>
-      store.withExclusiveLock((s) => {
-        s.close();
-      })).toThrow(expect.objectContaining({ code: 'invalid-argument' }));
+    store.withExclusiveLock((s) => {
+      s.close();
+    }),
+  ).toThrow(expect.objectContaining({ code: 'invalid-argument' }));
   expect(() =>
-      store.withExclusiveLock((s) => {
-        s.suspend();
-      })).toThrow(expect.objectContaining({ code: 'invalid-argument' }));
+    store.withExclusiveLock((s) => {
+      s.suspend();
+    }),
+  ).toThrow(expect.objectContaining({ code: 'invalid-argument' }));
 
   // Reject Promise returned at runtime.
   expect(() => store.withExclusiveLock((async () => 42) as never)).toThrow(/must be synchronous/);
