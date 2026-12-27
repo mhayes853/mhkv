@@ -97,6 +97,43 @@ import Testing
     #expect(try makeStore(id: "shared", rootDirectory: directory)["username"] == "blob")
   }
 
+  @Test(arguments: [MHKV_MODE_SINGLE_PROCESS, MHKV_MODE_MULTI_PROCESS], [false, true])
+  func `Conflicting Access Fails Even After The Last Handle Is Destroyed`(
+    mode: mhkv_mode,
+    isReadOnly: Bool
+  ) throws {
+    let directory = temporaryRootDirectory()
+    try makeUnopenedStoreFiles(at: "\(directory)/shared")
+    let configuration = mhkv_configuration_create(directory, mode)
+    defer { mhkv_configuration_destroy(configuration) }
+    mhkv_configuration_set_id(configuration, "shared")
+    mhkv_configuration_set_read_only(configuration, !isReadOnly)
+
+    func openMatching() throws -> CStore {
+      try CStore(id: "shared", directory: directory, mode: mode) {
+        mhkv_configuration_set_read_only($0, isReadOnly)
+      }
+    }
+
+    let first = try openMatching()
+    var handle: OpaquePointer?
+    defer { mhkv_store_destroy(handle) }
+    #expect(mhkv_store_open(configuration, &handle) == MHKV_OPEN_FAILED)
+    #expect(handle == nil)
+    #expect(first.string(forKey: "key") == "value")
+    first.destroy()
+
+    #expect(mhkv_store_open(configuration, &handle) == MHKV_OPEN_FAILED)
+    #expect(handle == nil)
+    let matching = try openMatching()
+    defer { matching.destroy() }
+    mhkv_store_close(matching.handle)
+    #expect(mhkv_store_open(configuration, &handle) == MHKV_OK)
+    let reopened = try #require(handle)
+    #expect(mhkv_store_set_bool(reopened, "flag", true, 0) == isReadOnly)
+    mhkv_store_close(reopened)
+  }
+
   @Test func `An Unknown Mode Fails The Open Until It Is Replaced`() {
     let configuration = mhkv_configuration_create(temporaryRootDirectory(), 99)
     defer { mhkv_configuration_destroy(configuration) }
@@ -955,6 +992,48 @@ import Testing
     #expect(store.keys() == ["later"])
   }
 
+  /// Swift's `String` calls these two forms of "é" equal, and MMKV tells them apart.
+  @Test func `Keys That Are Equivalent In Unicode Are Listed And Reported Apart`() throws {
+    let store = try CStore()
+    defer { store.destroy() }
+    let composed = "\u{e9}"
+    let decomposed = "e\u{301}"
+    let both = Set([composed, decomposed].map { Array($0.utf8) })
+    let under = Set(["\(composed).x", "\(decomposed).x"].map { Array($0.utf8) })
+    let recorder = CCallbackRecorder()
+    let keyRecorder = CCallbackRecorder()
+    let subscriptions = [
+      mhkv_store_subscribe(store.handle, recorder.context, CCallbackRecorder.onChange, nil),
+      mhkv_store_subscribe_key(
+        store.handle, composed, keyRecorder.context, CCallbackRecorder.onChange, nil
+      )
+    ]
+    defer { subscriptions.forEach(mhkv_subscription_cancel) }
+
+    #expect(mhkv_store_lock_exclusive(store.handle) == true)
+    #expect(mhkv_store_set_int32(store.handle, decomposed, 1, 0) == true)
+    #expect(mhkv_store_set_int32(store.handle, composed, 2, 0) == true)
+    #expect(mhkv_store_unlock_exclusive(store.handle) == true)
+
+    #expect(
+      recorder.events.map { Array($0.utf8) } == [Array("key:\(decomposed),key:\(composed)".utf8)]
+    )
+    #expect(keyRecorder.events.map { Array($0.utf8) } == [Array("key:\(composed)".utf8)])
+    #expect(mhkv_store_count(store.handle) == 2)
+    #expect(store.keys().count == 2)
+    #expect(Set(store.keys().map { Array($0.utf8) }) == both)
+    #expect(store.keys(under: composed).map { Array($0.utf8) } == [Array(composed.utf8)])
+
+    #expect(mhkv_store_set_int32(store.handle, "\(composed).x", 1, 0) == true)
+    #expect(mhkv_store_set_int32(store.handle, "\(decomposed).x", 1, 0) == true)
+    #expect(store.keys(under: "").count == 4)
+    #expect(Set(store.keys(under: "").map { Array($0.utf8) }) == both.union(under))
+
+    let list = packed(store.keys())
+    mhkv_store_remove_many(store.handle, list, list.count)
+    #expect(mhkv_store_count(store.handle) == 0)
+  }
+
   @Test func `Imports The Contents Of Another Store`() throws {
     let source = try CStore()
     defer { source.destroy() }
@@ -1632,6 +1711,39 @@ import Testing
 
     #expect(mhkv_store_is_closed(reopened.handle) == false)
     #expect(reopened.string(forKey: "name") == "blob")
+  }
+
+  @Test func `Closing A Locked Store Closes It Once The Lock Is Given Up`() throws {
+    let directory = temporaryRootDirectory()
+    let store = try CStore(id: "settings", directory: directory)
+    defer { store.destroy() }
+    let context = CReadingContext(store: store.handle, recorder: CCallbackRecorder())
+
+    #expect(mhkv_store_lock_exclusive(store.handle) == true)
+    let started = DispatchSemaphore(value: 0)
+    let finished = DispatchSemaphore(value: 0)
+    let writer = Thread {
+      started.signal()
+      // Waits for the lock, or is turned away if a busy machine only runs it after the close.
+      _ = mhkv_store_set_bool(context.store, "waited", true, 0)
+      finished.signal()
+    }
+    writer.start()
+    started.wait()
+    usleep(100_000)
+    mhkv_store_close(store.handle)
+
+    #expect(mhkv_store_is_closed(store.handle) == true)
+    #expect(mhkv_store_set_string(store.handle, "name", "blob", 0) == true)
+    #expect(
+      mhkv_directory_remove_store(directory, "settings", nil) == MHKV_STORE_IS_OPEN
+    )
+    #expect(mhkv_store_unlock_exclusive(store.handle) == true)
+    // Closing again waits for the writer, and for the files to be closed.
+    mhkv_store_close(store.handle)
+    #expect(mhkv_directory_remove_store(directory, "settings", nil) == MHKV_OK)
+    // The writer uses the handle, which must outlive it.
+    try #require(finished.wait(timeout: .now() + deadlockTimeout) == .success)
   }
 
   @Test func `Closing Tells Listeners Once And Releases Their Contexts`() throws {

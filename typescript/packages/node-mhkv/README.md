@@ -12,8 +12,7 @@ Linux):
 ```sh
 cd typescript
 npm install
-npm run build --workspace=mhkv-core
-npm run build --workspace=node-mhkv
+npm run build
 ```
 
 Set `MHKV_LIB_DIR` to a directory containing a prebuilt `libmhkv.{so,dylib}` and

@@ -397,7 +397,7 @@ import Testing
     #expect(store.value(forKey: "never_expire_key_2", as: String.self) == "")
     #expect(store.value(forKey: "never_expire_key_3", as: [UInt8].self) == [])
     #expect(store.count == 3)
-    #expect(store.keys == ["never_expire_key_1", "never_expire_key_2", "never_expire_key_3"])
+    #expect(Set(store.keys) == ["never_expire_key_1", "never_expire_key_2", "never_expire_key_3"])
   }
 
   @Test func `A Key Set Again After Its Removal Takes Its New Expiry`()
@@ -770,7 +770,7 @@ private enum FunctionalTest {
   ) {
     #expect(store.value(forKey: "bool", as: Bool.self) == true, sourceLocation: sourceLocation)
     self.expectValues(in: store, sourceLocation: sourceLocation)
-    #expect(store.keys == self.remainingKeys.union(["bool"]), sourceLocation: sourceLocation)
+    #expect(Set(store.keys) == self.remainingKeys.union(["bool"]), sourceLocation: sourceLocation)
     #expect(store.count == self.remainingKeys.count + 1, sourceLocation: sourceLocation)
     #expect(store.contains("string"), sourceLocation: sourceLocation)
   }
@@ -785,7 +785,7 @@ private enum FunctionalTest {
       sourceLocation: sourceLocation
     )
     self.expectValues(in: store, sourceLocation: sourceLocation)
-    #expect(store.keys == self.remainingKeys, sourceLocation: sourceLocation)
+    #expect(Set(store.keys) == self.remainingKeys, sourceLocation: sourceLocation)
   }
 
   private static func expectValues(in store: MMKVStore, sourceLocation: SourceLocation) {

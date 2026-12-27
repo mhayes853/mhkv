@@ -179,6 +179,53 @@ final class ValueRecorder<Value: Sendable>: Sendable {
   }
 }
 
+// MARK: - Threads
+
+/// Runs `body` on a thread that `holdingLock` has made hold the lock of `store`, while another
+/// thread waits for the lock to write "value" under "waited".
+///
+/// Nothing tells when the other thread has begun to wait, so it is given a moment to. On a busy
+/// machine it can still come after `body`, which may have the store turn its write away. A test
+/// must expect what this returns, and not that the write was made.
+///
+/// - Returns: The value that was written, or `nil` if the write was turned away.
+/// - Throws: If the threads wait for each other.
+func runWhileAnotherThreadWaits(
+  for store: MMKVStore,
+  holdingLock: @escaping @Sendable (_ body: () -> Void) -> Void,
+  _ body: @escaping @Sendable () -> Void
+) throws -> String? {
+  let started = DispatchSemaphore(value: 0)
+  let finished = DispatchSemaphore(value: 0)
+  let written = ValueRecorder<String>()
+  let holder = Thread {
+    holdingLock {
+      let waiter = Thread {
+        started.signal()
+        if store.set("value", forKey: "waited") {
+          written.record("value")
+        }
+        finished.signal()
+      }
+      waiter.start()
+      started.wait()
+      Thread.sleep(forTimeInterval: 0.2)
+      body()
+    }
+    finished.signal()
+  }
+  holder.start()
+  let deadline = DispatchTime.now() + deadlockTimeout
+  for _ in 0..<2 {
+    try #require(finished.wait(timeout: deadline) == .success, "The threads wait for each other.")
+  }
+  return written.all.first
+}
+
+/// How long to wait for what only a deadlock keeps from happening. It is long, because a test
+/// only takes this long to fail, and a busy machine can take many seconds to run a thread.
+let deadlockTimeout = DispatchTimeInterval.seconds(60)
+
 // MARK: - Files
 
 func readFile(atPath path: String) throws -> [UInt8] {

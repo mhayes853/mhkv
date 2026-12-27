@@ -13,12 +13,12 @@ import Testing
 
     #expect(destination.importAll(from: source) == 3)
 
-    #expect(destination.keys == ["shared", "number", "bytes", "kept"])
+    #expect(Set(destination.keys) == ["shared", "number", "bytes", "kept"])
     #expect(destination["shared", as: String.self] == "new")
     #expect(destination["number", as: Double.self] == 2)
     #expect(destination["bytes", as: [UInt8].self] == [1, 2, 3])
     #expect(destination["kept", as: Bool.self] == true)
-    #expect(source.keys == ["shared", "number", "bytes"])
+    #expect(Set(source.keys) == ["shared", "number", "bytes"])
   }
 
   @Test func `Copies Between Stores With Different Encryption`() throws {

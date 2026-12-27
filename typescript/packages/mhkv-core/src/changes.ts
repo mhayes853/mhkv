@@ -109,6 +109,7 @@ export interface ChangesOptions {
   readonly signal?: AbortSignal;
 }
 
+/** A `Subscription` that calls `onCancel` the first time it is cancelled, however that is done. */
 export function createSubscription(onCancel: () => void): Subscription {
   let cancelled = false;
   const cancel = (): void => {

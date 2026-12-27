@@ -29,8 +29,6 @@ export {
 
 export {
   MMKVError,
-  rawFromStatus,
-  statusFromRaw,
   type MMKVStatus,
 } from './errors.js';
 
@@ -72,6 +70,7 @@ export {
 } from './standard-schema.js';
 
 export {
+  createSubscription,
   type ChangeBatch,
   type ChangesOptions,
   type ExternalKeysBatch,

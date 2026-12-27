@@ -106,6 +106,7 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 export class MMKVStore implements Iterable<string>, Disposable {
   readonly id: string;
   readonly directory: string;
+  /** Whether the store was opened read-only. All handles share this setting until close. */
   readonly isReadOnly: boolean;
   #isEncrypted: boolean;
   readonly #raw: MHKVRaw;
@@ -122,11 +123,6 @@ export class MMKVStore implements Iterable<string>, Disposable {
     this.#isEncrypted = metadata.isEncrypted;
     this.#lockKey = `${metadata.directory}\0${metadata.id}`;
     storeFinalizer?.register(this, { raw, handle });
-  }
-
-  /** @internal */
-  get _rawHandle(): StoreHandle {
-    return this.#handle;
   }
 
   get isEncrypted(): boolean {
