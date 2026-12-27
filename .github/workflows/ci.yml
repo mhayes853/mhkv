@@ -168,6 +168,134 @@ jobs:
             -scheme mhkv-Package \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest'
 
+  # The Kotlin binding, on the JVM and Kotlin/Native. The Swift tests and the Kotlin tests also read
+  # stores the other wrote, which BINDINGS.md asks of every binding.
+  kotlin-linux:
+    name: Kotlin (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.3.3
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v4
+
+      # zlib is for the MMKV core, and binutils for the script that builds the C library.
+      - name: Install zlib and binutils
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends zlib1g-dev binutils
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Name the directory the two languages share stores in
+        run: echo "MHKV_INTEROP_DIRECTORY=$RUNNER_TEMP/mhkv-interop" >> "$GITHUB_ENV"
+
+      - name: Write stores from Swift for Kotlin to read
+        run: swift test --filter BindingInteropTests
+
+      - name: Test
+        working-directory: kotlin
+        run: ./gradlew check --continue
+
+      - name: Read the stores Kotlin wrote from Swift
+        env:
+          MHKV_INTEROP_BINDING_STORES: written-by-kotlin-jvm,written-by-kotlin-native
+        run: swift test --filter BindingInteropTests
+
+      # Publishing also compiles what the targets share, which testing does not.
+      - name: Publish to the local Maven repository
+        working-directory: kotlin
+        run: ./gradlew publishToMavenLocal
+
+      - name: Gather the libraries for the job without Swift
+        run: |
+          mkdir store
+          cp kotlin/mhkv/build/store/*/libmhkv.* store
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kotlin-store-linux
+          path: store
+          if-no-files-found: error
+
+  # The same library on a machine that has never had Swift on it, which is what a user has, and on
+  # the oldest Java that the package supports.
+  kotlin-linux-without-swift:
+    name: Kotlin (Linux without Swift, Java 11)
+    needs: kotlin-linux
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: kotlin-store-linux
+          path: store
+
+      - name: Name the directory the store's library is in
+        run: echo "MHKV_LIB_DIR=$GITHUB_WORKSPACE/store" >> "$GITHUB_ENV"
+
+      - name: Install a C compiler
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends gcc libc6-dev binutils ca-certificates
+
+      # The last one runs Gradle.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            11
+            21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test
+        working-directory: kotlin
+        run: ./gradlew check --continue -PtestJava=11
+
+  kotlin-macos:
+    name: Kotlin (macOS)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Name the directory the two languages share stores in
+        run: echo "MHKV_INTEROP_DIRECTORY=$RUNNER_TEMP/mhkv-interop" >> "$GITHUB_ENV"
+
+      - name: Write stores from Swift for Kotlin to read
+        run: swift test --filter BindingInteropTests
+
+      - name: Test
+        working-directory: kotlin
+        run: ./gradlew check --continue
+
+      - name: Read the stores Kotlin wrote from Swift
+        env:
+          MHKV_INTEROP_BINDING_STORES: written-by-kotlin-jvm,written-by-kotlin-native
+        run: swift test --filter BindingInteropTests
+
+      - name: Publish to the local Maven repository
+        working-directory: kotlin
+        run: ./gradlew publishToMavenLocal
+
   build-android:
     name: Android (aarch64)
     runs-on: ubuntu-latest
