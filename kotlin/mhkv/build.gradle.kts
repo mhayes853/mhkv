@@ -13,18 +13,22 @@ val libraryExtension = if (isMac) "dylib" else "so"
 // The store
 //
 // Every binding ships the library that `Scripts/build-c-library.sh` builds. Setting `MHKV_LIB_DIR`
-// to a directory that holds the header and both libraries builds without Swift.
+// to a directory that holds both libraries builds without Swift.
 
 val repository = rootDir.parentFile
 val prebuiltLibraries = providers.environmentVariable("MHKV_LIB_DIR").orNull?.let(::File)
 val header = repository.resolve("swift/Sources/CMHKV/include/mhkv.h")
-val storeLibraries = layout.buildDirectory.dir("mhkv")
+// They are in directories of their own, because one task may not read a directory that another writes.
+val staticStoreDirectory = layout.buildDirectory.dir("store/static")
+val sharedStoreDirectory = layout.buildDirectory.dir("store/shared")
 
-fun registerStoreLibrary(name: String, fileName: String, vararg options: String) =
+fun registerStoreLibrary(
+  name: String, directory: Provider<Directory>, fileName: String, vararg options: String
+) =
   if (prebuiltLibraries != null) {
     tasks.register<Copy>(name) {
       from(prebuiltLibraries) { include(fileName) }
-      into(storeLibraries)
+      into(directory)
     }
   } else {
     tasks.register<Exec>(name) {
@@ -32,17 +36,19 @@ fun registerStoreLibrary(name: String, fileName: String, vararg options: String)
       inputs.files(
         repository.resolve("Package.swift"), repository.resolve("Scripts/build-c-library.sh")
       )
-      outputs.file(storeLibraries.map { it.file(fileName) })
+      outputs.dir(directory)
       commandLine(
         repository.resolve("Scripts/build-c-library.sh").path,
-        *options, "--output", storeLibraries.get().asFile.path
+        *options, "--output", directory.get().asFile.path
       )
     }
   }
 
-val buildStaticStore = registerStoreLibrary("buildStaticStore", "libmhkv.a", "--static")
-val buildSharedStore = registerStoreLibrary("buildSharedStore", "libmhkv.$libraryExtension")
-// Both run `swift build` in the same directory, and write a copy of the same header.
+val buildStaticStore =
+  registerStoreLibrary("buildStaticStore", staticStoreDirectory, "libmhkv.a", "--static")
+val buildSharedStore =
+  registerStoreLibrary("buildSharedStore", sharedStoreDirectory, "libmhkv.$libraryExtension")
+// Both run `swift build` in the same directory.
 buildSharedStore { mustRunAfter(buildStaticStore) }
 
 // Kotlin/Native
@@ -71,7 +77,7 @@ fun registerDefinition(target: KotlinNativeTarget) =
     val staticLibraries =
       listOf("libmhkv.a") + if (isLinux) listOf("libmhkv_compatibility.a") else emptyList()
     val libraryPaths =
-      listOf(storeLibraries.get().asFile.path) +
+      listOf(staticStoreDirectory.get().asFile.path) +
         if (isLinux) listOf(compatibilityLibrary.get().asFile.parent) else emptyList()
     inputs.file(headerFile)
     outputs.file(definition)
@@ -128,7 +134,7 @@ val buildJniLibrary = tasks.register<Exec>("buildJniLibrary") {
       "sh", "-ec", "exec \"\${CC:-cc}\" \"$@\"", "sh", "-std=c11", "-O2", "-Wall", "-Wextra",
       "-Werror", "-fPIC", "-fvisibility=hidden", "-shared", source.path,
       "-I$javaHome/include", "-I$javaHome/include/${if (isMac) "darwin" else "linux"}",
-      "-I${header.parent}", "-L${storeLibraries.get().asFile}", "-lmhkv", "-lpthread",
+      "-I${header.parent}", "-L${sharedStoreDirectory.get().asFile}", "-lmhkv", "-lpthread",
       "-o", jniLibrary.get().asFile.path
     ) +
       // Finds the store beside it.

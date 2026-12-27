@@ -13,6 +13,8 @@ allprojects {
 
 // What every module has in common.
 subprojects {
+  apply(plugin = "maven-publish")
+
   plugins.withId("org.jetbrains.kotlin.multiplatform") {
     configure<KotlinMultiplatformExtension> {
       explicitApi()
@@ -25,6 +27,17 @@ subprojects {
       macosArm64()
 
       sourceSets.commonTest.dependencies { implementation(kotlin("test")) }
+    }
+  }
+
+  // `-PtestJava=11` runs the tests on another version of Java than the one that builds.
+  providers.gradleProperty("testJava").orNull?.let { version ->
+    tasks.withType<Test>().configureEach {
+      javaLauncher.set(
+        extensions.getByType<JavaToolchainService>().launcherFor {
+          languageVersion.set(JavaLanguageVersion.of(version))
+        }
+      )
     }
   }
 }
