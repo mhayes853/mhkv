@@ -192,25 +192,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Name the directory the two languages share stores in
-        run: echo "MHKV_INTEROP_DIRECTORY=$RUNNER_TEMP/mhkv-interop" >> "$GITHUB_ENV"
-
-      - name: Write stores from Swift for Kotlin to read
-        run: swift test --filter BindingInteropTests
-
-      - name: Test
-        working-directory: kotlin
-        run: ./gradlew check --continue
-
-      - name: Read the stores Kotlin wrote from Swift
-        env:
-          MHKV_INTEROP_BINDING_STORES: written-by-kotlin-jvm,written-by-kotlin-native
-        run: swift test --filter BindingInteropTests
-
       # Publishing also compiles what the targets share, which testing does not.
-      - name: Publish to the local Maven repository
+      - name: Test, share stores with Swift, and publish to the local Maven repository
         working-directory: kotlin
-        run: ./gradlew publishToMavenLocal
+        run: |
+          ../Scripts/test-binding-interop.sh written-by-kotlin-jvm,written-by-kotlin-native \
+            ./gradlew check publishToMavenLocal --continue
 
       - name: Gather the libraries for the job without Swift
         run: |
@@ -238,9 +225,6 @@ jobs:
           name: kotlin-store-linux
           path: store
 
-      - name: Name the directory the store's library is in
-        run: echo "MHKV_LIB_DIR=$GITHUB_WORKSPACE/store" >> "$GITHUB_ENV"
-
       - name: Install a C compiler
         run: |
           apt-get update
@@ -258,7 +242,7 @@ jobs:
 
       - name: Test
         working-directory: kotlin
-        run: ./gradlew check --continue -PtestJava=11
+        run: MHKV_LIB_DIR="$GITHUB_WORKSPACE/store" ./gradlew check --continue -PtestJava=11
 
   kotlin-macos:
     name: Kotlin (macOS)
@@ -277,24 +261,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Name the directory the two languages share stores in
-        run: echo "MHKV_INTEROP_DIRECTORY=$RUNNER_TEMP/mhkv-interop" >> "$GITHUB_ENV"
-
-      - name: Write stores from Swift for Kotlin to read
-        run: swift test --filter BindingInteropTests
-
-      - name: Test
+      # Publishing also compiles what the targets share, which testing does not.
+      - name: Test, share stores with Swift, and publish to the local Maven repository
         working-directory: kotlin
-        run: ./gradlew check --continue
-
-      - name: Read the stores Kotlin wrote from Swift
-        env:
-          MHKV_INTEROP_BINDING_STORES: written-by-kotlin-jvm,written-by-kotlin-native
-        run: swift test --filter BindingInteropTests
-
-      - name: Publish to the local Maven repository
-        working-directory: kotlin
-        run: ./gradlew publishToMavenLocal
+        run: |
+          ../Scripts/test-binding-interop.sh written-by-kotlin-jvm,written-by-kotlin-native \
+            ./gradlew check publishToMavenLocal --continue
 
   build-android:
     name: Android (aarch64)

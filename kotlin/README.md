@@ -396,7 +396,10 @@ on each of them.
 | `mhkv/src/nativeMain` | The raw layer over cinterop |
 | `mhkv-coroutines`, `mhkv-serialization` | The optional modules |
 
-A test fails when `mhkv.h` gains a function, constant or status that the raw layer lacks. The tests
-that share stores with Swift do nothing unless `MHKV_INTEROP_DIRECTORY` names a directory, as
-[`BindingInteropTests.swift`](../swift/Tests/MHKVTests/BindingInteropTests.swift) describes.
-`-PtestJava=11` runs the JVM tests on another version of Java.
+A test fails when `mhkv.h` gains a function, constant or status that the raw layer lacks. `-PtestJava=11`
+runs the JVM tests on another version of Java. The tests that share stores with Swift do nothing
+unless they run through this script, which needs Swift:
+
+```sh
+../Scripts/test-binding-interop.sh written-by-kotlin-jvm,written-by-kotlin-native ./gradlew check
+```
