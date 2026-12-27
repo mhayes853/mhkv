@@ -3,7 +3,6 @@ package io.github.mhayes853.mhkv.coroutines
 import io.github.mhayes853.mhkv.ChangeBatch
 import io.github.mhayes853.mhkv.Key
 import io.github.mhayes853.mhkv.MMKVStore
-import io.github.mhayes853.mhkv.Subscription
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -47,8 +46,7 @@ public fun MMKVStore.changes(): Flow<ChangeBatch> {
  * The value is read in the context the flow is collected in, or that of `flowOn`. The flow fails with
  * what the key's converter throws.
  */
-public fun <T> MMKVStore.values(key: Key<T>): Flow<T> =
-  this.reading({ this.subscribe(key, onChange = it) }) { it[key] }
+public fun <T> MMKVStore.values(key: Key<T>): Flow<T> = this.values(key) { it[key] }
 
 /**
  * What [read] makes of the store when the flow is collected, and then after each change to [key] or
@@ -63,17 +61,13 @@ public fun <T> MMKVStore.values(key: Key<T>): Flow<T> =
  */
 public fun <R> MMKVStore.values(
   key: Key<*>, vararg others: Key<*>, read: (MMKVStore) -> R
-): Flow<R> = this.reading({ this.subscribe(key, *others, onChange = it) }, read)
-
-private fun <R> MMKVStore.reading(
-  subscribe: (onChange: (ChangeBatch) -> Unit) -> Subscription, read: (MMKVStore) -> R
 ): Flow<R> {
   val store = this
   return flow {
     // Holds only whether there is something to read, so the value that is read is always the latest.
     val changed = Channel<Unit>(Channel.CONFLATED)
     changed.trySend(Unit)
-    val subscription = subscribe { batch ->
+    val subscription = store.subscribe(key, *others) { batch ->
       changed.trySend(Unit)
       if (batch.closesTheStore) changed.close()
     }
