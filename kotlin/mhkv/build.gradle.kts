@@ -1,4 +1,3 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
 plugins {
@@ -142,19 +141,8 @@ val buildJniLibrary = tasks.register<Exec>("buildJniLibrary") {
 }
 
 kotlin {
-  explicitApi()
-
-  compilerOptions { allWarningsAsErrors.set(true) }
-
-  jvm {
-    compilerOptions { jvmTarget.set(JvmTarget.JVM_11) }
-  }
   linuxX64 { linkStore() }
   macosArm64 { linkStore() }
-
-  sourceSets {
-    commonTest.dependencies { implementation(kotlin("test")) }
-  }
 }
 
 tasks.named<ProcessResources>("jvmProcessResources") {
