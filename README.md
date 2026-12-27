@@ -859,8 +859,9 @@ Things to know while both sides are live:
 - Avoid expiring values on a shared store. The first write that expires changes the file's
   format, and react-native-mmkv has no option for it. `store.disableExpiry()` changes it back.
 
-The [`E2E`](E2E) directory holds an Expo app that links react-native-mmkv beside a native module
-built on this package, and checks on iOS and Android that both sides agree about the same files.
+[`E2E/MMKVInterop`](E2E/MMKVInterop) is an Expo app that links react-native-mmkv beside a native
+module built on this package, and checks on iOS and Android that both sides agree about the same
+files.
 
 ## App groups
 

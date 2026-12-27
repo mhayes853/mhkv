@@ -10,14 +10,15 @@
     "expo-status-bar": "~58.0.5",
     "react": "19.3.0",
     "react-native": "0.88.1",
-    "react-native-mhkv": "file:../../packages/react-native-mhkv",
-    "mhkv-core": "file:../../packages/mhkv-core",
-    "mhkv-schema": "file:../../packages/mhkv-schema",
-    "mhkv-zod": "file:../../packages/mhkv-zod",
-    "mhkv-valibot": "file:../../packages/mhkv-valibot",
-    "mhkv-effect": "file:../../packages/mhkv-effect",
-    "mhkv-jotai": "file:../../packages/mhkv-jotai",
-    "mhkv-zustand": "file:../../packages/mhkv-zustand",
+    "react-native-mhkv": "file:../../typescript/packages/react-native-mhkv",
+    "mhkv-core": "file:../../typescript/packages/mhkv-core",
+    "mhkv-schema": "file:../../typescript/packages/mhkv-schema",
+    "mhkv-zod": "file:../../typescript/packages/mhkv-zod",
+    "mhkv-valibot": "file:../../typescript/packages/mhkv-valibot",
+    "mhkv-effect": "file:../../typescript/packages/mhkv-effect",
+    "mhkv-jotai": "file:../../typescript/packages/mhkv-jotai",
+    "mhkv-zustand": "file:../../typescript/packages/mhkv-zustand",
+    "jotai": "^3.1.1",
     "zustand": "^5.1.1",
     "zod": "^4.6.7",
     "valibot": "^1.6.0",
@@ -28,7 +29,7 @@
     "typescript": "~5.8.3"
   },
   "scripts": {
-    "ios": "scripts/run-ios.sh",
+    "ios": "../Support/ExpoApp/run-ios.sh",
     "android": "scripts/run-android.sh",
     "typecheck": "tsc --noEmit"
   }

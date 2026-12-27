@@ -11,7 +11,7 @@ let package = Package(
     .library(name: "NativeMMKVBridge", type: .dynamic, targets: ["NativeMMKVBridge"])
   ],
   dependencies: [
-    .package(name: "mhkv", path: "../../../../..", traits: [])
+    .package(name: "mhkv", path: "../../../../../..", traits: [])
   ],
   targets: [
     .target(name: "CJNI"),

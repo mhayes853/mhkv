@@ -39,6 +39,11 @@ export default function App() {
   useEffect(() => {
     if (results !== undefined && hookResult !== undefined) {
       const combined = [...results, hookResult];
+      // Android's run script reads the results from the log, and iOS's from the file.
+      for (const result of combined) {
+        console.log(`e2e-result ${JSON.stringify(result)}`);
+      }
+      console.log('e2e-done');
       try {
         const outFile = new File(Paths.document, 'e2e-results.json');
         outFile.write(JSON.stringify({ results: combined }, null, 2));

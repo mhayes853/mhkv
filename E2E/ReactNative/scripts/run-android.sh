@@ -1,32 +1,26 @@
 #!/usr/bin/env bash
-# Builds the react-native-mhkv E2E app for Android, runs it, and reports results.
+# Builds the test app for Android, runs it on the connected device or emulator, and reports the
+# checks it ran.
 #
 # Usage: scripts/run-android.sh
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-package="dev.mhkv.rn.e2e"
-results="/data/data/$package/files/e2e-results.json"
+source ../Support/ExpoApp/android.sh
 
-abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
-[ -n "$abi" ] || { echo "No Android device or emulator is connected." >&2; exit 2; }
+# adb cannot read the files of a release build, so the app logs its results, and a last line once
+# they are all there.
+logged_results() {
+  local pid log
+  pid=$(adb shell pidof -s "$package" | tr -d '\r')
+  [ -n "$pid" ] || return 1
+  log=$(adb logcat -d -v raw --pid="$pid" -s ReactNativeJS:I | tr -d '\r')
+  grep -qx 'e2e-done' <<< "$log" || return 1
+  printf '{"results":[%s]}' "$(sed -n 's/^e2e-result //p' <<< "$log" | paste -sd, -)"
+}
 
-[ -d node_modules ] || npm install
-../../packages/react-native-mhkv/android/scripts/build-android-swift.sh "$abi"
-npx expo prebuild --platform android
-(cd android && ./gradlew assembleRelease "-PreactNativeArchitectures=$abi" --console=plain | tail -n 3)
-
-adb uninstall "$package" > /dev/null 2>&1 || true
-adb install android/app/build/outputs/apk/release/app-release.apk > /dev/null
-adb shell am start -n "$package/.MainActivity" > /dev/null
-
-local_results=$(mktemp)
-trap 'rm -f "$local_results"' EXIT
-for _ in $(seq 1 60); do
-  if adb shell "run-as $package cat files/e2e-results.json" > "$local_results" 2>/dev/null && [ -s "$local_results" ]; then
-    break
-  fi
-  sleep 1
-done
-[ -s "$local_results" ] || { echo "The app did not report any results." >&2; exit 1; }
-node scripts/report.js "$local_results"
+prebuild
+../../typescript/packages/react-native-mhkv/android/scripts/build-android-swift.sh "$abi"
+install_app
+launch_app
+report_results logged_results
