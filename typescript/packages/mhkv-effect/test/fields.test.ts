@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
 import { Effect, Exit, Option, Schema, SchemaTransformation, Stream } from 'effect';
-import { Key, KeyCodingError, type MMKVKey } from 'mhkv-core';
-import { testFieldsAdapter } from 'mhkv-schema-tests';
+import { Key, type MMKVKey } from 'mhkv-core';
 import { openTemporary } from 'node-mhkv';
+import { expect, test } from 'vitest';
+import { codingError } from '../../../test-support/coding-error.js';
+import { testFieldsAdapter } from '../../../test-support/fields-adapter.js';
 import { CodingError, fromStore, schemaFields } from '../src/index.js';
 
 const Inner = Schema.Struct({ a: Schema.Number });
@@ -54,22 +54,22 @@ const value = new Settings({
 
 test('a class is read as an instance, with a Map and an Option', () => {
   using store = openTemporary();
-  assert.equal(store.set(settings, value), true);
-  assert.equal(store.getString('settings.scores'), '[["a",1]]');
-  assert.equal(store.getString('settings.nickname'), 'blob');
-  assert.equal(store.getString('settings.editedAt'), '"1970-01-01T00:00:00.005Z"');
+  expect(store.set(settings, value)).toBe(true);
+  expect(store.getString('settings.scores')).toBe('[["a",1]]');
+  expect(store.getString('settings.nickname')).toBe('blob');
+  expect(store.getString('settings.editedAt')).toBe('"1970-01-01T00:00:00.005Z"');
   const read = store.get(settings);
-  assert.ok(read instanceof Settings);
-  assert.deepEqual(read, value);
+  expect(read).toBeInstanceOf(Settings);
+  expect(read).toStrictEqual(value);
 
   // @ts-expect-error The key of a field takes only what the field does.
-  assert.throws(() => store.set(settings.fields.fontSize, 'no'), KeyCodingError);
+  expect(() => store.set(settings.fields.fontSize, 'no')).toThrow(codingError());
   const { nickname } = settings.fields;
   nickname satisfies MMKVKey<Option.Option<string>, true, true>;
   store.set(nickname, Option.none());
-  assert.equal(store.contains('settings.nickname'), false);
-  assert.deepEqual(store.get(nickname), Option.none());
-  assert.deepEqual(store.get(settings)?.nickname, Option.none());
+  expect(store.contains('settings.nickname')).toBe(false);
+  expect(store.get(nickname)).toStrictEqual(Option.none());
+  expect(store.get(settings)?.nickname).toStrictEqual(Option.none());
 });
 
 test('an EffectStore reads and writes objects and their fields', async () => {
@@ -77,29 +77,29 @@ test('an EffectStore reads and writes objects and their fields', async () => {
   const preferences = fromStore(store);
   await Effect.runPromise(
     Effect.gen(function* () {
-      assert.deepEqual(yield* preferences.get(settings), Option.none());
+      expect(yield* preferences.get(settings)).toStrictEqual(Option.none());
       yield* preferences.set(settings, value);
-      assert.deepEqual(yield* preferences.get(settings), Option.some(value));
+      expect(yield* preferences.get(settings)).toStrictEqual(Option.some(value));
       yield* preferences.set(settings.fields.fontSize, 18);
       yield* preferences.update(settings.fields.sync.isEnabled, Option.map((isOn) => !isOn));
       const changed = Option.getOrThrow(yield* preferences.get(settings));
-      assert.equal(changed.fontSize, 18);
-      assert.equal(changed.sync.isEnabled, false);
+      expect(changed.fontSize).toBe(18);
+      expect(changed.sync.isEnabled).toBe(false);
 
       const [latest] = yield* Stream.runCollect(Stream.take(preferences.values(settings), 1));
-      assert.deepEqual(latest, Option.some(changed));
+      expect(latest).toStrictEqual(Option.some(changed));
 
       store.remove('settings.tags');
       const failure = yield* Effect.flip(preferences.get(settings));
-      assert.ok(failure instanceof CodingError);
-      assert.equal(failure.key, 'settings');
-      assert.equal(yield* preferences.has(settings), true);
-      assert.equal(yield* preferences.remove(settings), true);
-      assert.equal(store.count, 0);
+      expect(failure).toBeInstanceOf(CodingError);
+      expect(failure.key).toBe('settings');
+      expect(yield* preferences.has(settings)).toBe(true);
+      expect(yield* preferences.remove(settings)).toBe(true);
+      expect(store.count).toBe(0);
       const rejected = yield* Effect.exit(
         preferences.set(settings.fields.launches, 2n ** 64n),
       );
-      assert.ok(Exit.isFailure(rejected));
+      expect(Exit.isFailure(rejected)).toBe(true);
     }),
   );
 });
@@ -115,13 +115,13 @@ test('renamed fields are stored under their encoded names', () => {
   );
   const stored = { point: { x: 1, y: new Date(3) }, swapped: { a: 'A', b: 'B' } };
   store.set(shapes, stored);
-  assert.equal(store.getDouble('s.point.left'), 1);
-  assert.equal(store.getString('s.swapped.b'), 'A');
-  assert.deepEqual(store.get(shapes), stored);
+  expect(store.getDouble('s.point.left')).toBe(1);
+  expect(store.getString('s.swapped.b')).toBe('A');
+  expect(store.get(shapes)).toStrictEqual(stored);
   store.set(shapes.fields.point.x, 4);
-  assert.equal(store.getDouble('s.point.left'), 4);
-  assert.equal(store.get(shapes.fields.swapped.a), 'A');
-  assert.equal(store.get(shapes)?.point.x, 4);
+  expect(store.getDouble('s.point.left')).toBe(4);
+  expect(store.get(shapes.fields.swapped.a)).toBe('A');
+  expect(store.get(shapes)?.point.x).toBe(4);
 });
 
 test('defaults, undefined, unions and records choose a storage', () => {
@@ -146,7 +146,7 @@ test('defaults, undefined, unions and records choose a storage', () => {
       storage: { count: Key.int32 },
     },
   );
-  assert.equal(store.get(nested).count, 0);
+  expect(store.get(nested).count).toBe(0);
   const stored = {
     count: 5,
     filled: { a: 2 },
@@ -155,15 +155,15 @@ test('defaults, undefined, unions and records choose a storage', () => {
     record: { z: NaN },
   };
   store.set(nested, stored);
-  assert.equal(store.getInt32('n.count'), 5);
-  assert.deepEqual(store.get(nested), stored);
+  expect(store.getInt32('n.count')).toBe(5);
+  expect(store.get(nested)).toStrictEqual(stored);
   store.remove('n.filled.a');
-  assert.deepEqual(store.get(nested).filled, { a: 1 });
+  expect(store.get(nested).filled).toStrictEqual({ a: 1 });
 });
 
 test('a schema that cannot be spread is turned away', () => {
   // @ts-expect-error A record has no fields that are known.
-  assert.throws(() => schemaFields('x', Schema.Record(Schema.String, Schema.Number)), TypeError);
+  expect(() => schemaFields('x', Schema.Record(Schema.String, Schema.Number))).toThrow(TypeError);
   const Sum = Schema.Struct({ a: Schema.Number, b: Schema.Number }).pipe(
     Schema.decodeTo(
       Schema.Struct({ sum: Schema.Number }),
@@ -173,5 +173,5 @@ test('a schema that cannot be spread is turned away', () => {
       }),
     ),
   );
-  assert.throws(() => schemaFields('x', Sum), /renames fields/);
+  expect(() => schemaFields('x', Sum)).toThrow(/renames fields/);
 });

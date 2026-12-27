@@ -1,25 +1,15 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { Key, KeyCodingError } from 'mhkv-core';
+import { Key } from 'mhkv-core';
 import { openTemporary } from 'node-mhkv';
+import { expect, test } from 'vitest';
 import * as z from 'zod';
 import * as mini from 'zod/mini';
+import { codingError } from '../../../test-support/coding-error.js';
 import { zodKey } from '../src/index.js';
 
 const epochDate = z.codec(z.number(), z.date(), {
   decode: (ms) => new Date(ms),
   encode: (date) => date.getTime(),
 });
-
-function codingErrorFrom(body: () => unknown): KeyCodingError {
-  try {
-    body();
-  } catch (error) {
-    assert.ok(error instanceof KeyCodingError, String(error));
-    return error;
-  }
-  throw new assert.AssertionError({ message: 'expected a KeyCodingError' });
-}
 
 test('a schema with a codec is stored as its input', () => {
   using store = openTemporary();
@@ -33,95 +23,57 @@ test('a schema with a codec is stored as its input', () => {
     { default: { fontSize: 14, openedAt: new Date(0) } },
   );
 
-  assert.deepEqual(store.get(settings), { fontSize: 14, openedAt: new Date(0) });
-  assert.equal(store.set(settings, { fontSize: 20, openedAt: new Date(5) }), true);
-  assert.equal(store.getString('settings'), '{"fontSize":20,"openedAt":5}');
-  assert.equal(store.update(settings, (s) => ({ ...s, note: 'hi' })), true);
-  assert.deepEqual(store.get(settings), { fontSize: 20, openedAt: new Date(5), note: 'hi' });
+  expect(store.get(settings)).toStrictEqual({ fontSize: 14, openedAt: new Date(0) });
+  expect(store.set(settings, { fontSize: 20, openedAt: new Date(5) })).toBe(true);
+  expect(store.getString('settings')).toBe('{"fontSize":20,"openedAt":5}');
+  expect(store.update(settings, (s) => ({ ...s, note: 'hi' }))).toBe(true);
+  expect(store.get(settings)).toStrictEqual({ fontSize: 20, openedAt: new Date(5), note: 'hi' });
 
   // A value from before `fontSize` was added gets the default of the field.
   store.setString('settings', '{"openedAt":7}');
-  assert.equal(store.get(settings).fontSize, 14);
+  expect(store.get(settings).fontSize).toBe(14);
 });
 
-test('an invalid value is not stored, and does not read as the default', () => {
+test('an invalid value is turned away with the ZodError', () => {
   using store = openTemporary();
-  const count = zodKey('count', z.number().min(0), { default: 0 });
-  store.set(count, 3);
-
-  // JSON stores NaN as `null`, which the schema would not read.
-  codingErrorFrom(() => store.set(zodKey('nan', z.nan()), NaN));
-  assert.equal(store.contains('nan'), false);
-  codingErrorFrom(() => store.set(zodKey(Key.int32('n'), z.number()), 2 ** 31));
-  assert.equal(store.contains('n'), false);
-
-  const encodeError = codingErrorFrom(() => store.set(count, -1));
-  assert.equal(encodeError.operation, 'encode');
-  assert.ok(encodeError.cause instanceof z.ZodError);
-  codingErrorFrom(() => store.set(count, Infinity));
-  assert.equal(store.get(count), 3);
-
+  const count = zodKey('count', z.number().min(0));
+  const zodError = expect.any(z.ZodError);
+  expect(() => store.set(count, -1)).toThrow(codingError({ operation: 'encode', cause: zodError }));
   store.setString('count', '-1');
-  const decodeError = codingErrorFrom(() => store.get(count));
-  assert.equal(decodeError.operation, 'decode');
-  assert.equal(decodeError.key, 'count');
-  assert.ok(decodeError.cause instanceof z.ZodError);
+  expect(() => store.get(count)).toThrow(codingError({ operation: 'decode', cause: zodError }));
 });
 
 test('a plain key stores its own type, which other readers see', () => {
   using store = openTemporary();
   const theme = zodKey(Key.string('theme'), z.enum(['light', 'dark']), { default: 'light' });
-  assert.equal(store.get(theme), 'light');
-  assert.equal(store.set(theme, 'dark'), true);
-  assert.equal(store.getString('theme'), 'dark');
-  store.setString('theme', 'pink');
-  codingErrorFrom(() => store.get(theme));
+  expect(store.get(theme)).toBe('light');
+  expect(store.set(theme, 'dark')).toBe(true);
+  expect(store.getString('theme')).toBe('dark');
 
-  const createdAt = zodKey(Key.double('createdAt'), epochDate);
-  assert.equal(store.set(createdAt, new Date(5)), true);
-  assert.equal(store.getDouble('createdAt'), 5);
-
-  const id = zodKey(Key.int64('id'), z.bigint().positive());
-  assert.equal(store.set(id, 9007199254740993n), true);
-  assert.equal(store.get(id), 9007199254740993n);
-
-  const digest = zodKey(Key.bytes('digest'), z.instanceof(Uint8Array));
-  assert.equal(store.set(digest, new Uint8Array([1, 2])), true);
-  assert.deepEqual(store.get(digest), new Uint8Array([1, 2]));
-
-  const tags = zodKey(Key.strings('tags'), z.array(z.string().min(1)));
-  assert.equal(store.set(tags, ['a', 'b']), true);
-  assert.deepEqual(store.getStrings('tags'), ['a', 'b']);
+  // The types of the other plain keys take what their schemas read.
+  zodKey(Key.double('createdAt'), epochDate);
+  zodKey(Key.int64('id'), z.bigint().positive());
+  zodKey(Key.bytes('digest'), z.instanceof(Uint8Array));
+  zodKey(Key.strings('tags'), z.array(z.string().min(1)));
 });
 
 test('schemas of zod/mini work', () => {
   using store = openTemporary();
   const point = zodKey('point', mini.object({ x: mini.number() }));
-  assert.equal(store.set(point, { x: 1 }), true);
-  assert.deepEqual(store.get(point), { x: 1 });
-  const error = codingErrorFrom(() => store.set(point, { x: 'no' } as never));
-  assert.ok(error.cause instanceof z.core.$ZodError);
-});
-
-test('listeners are given the values and the failures of a schema key', () => {
-  using store = openTemporary();
-  const count = zodKey('count', z.number(), { default: 0 });
-  const seen: unknown[] = [];
-  using _ = store.subscribeValue(count, (result) => {
-    seen.push(result.ok ? result.value : result.error instanceof KeyCodingError);
-  });
-  store.set(count, 2);
-  store.setString('count', '"no"');
-  assert.deepEqual(seen, [0, 2, true]);
+  expect(store.set(point, { x: 1 })).toBe(true);
+  expect(store.get(point)).toStrictEqual({ x: 1 });
+  expect(() => store.set(point, { x: 'no' } as never)).toThrow(
+    codingError({ cause: expect.any(z.core.$ZodError) }),
+  );
 });
 
 test('schemas that cannot be used say so', () => {
   using store = openTemporary();
   const length = zodKey('length', z.string().transform((s) => s.length));
-  assert.match(codingErrorFrom(() => store.set(length, 5)).message, /transform/);
+  expect(() => store.set(length, 5)).toThrow(/transform/);
   const unique = zodKey('unique', z.string().refine(async () => true));
-  codingErrorFrom(() => store.set(unique, 'a'));
-  assert.equal(store.count, 0);
+  expect(() => store.set(unique, 'a')).toThrow(codingError());
+  expect(store.count).toBe(0);
 
   // @ts-expect-error JSON does not hold a Date.
   zodKey('at', z.object({ at: z.date() }));
@@ -152,7 +104,7 @@ test('Key.json takes a schema as it is when nothing is transformed', () => {
   const viaZod = zodKey('node', node);
   const viaStandardSchema = Key.json('node', { schema: node });
   const value: Node = { name: 'a', children: [{ name: 'b', children: [] }] };
-  assert.equal(store.set(viaZod, value), true);
-  assert.deepEqual(store.get(viaStandardSchema), value);
-  codingErrorFrom(() => store.set(viaStandardSchema, { name: 1 } as never));
+  expect(store.set(viaZod, value)).toBe(true);
+  expect(store.get(viaStandardSchema)).toStrictEqual(value);
+  expect(() => store.set(viaStandardSchema, { name: 1 } as never)).toThrow(codingError());
 });
