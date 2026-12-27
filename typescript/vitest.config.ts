@@ -1,17 +1,32 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 const packages = fileURLToPath(new URL('./packages', import.meta.url));
 
+interface Manifest {
+  readonly name: string;
+  readonly exports: Readonly<Record<string, { readonly default: string }>>;
+}
+
+/**
+ * Resolves each entry point of the packages to its source, so that tests share one copy of each
+ * module and coverage names the lines that were written.
+ */
+const sources = fs.globSync(`${packages}/*/package.json`).flatMap((file) => {
+  const { name, exports }: Manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+  return Object.entries(exports).map(([entry, { default: built }]) => ({
+    find: new RegExp(`^${name}${entry.slice(1)}$`),
+    replacement: path.resolve(
+      path.dirname(file),
+      built.replace('/dist/', '/src/').replace(/\.js$/, '.ts'),
+    ),
+  }));
+});
+
 export default defineConfig({
-  resolve: {
-    // Tests run the sources of every package, so that there is one copy of each module and coverage
-    // names the lines that were written.
-    alias: [
-      { find: /^((?:mhkv|node|react-native)-[a-z]+)$/, replacement: `${packages}/$1/src/index.ts` },
-      { find: /^mhkv-core\/(raw|react)$/, replacement: `${packages}/mhkv-core/src/$1.ts` },
-    ],
-  },
+  resolve: { alias: sources },
   test: {
     include: ['packages/*/test/**/*.test.{ts,tsx}'],
     // Some compile C++, start processes, or wait for one to be heard of.
