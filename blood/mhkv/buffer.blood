@@ -1,0 +1,51 @@
+/// The buffers and packed lists of `mhkv.h`.
+namespace mhkv
+
+/// `text` for C, which has no way to hold one that contains U+0000.
+priv fn c_text(text: str) -> Option<std.ffi.CStr> needs { std.mem.Arena } {
+    .Some(std.ffi.CStr.from_str(text) catch { _ => return .None })
+}
+priv fn c_path(text: str) -> std.ffi.CStr needs { std.mem.Arena } fails { Error } {
+    std.ffi.CStr.from_str(text) catch { _ => fail Error.InvalidArgument }
+}
+
+/// Reads into `buffer` until the size that is reported fits, and returns whether there was anything
+/// to read. `spare` counts a terminator that the size does not.
+priv fn fill(mut buffer: std.bytes.Bytes, spare: u64, read: (mut [u8], mut std.ffi.CSize) -> bool) -> bool {
+    loop {
+        let capacity = buffer.len()
+        let reported = std.ffi.CSize.from_u64(0)
+        if !read(mut buffer.slice_mut(0, capacity), mut reported) { return false }
+        let size = reported.to_u64()
+        if size + spare <= capacity { buffer.truncate(size); return true }
+        buffer.resize(size + spare, 0)
+    }
+}
+
+priv fn read_text(read: (mut [u8], mut std.ffi.CSize) -> bool) -> Option<str> {
+    let buffer = std.bytes.Bytes.zeroed(256)
+    if !fill(mut buffer, 1, read) { return .None }
+    .Some(std.bytes.Bytes.into_str(move buffer) catch { _ => return .None })
+}
+
+/// Reads a packed list. It starts with more room, since the library may go through a whole store to
+/// make one.
+priv fn read_list(read: (mut [u8], mut std.ffi.CSize) -> bool) -> Option<Vec<str>> {
+    let buffer = std.bytes.Bytes.zeroed(4096)
+    if !fill(mut buffer, 0, read) { return .None }
+    let list = (std.bytes.Bytes.into_str(move buffer) catch { _ => return .None }).split("\0")
+    // What follows the last terminator, which is nothing.
+    let _ = list.try_pop()
+    .Some(move list)
+}
+
+/// `.None` when one of `list` contains U+0000, which ends a string of a packed list.
+priv fn pack(list: [str]) -> Option<std.bytes.Bytes> {
+    let packed = std.bytes.Bytes.new()
+    for text in list {
+        if text.contains("\0") { return .None }
+        packed.push_str(text)
+        packed.push_byte(0)
+    }
+    .Some(move packed)
+}

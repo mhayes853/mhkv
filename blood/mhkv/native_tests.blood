@@ -1,0 +1,57 @@
+// Holds the raw layer to the header, which a function or a constant that is new would otherwise
+// slip past.
+namespace mhkv
+
+priv fn header() -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.read_text("../swift/Sources/CMHKV/include/mhkv.h")?
+}
+
+test "the library that is linked was built from this checkout's header" {
+    provide { Native, std.sys.Host } {
+        assert std.sys.Fs.read_text("mhkv/lib/mhkv.h")? == header()?
+        assert Native.abi_version() == ABI_VERSION
+    }
+}
+
+test "every function of the header is reachable" {
+    provide { std.sys.Host } {
+        let raw = "${std.sys.Fs.read_text("mhkv/native.blood")?}${std.sys.Fs.read_text("mhkv/callbacks.c")?}"
+        // Blood has no closure to give C to call, and no batch outlives the callback it is given
+        // to. `Store.with_lock` holds the lock with the pair of functions, and `Change` answers
+        // what the batch would.
+        let elsewhere: Vec<str> = ["mhkv_store_with_exclusive_lock", "mhkv_change_batch_has_change_candidate", "mhkv_change_batch_has_change_candidates_under"]
+        let missing: Vec<str> = []
+        let declared = 0u64
+        for line in header()?.split("\n") {
+            if !line.contains("(") || line.starts_with("/") || line.starts_with(" ") || line.starts_with("#") || line.starts_with("typedef") { continue }
+            let words = line.split("(")[0].split(" ")
+            let name = words[words.len() - 1].replace("*", "").replace("_Nonnull", "").replace("_Nullable", "")
+            if !name.starts_with("mhkv_") { continue }
+            declared += 1
+            if !elsewhere.contains(name) && !raw.contains("\"$name\"") && !raw.contains("$name(") { missing.push(name) }
+        }
+        let none: Vec<str> = []
+        assert missing == none
+        assert declared > 90
+    }
+}
+
+test "every constant of the header is here with its value" {
+    provide { std.sys.Host } {
+        let raw = std.sys.Fs.read_text("mhkv/native.blood")?
+        let missing: Vec<str> = []
+        let declared = 0u64
+        for line in header()?.split("\n") {
+            if !line.starts_with("#define MHKV_") || line == "#define MHKV_H" { continue }
+            let words = line.split(" ")
+            let name = words[1].replace("MHKV_", "")
+            let value = words[2].replace("ULL", "").replace("(", "").replace(")", "")
+            declared += 1
+            let found = ["i32", "u32", "u64"].any() { kind => raw.contains("priv const $name: $kind = $value\n") }
+            if !found { missing.push("$name = $value") }
+        }
+        let none: Vec<str> = []
+        assert missing == none
+        assert declared > 40
+    }
+}

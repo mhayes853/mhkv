@@ -1,0 +1,71 @@
+/// A short tour of the package: `MHKV_DIR=/tmp/stores blood run example.main`.
+namespace example
+
+@derive(Eq, Show, std.Json)
+struct Settings { theme: str, volume: f64 }
+
+const USERNAME: mhkv.Key<str> = mhkv.Key { name: "username" }
+const VOLUME: mhkv.DefaultedKey<f64> = mhkv.DefaultedKey { name: "volume", default: 0.5 }
+const SETTINGS: mhkv.JsonKey<Settings> = mhkv.JsonKey { name: "settings" }
+
+@derive(Copy, Eq, Show)
+enum Theme { Light, Dark }
+
+impl mhkv.Value for Theme {
+    fn kind() -> mhkv.Kind { .Text }
+    fn to_stored(theme: Theme) -> mhkv.Stored {
+        .Text(match theme { .Light => "light", .Dark => "dark" })
+    }
+    fn from_stored(move stored: mhkv.Stored) -> Option<Theme> {
+        match stored {
+            .Text(name) if name == "light" => .Some(.Light)
+            .Text(name) if name == "dark" => .Some(.Dark)
+            _ => .None
+        }
+    }
+}
+
+fn follow(store: mhkv.Store) needs { mhkv.Native, std.sys.Poll, std.sys.Stdio } fails { std.sys.IoError, std.tasks.Cancelled } {
+    let changes = store.changes()
+    defer mhkv.Changes.cancel(move changes)
+    while changes.next()? is .Some(change) {
+        match change {
+            .LocalKeys(keys) => std.sys.Stdio.write_out("changed here: $keys\n")?
+            .ExternalKeys(keys) => std.sys.Stdio.write_out("changed elsewhere: $keys\n")?
+            .WholeStore(reason) => std.sys.Stdio.write_out("anything may have changed: $reason\n")?
+        }
+    }
+}
+
+fn use_store(store: mhkv.Store) -> bool needs { mhkv.Native, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.json.Bad } {
+    std.sys.Clock.sleep(std.time.millis(50))
+    if !USERNAME.set(store, "blob") { return false }
+    let _ = VOLUME.update(store) { volume => volume + 0.25 }
+    let _ = SETTINGS.set(store, Settings { theme: "dark", volume: 0.8 })
+    let _ = store.set("theme", Theme.Dark)
+    let _ = store.set("otp", "123456", .After(std.time.seconds(30)))
+    let launches = store.with_lock() {
+        let n = (store.get<i64>("launches") ?? 0) + 1
+        let _ = store.set("launches", n)
+        let _ = store.set("ready", true)
+        n
+    }
+    std.sys.Stdio.write_out("${USERNAME.get(store) ?? "nobody"} ${VOLUME.get(store)} ${SETTINGS.get(store)?} ${store.get<Theme>("theme")} $launches\n")?
+    true
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Poll, std.sys.Clock } fails { mhkv.Error } {
+    provide { mhkv.Native, std.tasks.PoolTasks } {
+        let directory = std.sys.Env.var("MHKV_DIR") ?? return 2
+        let store = mhkv.Store.open(directory: directory.clone(), mode: .SingleProcess, id: "session")?
+        defer mhkv.Store.release(move store)
+        scope {
+            let follower = fork { follow(store) catch { _ => {} } }
+            let used = use_store(store) catch { _ => false }
+            let _ = store.close() catch { _ => {} }
+            std.tasks.Task.join_ok(move follower)
+            if !used { return 1 }
+        }
+        0
+    }
+}

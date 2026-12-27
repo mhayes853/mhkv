@@ -1,0 +1,125 @@
+namespace mhkv
+
+@derive(Eq, Show, std.Json)
+priv struct Settings { volume: f64, theme: str }
+
+@derive(Copy, Eq, Show)
+priv struct Millis {}
+impl Format<std.time.Duration> for Millis {
+    fn kind(format: Millis) -> Kind { .I64 }
+    fn encode(format: Millis, d: std.time.Duration) -> Option<Stored> { if d.ns < 0 { .None } else { .Some(.I64(d.ns / 1000000)) } }
+    fn decode(format: Millis, move stored: Stored) -> std.time.Duration fails { BadValue } {
+        match stored { .I64(ms) if ms >= 0 => std.time.millis(ms), _ => fail BadValue { reason: "negative" } }
+    }
+}
+
+priv const LAUNCHES: Key<i64> = Key { name: "launches" }
+priv const VOLUME: DefaultedKey<f64> = DefaultedKey { name: "volume", default: 0.5 }
+priv const SETTINGS: JsonKey<Settings> = JsonKey { name: "settings" }
+priv const PRESET: DefaultedJsonKey<Settings> = DefaultedJsonKey { name: "preset", default: Settings { volume: 0.5, theme: "light" } }
+priv const ELAPSED: FormatKey<std.time.Duration, Millis> = FormatKey { name: "elapsed", format: Millis {} }
+priv const TIMEOUT: DefaultedFormatKey<std.time.Duration, Millis> = DefaultedFormatKey { name: "timeout", format: Millis {}, default: std.time.Duration { ns: 5000000000 } }
+
+test "a key of a built-in type" {
+    provide { Native, std.sys.Host } {
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        assert LAUNCHES.get(store) is .None && !LAUNCHES.contains(store)
+        assert LAUNCHES.set(store, 1) && LAUNCHES.update(store) { n => (n ?? 0) + 1 } && LAUNCHES.get(store) == .Some(2)
+        assert LAUNCHES.contains(store) && store.get<i64>("launches") == .Some(2)
+        assert LAUNCHES.remove(store) && !LAUNCHES.remove(store)
+
+        assert VOLUME.get(store) == 0.5 && !VOLUME.contains(store)
+        assert VOLUME.update(store) { v => v + 0.25 } && VOLUME.get(store) == 0.75
+        assert VOLUME.set(store, 1.0) && VOLUME.remove(store) && VOLUME.get(store) == 0.5
+    }
+}
+
+test "a key whose value is JSON" {
+    provide { Native, std.sys.Host } {
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        let dark = Settings { volume: 1.0, theme: "dark" }
+        assert SETTINGS.get(store)? is .None
+        assert SETTINGS.set(store, dark) && SETTINGS.get(store)? == .Some(dark.clone()) && SETTINGS.contains(store)
+        assert SETTINGS.update(store) { old => Settings { volume: 0.0, theme: if old is .Some(s) { s.theme.clone() } else { "" } } }? && SETTINGS.get(store)? == .Some(Settings { volume: 0.0, theme: "dark" })
+        assert store.set("settings", "{") && (try { let _ = SETTINGS.get(store)?; false } catch { std.json.Bad { .. } => true })
+        assert SETTINGS.remove(store)
+
+        assert PRESET.get(store)?.theme == "light" && !PRESET.contains(store)
+        assert PRESET.update(store) { old => Settings { volume: 1.0, ..old.clone() } }? && PRESET.get(store)?.volume == 1.0
+        // A default is for a value that is missing, and does not hide one that is damaged.
+        assert store.set("preset", "{") && (try { let _ = PRESET.get(store)?; false } catch { std.json.Bad { .. } => true })
+        assert PRESET.set(store, dark) && PRESET.remove(store)
+    }
+}
+
+test "a key whose value has a format of its own" {
+    provide { Native, std.sys.Host } {
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        let second = std.time.seconds(1)
+        assert ELAPSED.get(store)? is .None
+        assert ELAPSED.set(store, second) && ELAPSED.get(store)? == .Some(second) && store.get<i64>("elapsed") == .Some(1000)
+        assert ELAPSED.update(store) { old => std.time.Duration { ns: (if old is .Some(d) { d.ns } else { 0 }) * 2 } }? && store.get<i64>("elapsed") == .Some(2000)
+        // What a format cannot write is not written, and what it cannot read is a failure.
+        assert !ELAPSED.set(store, std.time.Duration { ns: -1 }) && store.get<i64>("elapsed") == .Some(2000)
+        assert store.set("elapsed", -1i64) && (try { let _ = ELAPSED.get(store)?; false } catch { BadValue { reason } => reason == "negative" })
+        assert ELAPSED.contains(store) && ELAPSED.remove(store)
+
+        assert TIMEOUT.get(store)? == std.time.seconds(5) && !TIMEOUT.contains(store)
+        assert TIMEOUT.update(store) { d => std.time.Duration { ns: d.ns * 2 } }? && store.get<i64>("timeout") == .Some(10000)
+        assert TIMEOUT.set(store, second) && TIMEOUT.remove(store)
+    }
+}
+
+/// Whether something written since this was last asked expires.
+priv fn expires(store: Store) -> bool needs { Native } fails { Error } {
+    let enabled = store.is_expiry_enabled()
+    if enabled { store.disable_expiry()? }
+    enabled
+}
+
+test "every kind of key expires and can be followed" {
+    provide { Native, std.sys.Host } {
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        // A store has expiry once something in it does.
+        let hour = Expiry.After(std.time.seconds(3600))
+        assert LAUNCHES.set(store, 1, hour) && expires(store)? && LAUNCHES.update(store, hour) { _ => 2 } && expires(store)?
+        assert VOLUME.set(store, 1.0, hour) && expires(store)? && VOLUME.update(store, hour) { v => v } && expires(store)?
+        assert SETTINGS.set(store, PRESET.default, hour) && expires(store)? && SETTINGS.update(store, hour) { _ => PRESET.default.clone() }? && expires(store)?
+        assert PRESET.set(store, PRESET.default, hour) && expires(store)? && PRESET.update(store, hour) { old => old.clone() }? && expires(store)?
+        assert ELAPSED.set(store, TIMEOUT.default, hour) && expires(store)? && ELAPSED.update(store, hour) { _ => TIMEOUT.default }? && expires(store)?
+        assert TIMEOUT.set(store, TIMEOUT.default, hour) && expires(store)? && TIMEOUT.update(store, hour) { d => d }? && expires(store)?
+
+        let launches = LAUNCHES.changes(store)?
+        defer Changes.cancel(move launches)
+        let volume = VOLUME.changes(store)?
+        defer Changes.cancel(move volume)
+        let settings = SETTINGS.changes(store)?
+        defer Changes.cancel(move settings)
+        let preset = PRESET.changes(store)?
+        defer Changes.cancel(move preset)
+        let elapsed = ELAPSED.changes(store)?
+        defer Changes.cancel(move elapsed)
+        let timeout = TIMEOUT.changes(store)?
+        defer Changes.cancel(move timeout)
+        for key in ["launches", "volume", "settings", "preset", "elapsed", "timeout"] { assert store.set(key, "") }
+        assert launches.try_next() == .Some(.LocalKeys(["launches"])) && volume.try_next() == .Some(.LocalKeys(["volume"]))
+        assert settings.try_next() == .Some(.LocalKeys(["settings"])) && preset.try_next() == .Some(.LocalKeys(["preset"]))
+        assert elapsed.try_next() == .Some(.LocalKeys(["elapsed"])) && timeout.try_next() == .Some(.LocalKeys(["timeout"]))
+    }
+}
+
+test "an update that fails writes nothing, and gives the lock back" {
+    provide { Native, std.sys.Host } {
+        let store = Store.open_temporary()?
+        defer Store.release(move store)
+        assert LAUNCHES.set(store, 1)
+        assert (try { let _ = LAUNCHES.update(store) { _ => fail NotFound {} }?; false } catch { NotFound { .. } => true })
+        assert LAUNCHES.get(store) == .Some(1)
+        store.close()?
+        assert !LAUNCHES.update(store) { _ => 2 }
+    }
+}

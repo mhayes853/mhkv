@@ -1,0 +1,22 @@
+/// Storing values in a format of your choosing.
+namespace mhkv
+
+/// What a [[Format]] fails with when what is stored is not a value of its type.
+@derive(Eq, Show)
+pub struct BadValue { pub reason: str }
+
+/// How a `T` is stored. The format is a type of your own, so `T` can be from any package.
+pub trait Format<T> {
+    /// What to read before [[Format.decode]].
+    fn kind(format: Self) -> Kind
+    /// `.None` when `value` has no form in this format. The write is then turned away.
+    fn encode(format: Self, value: T) -> Option<Stored>
+    fn decode(format: Self, move stored: Stored) -> T from {} fails { BadValue }
+}
+
+priv fn get_formatted<T, F: Format<T>>(store: Store, name: str, format: F) -> Option<T> needs { Native } fails { BadValue } {
+    match read(store, name, Format.kind<F>(format)) { .Some(stored) => .Some(Format.decode<F>(format, move stored)?), .None => .None }
+}
+priv fn set_formatted<T, F: Format<T>>(store: Store, name: str, format: F, value: T, expiry: Expiry) -> bool needs { Native } {
+    write(store, name, Format.encode<F>(format, value) ?? return false, expiry)
+}

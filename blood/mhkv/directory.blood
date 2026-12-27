@@ -1,0 +1,78 @@
+/// The stores in a directory, without opening them.
+namespace mhkv
+
+/// A directory that holds stores: `mhkv.Directory { path: "/var/lib/app" }.remove_store("session")?`.
+@derive(Eq, Hash, Show)
+pub struct Directory { pub path: str }
+
+/// The path for C, once the library is known to be the right one.
+priv fn checked_path(directory: Directory) -> std.ffi.CStr needs { Native, std.mem.Arena } fails { Error } {
+    check_abi()?
+    c_path(directory.path)?
+}
+
+pub fn Directory.contains_store(directory: Directory, id: str) -> bool needs { Native } {
+    require_abi()
+    provide { std.mem.Arena } {
+        let path = c_text(directory.path) ?? return false
+        let name = c_text(id) ?? return false
+        Native.directory_contains_store(path, name)
+    }
+}
+/// Whether the store's files match their checksum.
+pub fn Directory.is_store_valid(directory: Directory, id: str) -> bool needs { Native } {
+    require_abi()
+    provide { std.mem.Arena } {
+        let path = c_text(directory.path) ?? return false
+        let name = c_text(id) ?? return false
+        Native.directory_is_store_valid(path, name)
+    }
+}
+/// Deletes a store's files, and returns whether it had any. Fails `StoreIsOpen` until it is closed.
+pub fn Directory.remove_store(directory: Directory, id: str) -> bool needs { Native } fails { Error } {
+    provide { std.mem.Arena } {
+        let removed = false
+        check(Native.directory_remove_store(checked_path(directory)?, c_path(id)?, mut removed))?
+        removed
+    }
+}
+/// Deletes every store that is not open, and returns how many that was.
+pub fn Directory.remove_all_stores(directory: Directory) -> u64 needs { Native } fails { Error } {
+    provide { std.mem.Arena } {
+        let count = std.ffi.CSize.from_u64(0)
+        check(Native.directory_remove_all_stores(checked_path(directory)?, mut count))?
+        count.to_u64()
+    }
+}
+/// Copies a store into the directory `backup`, and returns whether there was one.
+pub fn Directory.back_up_store(directory: Directory, id: str, backup: str) -> bool needs { Native } fails { Error } {
+    provide { std.mem.Arena } {
+        let backed_up = false
+        check(Native.directory_back_up_store(checked_path(directory)?, c_path(id)?, c_path(backup)?, mut backed_up))?
+        backed_up
+    }
+}
+/// Copies every store into `backup`, and returns how many that was.
+pub fn Directory.back_up_all_stores(directory: Directory, backup: str) -> u64 needs { Native } fails { Error } {
+    provide { std.mem.Arena } {
+        let count = std.ffi.CSize.from_u64(0)
+        check(Native.directory_back_up_all_stores(checked_path(directory)?, c_path(backup)?, mut count))?
+        count.to_u64()
+    }
+}
+/// Overwrites a store with its copy in `backup`, and returns whether there was one.
+pub fn Directory.restore_store(directory: Directory, id: str, backup: str) -> bool needs { Native } fails { Error } {
+    provide { std.mem.Arena } {
+        let restored = false
+        check(Native.directory_restore_store(checked_path(directory)?, c_path(id)?, c_path(backup)?, mut restored))?
+        restored
+    }
+}
+/// Overwrites every store that has a copy in `backup`, and returns how many that was.
+pub fn Directory.restore_all_stores(directory: Directory, backup: str) -> u64 needs { Native } fails { Error } {
+    provide { std.mem.Arena } {
+        let count = std.ffi.CSize.from_u64(0)
+        check(Native.directory_restore_all_stores(checked_path(directory)?, c_path(backup)?, mut count))?
+        count.to_u64()
+    }
+}

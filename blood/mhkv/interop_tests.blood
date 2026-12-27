@@ -1,0 +1,61 @@
+// Stores that the Swift package and this one read from each other: the other half of
+// `swift/Tests/MHKVTests/BindingInteropTests.swift`, with the same values.
+namespace mhkv
+
+priv const STORES: [bool; 2] = [false, true]
+
+priv fn open_shared(directory: str, id: str, encrypted: bool) -> Store needs { Native } fails { Error } {
+    Store.open(
+        directory: directory.clone(), mode: .SingleProcess
+        id: if encrypted { "$id-encrypted" } else { id.clone() }
+        encryption: if encrypted { .Aes256(b"interop-secret") } else { .None }
+    )?
+}
+
+test "stores that Swift wrote read back, and Swift is left the same" {
+    provide { Native, std.sys.Host } {
+        // `blood/test.sh` has Swift write its stores there first, when it can.
+        let directory = std.sys.Env.var("MHKV_INTEROP_DIRECTORY") ?? ""
+        if directory == "" { return }
+        let strings: Vec<str> = ["a", "", "\u{e7}"]
+        let bytes: Vec<u8> = b"\x00\x01\x02\xfe\xff"
+        let pi = 3.141592653589793f64
+        let text = "blob \u{2713} \u{65e5}\u{672c}\u{8a9e}"
+        for encrypted in STORES {
+            let swift = open_shared(directory, "written-by-swift", encrypted)?
+            assert swift.get<bool>("bool") == .Some(true)
+            assert swift.get<i32>("int32") == .Some(-2147483648)
+            assert swift.get<u32>("uint32") == .Some(4294967295)
+            assert swift.get<i64>("int64") == .Some(-9223372036854775808)
+            assert swift.get<u64>("uint64") == .Some(18446744073709551615)
+            assert swift.get<f32>("float") == .Some(1.5)
+            assert swift.get<f64>("double") == .Some(pi)
+            assert swift.get<str>("string") == .Some(text.clone())
+            assert swift.get<str>("empty") == .Some("")
+            assert swift.get<Vec<u8>>("bytes") == .Some(bytes.clone())
+            assert swift.get<Vec<str>>("strings") == .Some(strings.clone())
+            assert swift.get<Number>("number") == Number.from_i64(42)
+            assert swift.len() == 12
+            swift.close()?
+            Store.release(move swift)
+
+            let blood = open_shared(directory, "written-by-blood", encrypted)?
+            blood.remove_all()
+            assert blood.set("bool", true)
+            assert blood.set("int32", -2147483648i32)
+            assert blood.set("uint32", 4294967295u32)
+            assert blood.set("int64", -9223372036854775808i64)
+            assert blood.set("uint64", 18446744073709551615u64)
+            assert blood.set("float", 1.5f32)
+            assert blood.set("double", pi)
+            assert blood.set("string", text)
+            assert blood.set("empty", "")
+            assert blood.set("bytes", bytes)
+            assert blood.set("strings", strings)
+            assert blood.set("number", Number.from_i64(42) ?? return)
+            assert blood.len() == 12
+            blood.close()?
+            Store.release(move blood)
+        }
+    }
+}

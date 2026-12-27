@@ -1,0 +1,91 @@
+// The examples of `blood/README.md`, so that they compile and do what it says.
+namespace example
+
+@derive(Eq, Show, std.Json)
+struct Window { width: i64, height: i64 }
+
+const WINDOW: mhkv.DefaultedJsonKey<Window> = mhkv.DefaultedJsonKey {
+    name: "window", default: Window { width: 800, height: 600 }
+}
+
+@derive(Copy)
+struct Millis {}
+
+impl mhkv.Format<std.time.Duration> for Millis {
+    fn kind(format: Millis) -> mhkv.Kind { .I64 }
+    fn encode(format: Millis, d: std.time.Duration) -> Option<mhkv.Stored> { .Some(.I64(d.ns / 1000000)) }
+    fn decode(format: Millis, move stored: mhkv.Stored) -> std.time.Duration fails { mhkv.BadValue } {
+        match stored { .I64(ms) => std.time.millis(ms), _ => fail mhkv.BadValue { reason: "not an integer" } }
+    }
+}
+
+const TIMEOUT: mhkv.DefaultedFormatKey<std.time.Duration, Millis> = mhkv.DefaultedFormatKey {
+    name: "timeout", format: Millis {}, default: std.time.Duration { ns: 5000000000 }
+}
+
+test "values, keys and the lock" {
+    provide { mhkv.Native, std.sys.Host } {
+        let store = mhkv.Store.open_temporary()?
+        defer mhkv.Store.release(move store)
+        let _ = store.set("launches", 1i64)
+        assert store.get<i64>("launches") == .Some(1)
+        let _ = store.update<i64>("launches") { n => (n ?? 0) + 1 }
+        assert store.get<i64>("launches") == .Some(2)
+        let _ = store.set("otp", "123456", .After(std.time.seconds(30)))
+        assert store.is_expiry_enabled()
+
+        let window = WINDOW.get(store)?
+        assert window.width == 800
+        let _ = WINDOW.update(store) { old => Window { width: 1024, ..old.clone() } }?
+        assert WINDOW.get(store)? == Window { width: 1024, height: 600 }
+        assert TIMEOUT.get(store)? == std.time.seconds(5)
+        assert TIMEOUT.set(store, std.time.seconds(1)) && store.get<i64>("timeout") == .Some(1000)
+
+        assert store.set("alice", 8i64)
+        for expected in [true, false] {
+            let moved = store.with_lock() {
+                let balance = store.get<i64>("alice") ?? 0
+                balance >= 5 && store.set("alice", balance - 5) && store.set("bob", (store.get<i64>("bob") ?? 0) + 5)
+            }
+            assert moved == .Some(expected)
+        }
+        assert store.get<i64>("alice") == .Some(3) && store.get<i64>("bob") == .Some(5)
+    }
+}
+
+/// Whether the store at `directory` opens with `secret`.
+fn opens(directory: str, secret: Vec<u8>) -> bool needs { mhkv.Native } fails { mhkv.Error } {
+    let config = mhkv.Config { directory: directory.clone(), mode: .MultiProcess, id: "session", encryption: .Aes256(secret.clone()), default_expiry: .After(std.time.seconds(86400)) }
+    let store = mhkv.Store.open(config) catch {
+        mhkv.Error.WrongEncryptionKey => return false
+        error => fail error
+    }
+    defer mhkv.Store.release(move store)
+    let _ = store.set("n", 1i64)
+    store.close()?
+    true
+}
+
+test "an encrypted store, with its key, another one and none" {
+    provide { mhkv.Native, std.sys.Host } {
+        let directory = mhkv.Config.temporary().directory
+        assert opens(directory, b"secret")? && opens(directory, b"secret")? && !opens(directory, b"other")?
+        let store = mhkv.Store.open(directory: directory.clone(), mode: .MultiProcess, id: "session")?
+        defer mhkv.Store.release(move store)
+        assert store.is_empty() && !store.set("n", 2i64)
+        store.close()?
+        assert mhkv.Directory { path: directory.clone() }.remove_store("session")?
+    }
+}
+
+fn forward() needs { mhkv.Native, std.sys.Poll, std.Log } fails { std.sys.IoError, std.tasks.Cancelled } {
+    let logs = mhkv.Logs.open()
+    defer mhkv.Logs.close(move logs)
+    logs.forward()?
+}
+
+test "the log is forwarded until the task is cancelled" {
+    provide { mhkv.Native, std.sys.Host, std.tasks.PoolTasks, std.Log.Null } {
+        assert (try { with_timeout(std.time.millis(50)) { forward()? }; false } catch { std.tasks.Timeout { .. } => true, _ => false })
+    }
+}
