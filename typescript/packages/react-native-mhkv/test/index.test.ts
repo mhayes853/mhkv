@@ -44,6 +44,11 @@ test('the bindings are installed once, by the first use', async () => {
   log.minimumLevel = 'error';
   expect(log.minimumLevel).toBe('error');
   log.minimumLevel = level;
+  const heard = vi.fn();
+  log.setHandler(heard);
+  log.write('warning', 'app', 'text');
+  log.setHandler(null);
+  expect(heard).toHaveBeenCalledOnce();
   expect(native.install).toHaveBeenCalledTimes(1);
 });
 

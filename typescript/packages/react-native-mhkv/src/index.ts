@@ -45,6 +45,9 @@ export const log: MHKVClient['log'] = {
   set minimumLevel(level) {
     getClient().log.minimumLevel = level;
   },
+  write(...args) {
+    getClient().log.write(...args);
+  },
   setHandler(handler) {
     getClient().log.setHandler(handler);
   },

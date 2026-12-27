@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { codingError } from '../../../test-support/coding-error.js';
 import { rawWith } from '../../../test-support/raw.js';
 import { temporaryDirectory } from '../../../test-support/temporary.js';
@@ -10,6 +10,7 @@ import {
   Mode,
   MHKV_ABI_VERSION,
   SchemaValidationError,
+  type LogMessage,
   type MMKVKey,
   type PlainKey,
   type StandardSchemaV1,
@@ -29,6 +30,7 @@ import {
   MHKV_WHOLE_STORE_REASON_NONE,
   MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP,
   MHKV_WHOLE_STORE_REASON_RESUMED,
+  type MHKVRaw,
 } from '../src/raw.js';
 
 test('createMHKV rejects a backend of another version, or one that lacks a function', () => {
@@ -39,6 +41,42 @@ test('createMHKV rejects a backend of another version, or one that lacks a funct
   expect(() => createMHKV(rawWith({ mhkv_store_sync: undefined }))).toThrow(
     /missing required raw function "mhkv_store_sync"/,
   );
+});
+
+test('TypeScript diagnostics share a backend’s native handler and minimum level', () => {
+  const setHandler = vi.fn<MHKVRaw['mhkv_log_set_handler']>();
+  const raw = rawWith({ mhkv_log_set_handler: setHandler });
+  const { log } = createMHKV(raw);
+  using store = createMHKV(raw).openTemporary();
+  const previous = log.minimumLevel;
+  onTestFinished(() => {
+    log.minimumLevel = previous;
+  });
+  const messages: LogMessage[] = [];
+  log.setHandler((message) => messages.push(message));
+  const native = setHandler.mock.calls[0]![0]!;
+  native({ level: 3, text: 'native', file: 'file', functionName: 'fn', line: 7 });
+  store.log.write('info', 'adapter', 'filtered');
+  store.log.write('warning', 'adapter', 'rejected', 'save');
+  log.minimumLevel = 'none';
+  store.log.write('error', 'adapter', 'muted');
+  expect(messages).toStrictEqual([
+    { level: 'error', text: 'native', file: 'file', functionName: 'fn', line: 7 },
+    { level: 'warning', text: 'rejected', file: 'adapter', functionName: 'save', line: 0 },
+  ]);
+
+  log.minimumLevel = 'warning';
+  log.setHandler(() => {
+    throw new Error('logger unavailable');
+  });
+  expect(() => store.log.write('error', 'adapter', 'lost')).not.toThrow();
+
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  log.setHandler(null);
+  expect(setHandler).toHaveBeenLastCalledWith(null);
+  log.minimumLevel = 'info';
+  store.log.write('info', 'adapter', 'visible');
+  expect(info).toHaveBeenCalledWith('[adapter] visible');
 });
 
 test('typed keys, JSON convenience keys, Standard Schema, and custom coded keys', () => {
@@ -529,4 +567,15 @@ test('createMMKV opens the default store in the default directory of the backend
   expect(() => createMHKV(rawWith()).createMMKV()).toThrow(
     expect.objectContaining({ code: 'invalid-argument' }),
   );
+});
+
+test('a throwing initial listener is detached and never retried as a decode failure', () => {
+  using store = createMHKV(rawWith()).openTemporary();
+  const key = Key.json<number>('count');
+  const listener = vi.fn(() => {
+    throw new Error('listener failed');
+  });
+  expect(() => store.subscribeValue(key, listener)).toThrow('listener failed');
+  store.set(key, 3);
+  expect(listener).toHaveBeenCalledOnce();
 });
