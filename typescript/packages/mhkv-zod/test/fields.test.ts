@@ -1,10 +1,10 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { Key, KeyCodingError } from 'mhkv-core';
-import { testFieldsAdapter } from 'mhkv-schema-tests';
+import { Key } from 'mhkv-core';
 import { openTemporary } from 'node-mhkv';
+import { expect, test } from 'vitest';
 import * as z from 'zod';
 import * as mini from 'zod/mini';
+import { codingError } from '../../../test-support/coding-error.js';
+import { testFieldsAdapter } from '../../../test-support/fields-adapter.js';
 import { zodFields, zodKey } from '../src/index.js';
 
 const isoDate = z.codec(z.iso.datetime(), z.date(), {
@@ -36,25 +36,23 @@ testFieldsAdapter(
 test('an error has the ZodError, with the path to the field', () => {
   using store = openTemporary();
   const point = zodFields('point', z.object({ x: z.number().min(1) }));
-  const isZodError = (error: unknown) => {
-    assert.ok(error instanceof KeyCodingError);
-    assert.ok(error.cause instanceof z.ZodError);
-    assert.deepEqual(error.cause.issues[0]?.path, ['x']);
-    return true;
-  };
-  assert.throws(() => store.set(point, { x: 0 }), isZodError);
-  assert.throws(() => store.set(point.fields.x, 0), isZodError);
+  const cause = expect.objectContaining({ issues: [expect.objectContaining({ path: ['x'] })] });
+  expect(() => store.set(point, { x: 0 })).toThrow(codingError({ cause }));
+  expect(() => store.set(point.fields.x, 0)).toThrow(codingError({ cause }));
+  expect(() => store.set(point.fields.x, 0)).toThrow(
+    codingError({ cause: expect.any(z.ZodError) }),
+  );
   // @ts-expect-error The key of a field takes only what the field does.
-  assert.throws(() => store.set(point.fields.x, 'no'), KeyCodingError);
+  expect(() => store.set(point.fields.x, 'no')).toThrow(codingError());
 });
 
 test('the default of a nested object fills it in', () => {
   using store = openTemporary();
   const nested = zodFields('n', z.object({ id: z.string(), filled: Inner.default({ a: 1 }) }));
   store.set(nested, { id: 'x', filled: { a: 2 } });
-  assert.equal(store.getDouble('n.filled.a'), 2);
+  expect(store.getDouble('n.filled.a')).toBe(2);
   store.remove('n.filled.a');
-  assert.deepEqual(store.get(nested), { id: 'x', filled: { a: 1 } });
+  expect(store.get(nested)).toStrictEqual({ id: 'x', filled: { a: 1 } });
 });
 
 test('unions, literals, codecs, lazy schemas and records choose a storage', () => {
@@ -87,25 +85,27 @@ test('unions, literals, codecs, lazy schemas and records choose a storage', () =
     loose: { a: 1, extra: 'kept' },
   };
   store.set(mixed, stored);
-  assert.equal(store.getString('m.same'), 'abc');
-  assert.equal(store.getString('m.mixed'), '"text"');
-  assert.equal(store.getDouble('m.level'), 2);
-  assert.equal(store.contains('m.maybe'), false);
-  assert.equal(store.getString('m.record'), '{"a":1}');
-  assert.equal(store.getString('m.flag'), 'true');
-  assert.deepEqual(store.get(mixed), stored);
+  expect(store.getString('m.same')).toBe('abc');
+  expect(store.getString('m.mixed')).toBe('"text"');
+  expect(store.getDouble('m.level')).toBe(2);
+  expect(store.contains('m.maybe')).toBe(false);
+  expect(store.getString('m.record')).toBe('{"a":1}');
+  expect(store.getString('m.flag')).toBe('true');
+  expect(store.get(mixed)).toStrictEqual(stored);
   store.remove('m.caught');
-  assert.equal(store.get(mixed)?.caught, 'fallback');
+  expect(store.get(mixed)?.caught).toBe('fallback');
 });
 
 test('schemas of zod/mini work', () => {
   using store = openTemporary();
   const point = zodFields('p', mini.object({ x: mini.number(), y: mini._default(mini.number(), 2) }));
   store.set(point, { x: 1, y: 3 });
-  assert.deepEqual(store.get(point), { x: 1, y: 3 });
+  expect(store.get(point)).toStrictEqual({ x: 1, y: 3 });
   store.remove(point.fields.y);
-  assert.deepEqual(store.get(point), { x: 1, y: 2 });
-  assert.throws(() => store.set(point.fields.x, 'no' as never), KeyCodingError);
+  expect(store.get(point)).toStrictEqual({ x: 1, y: 2 });
+  expect(() => store.set(point.fields.x, 'no' as never)).toThrow(
+    codingError({ cause: expect.any(z.core.$ZodError) }),
+  );
 });
 
 test('a schema that cannot be spread is turned away', () => {
@@ -115,15 +115,15 @@ test('a schema that cannot be spread is turned away', () => {
   // @ts-expect-error A Date is not stored as it is, and needs a codec.
   zodFields('x', z.object({ at: z.date() }));
   // @ts-expect-error The names of the keys of a record are not known.
-  assert.throws(() => zodFields('x', z.record(z.string(), z.string())), TypeError);
+  expect(() => zodFields('x', z.record(z.string(), z.string()))).toThrow(TypeError);
   // @ts-expect-error Neither are those that a loose object keeps.
-  assert.throws(() => zodFields('x', z.looseObject({ a: z.string() })), TypeError);
+  expect(() => zodFields('x', z.looseObject({ a: z.string() }))).toThrow(TypeError);
   const Recursive = z.object({
     get child() {
       return Recursive.optional();
     },
   });
-  assert.throws(() => zodFields('x', Recursive as never), /lazy/);
+  expect(() => zodFields('x', Recursive as never)).toThrow(/lazy/);
   // Unlike `zodFields`, a key for the whole object needs no plain types.
   zodKey('x', z.looseObject({ a: z.string() }));
 });

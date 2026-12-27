@@ -1,12 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "rootDir": "src",
-    "outDir": "dist",
-    "composite": true
-  },
   "references": [
     { "path": "../mhkv-core" }
-  ],
-  "include": ["src/**/*.ts"]
+  ]
 }

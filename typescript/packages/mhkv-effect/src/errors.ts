@@ -1,5 +1,5 @@
-import { Data } from 'effect';
-import { KeyCodingError, type MMKVError, type MMKVStatus } from 'mhkv-core';
+import { Data, Effect } from 'effect';
+import { KeyCodingError, type LockResult, type MMKVError, type MMKVStatus } from 'mhkv-core';
 
 /** A store could not be opened. `code` is that of the `MMKVError` in `cause`. */
 export class OpenError extends Data.TaggedError('MhkvOpenError')<{
@@ -29,6 +29,13 @@ export class CodingError extends Data.TaggedError('MhkvCodingError')<{
 export class LockUnavailable extends Data.TaggedError('MhkvLockUnavailable')<{
   readonly message: string;
 }> {}
+
+/** The value read or returned under a lock, or the failure to take it. */
+export function fromLock<A>(result: LockResult<A>): Effect.Effect<A, LockUnavailable> {
+  return result.locked
+    ? Effect.succeed(result.value)
+    : Effect.fail(new LockUnavailable({ message: 'The store is closed or suspended' }));
+}
 
 /** How using a key can fail: only a key with a coding can fail to code its value. */
 export type CodingFailure<Coded extends boolean> = [Coded] extends [false] ? never : CodingError;

@@ -28,9 +28,6 @@ enum StoreRegistry {
       throw MMKVErrors.openFailed(id: configuration.id, directory: configuration.directory)
     }
     let root = StorePaths.normalizedRoot(configuration.directory.path)
-    if !configuration.isReadOnly {
-      makeDirectories(root)
-    }
     let instance = try Self.lock.withLock { () throws(MMKVError) -> StoreInstance in
       let key = StorePaths.instanceKey(id: configuration.id.rawValue, root: root)
       if let instance = Self.instances[key] {
@@ -40,7 +37,17 @@ enum StoreRegistry {
             directory: configuration.directory
           )
         }
+        guard instance.isReadOnly == configuration.isReadOnly else {
+          throw MMKVErrors.conflictingAccessMode(
+            id: configuration.id,
+            directory: configuration.directory,
+            isReadOnly: instance.isReadOnly
+          )
+        }
         return instance
+      }
+      if !configuration.isReadOnly {
+        makeDirectories(root)
       }
       let storeConfiguration = StoreConfiguration(configuration)
       guard let paths = StorePaths.resolve(id: storeConfiguration.id, root: root) else {
@@ -81,6 +88,7 @@ extension StoreConfiguration {
       isMultiProcess: configuration.mode == .multiProcess,
       isReadOnly: configuration.isReadOnly,
       expectedCapacity: max(configuration.expectedCapacity, 0),
+      growth: configuration.growth,
       compaction: configuration.compaction,
       recoverOnError: configuration.recovery == .recover,
       compareBeforeSet: configuration.compareBeforeSet,

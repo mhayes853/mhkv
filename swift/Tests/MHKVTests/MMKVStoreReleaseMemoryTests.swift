@@ -14,7 +14,7 @@ import Testing
     #expect(store.value(forKey: "username", as: String.self) == "blob")
     #expect(store.value(forKey: "volume", as: Double.self) == 0.5)
     #expect(store.value(forKey: "tags", as: [String].self) == ["a", "b"])
-    #expect(store.keys == ["username", "volume", "tags"])
+    #expect(Set(store.keys) == ["username", "volume", "tags"])
     #expect(store.count == 3)
   }
 

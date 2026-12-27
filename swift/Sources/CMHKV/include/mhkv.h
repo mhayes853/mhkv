@@ -45,7 +45,7 @@ extern "C" {
 
 /// The version of this interface. It changes when a function or constant is removed or changes
 /// meaning, and not when one is added.
-#define MHKV_ABI_VERSION 3
+#define MHKV_ABI_VERSION 4
 
 /// The `MHKV_ABI_VERSION` of the library that is linked, to compare with that of the
 /// header a binding was built against.
@@ -257,7 +257,8 @@ void mhkv_configuration_directory(
   size_t capacity, size_t *_Nonnull out_length);
 void mhkv_configuration_set_mode(
   mhkv_configuration *_Nonnull configuration, mhkv_mode mode);
-/// Sets whether writes are rejected.
+/// Sets whether writes and removals are rejected. All handles must agree until the store
+/// is closed with `mhkv_store_close`.
 void mhkv_configuration_set_read_only(
   mhkv_configuration *_Nonnull configuration, bool read_only);
 /// Sets the cipher and key the store's contents are encrypted with. The key is copied, and is
@@ -318,10 +319,15 @@ void mhkv_configuration_set_external_changes(
 // MARK: - Stores
 
 /// An open store. Handles opened over the same files share their contents and their
-/// listeners, and the configuration of the first to be opened wins.
+/// listeners. The first open selects the shared settings. Later opens must agree on whether
+/// the store is read-only.
 typedef struct mhkv_store mhkv_store;
 
 /// Opens a store. The configuration is copied, so it can be destroyed or changed afterwards.
+///
+/// If the store is already open in this process with a different read-only setting, returns
+/// `MHKV_OPEN_FAILED` and leaves the open store unchanged. Destroying the last handle does
+/// not close the store. Call `mhkv_store_close` before changing access.
 ///
 /// An option that was set to something invalid is reported here: a mode, cipher, recovery, or
 /// file protection that is not one of its constants as `MHKV_INVALID_ARGUMENT`, and a key
@@ -432,6 +438,9 @@ size_t mhkv_store_count(mhkv_store *_Nonnull store);
 /// Copies every key in the store into `buffer` as a packed list, in no particular order, as
 /// "Buffers" describes. `out_size` receives the list's size in bytes and `out_count` the
 /// number of keys in it. The list was copied if its size is no more than `capacity`.
+///
+/// Keys are told apart by their bytes, here and everywhere in this interface, so strings that are
+/// only equivalent in Unicode, such as the two forms of "é", are different keys.
 void mhkv_store_keys(
   mhkv_store *_Nonnull store, char *_Nullable buffer, size_t capacity,
   size_t *_Nonnull out_size, size_t *_Nonnull out_count);
@@ -648,8 +657,13 @@ void mhkv_store_check_for_external_changes(mhkv_store *_Nonnull store);
 
 bool mhkv_store_is_suspended(mhkv_store *_Nonnull store);
 /// Turns new operations away, waits for those under way, and returns once nothing holds the
-/// store's file lock. Do not call this from inside `mhkv_store_with_exclusive_lock`, or
-/// while the thread holds `mhkv_store_lock_exclusive`.
+/// store's file lock. Suspending a store that already is waits in the same way, until the store
+/// is resumed.
+///
+/// Avoid calling this from inside `mhkv_store_with_exclusive_lock`, or while the thread holds
+/// `mhkv_store_lock_exclusive`. It then returns without waiting, while the file lock is still
+/// held, and operations other threads had under way may take the file lock after the thread
+/// gives it up. Call this again after that to wait until nothing holds it.
 void mhkv_store_suspend(mhkv_store *_Nonnull store);
 /// Lets the store take its file lock again. If it was suspended, listeners are given a
 /// whole-store batch for `MHKV_WHOLE_STORE_REASON_RESUMED`.
@@ -674,8 +688,11 @@ bool mhkv_store_is_closed(mhkv_store *_Nonnull store);
 /// `MHKV_WHOLE_STORE_REASON_CLOSED`, because every value now reads as missing, and are
 /// told nothing after that, so each listener's context is released then. Their subscriptions are still released with `mhkv_subscription_cancel`.
 ///
-/// Do not call this from inside `mhkv_store_with_exclusive_lock`, or while the thread
-/// holds `mhkv_store_lock_exclusive`.
+/// Called from inside `mhkv_store_with_exclusive_lock`, or while the thread holds
+/// `mhkv_store_lock_exclusive`, this returns without waiting. The thread can go on reading and
+/// writing the store until it gives up the access it took. The store's files are closed once it
+/// has, and the operations other threads had under way have finished. Until then the store
+/// cannot be removed. Closing it again after giving up the access waits for that.
 void mhkv_store_close(mhkv_store *_Nonnull store);
 
 // MARK: - Maintenance

@@ -24,6 +24,33 @@ export interface MMKVReactHooks {
   ): ValueHookResult<T | undefined>;
 }
 
+/** How a hook reads the value of a key, and writes one that is not `undefined`. */
+interface ValueAccess<T> {
+  read(store: MMKVStore, key: string): T | undefined;
+  write(store: MMKVStore, key: string, value: T): void;
+}
+
+const STRING: ValueAccess<string> = {
+  read: (store, key) => store.getString(key),
+  write: (store, key, value) => store.setString(key, value),
+};
+const NUMBER: ValueAccess<number> = {
+  read: (store, key) => store.getNumber(key),
+  write: (store, key, value) => store.setDouble(key, value),
+};
+const BOOLEAN: ValueAccess<boolean> = {
+  read: (store, key) => store.getBoolean(key),
+  write: (store, key, value) => store.setBoolean(key, value),
+};
+const BUFFER: ValueAccess<ArrayBuffer> = {
+  read: (store, key) => store.getBuffer(key),
+  write: (store, key, value) => store.setBytes(key, value),
+};
+const JSON_VALUE: ValueAccess<any> = {
+  read: (store, key) => store.getJSON(key),
+  write: (store, key, value) => store.setJSON(key, value),
+};
+
 /**
  * Creates React hooks backed by `useSyncExternalStore` for a `MHKVClient`.
  * Compatible with `react-native-mmkv` v4 hooks plus typed-key `useMMKVKey`.
@@ -49,11 +76,15 @@ export function createReactHooks(client: MHKVClient): MMKVReactHooks {
     const cacheRef = useRef<{ store: MMKVStore; cacheKey: string | null; version: number; value: T } | null>(null);
 
     const subscribe = useCallback(
-      (onStoreChange: () => void) =>
-        subscribeToStore(() => {
+      (onStoreChange: () => void) => {
+        const unsubscribe = subscribeToStore(() => {
           versionRef.current += 1;
           onStoreChange();
-        }),
+        });
+        // React reads once more after subscribing, which has to find a write made since the render.
+        versionRef.current += 1;
+        return unsubscribe;
+      },
       [subscribeToStore],
     );
 
@@ -73,12 +104,11 @@ export function createReactHooks(client: MHKVClient): MMKVReactHooks {
   function useKeyState<T>(
     key: string,
     instance: MMKVStore | undefined,
-    readValue: (store: MMKVStore, key: string) => T,
-    writeValue: (store: MMKVStore, key: string, value: T) => void,
+    access: ValueAccess<T>,
     // Only given for an object stored under several keys, so that a key made anew by each render
     // does not subscribe anew.
     target: string | MMKVKey<any, boolean, boolean> = key,
-  ): ValueHookResult<T> {
+  ): ValueHookResult<T | undefined> {
     const store = resolveStore(instance);
     const subscribeToKey = useCallback(
       (onChange: () => void) => {
@@ -87,14 +117,14 @@ export function createReactHooks(client: MHKVClient): MMKVReactHooks {
       },
       [store, target],
     );
-    const read = useCallback(() => readValue(store, key), [store, key, readValue]);
+    const read = useCallback(() => access.read(store, key), [store, key, access]);
     const value = useCachedSnapshot(store, key, subscribeToKey, read);
     const setValue = useCallback(
       (next: T | undefined) => {
         if (next === undefined) store.remove(target);
-        else writeValue(store, key, next);
+        else access.write(store, key, next);
       },
-      [store, key, target, writeValue],
+      [store, key, target, access],
     );
     return [value, setValue];
   }
@@ -110,23 +140,6 @@ export function createReactHooks(client: MHKVClient): MMKVReactHooks {
       // eslint-disable-next-line react-hooks/exhaustive-deps
       [id, path, encryptionKey, mode, readOnly],
     );
-  }
-
-  const readString = (s: MMKVStore, k: string) => s.getString(k);
-  const writeString = (s: MMKVStore, k: string, v: string | undefined) => { if (v !== undefined) s.setString(k, v); };
-  const readNumber = (s: MMKVStore, k: string) => s.getNumber(k);
-  const writeNumber = (s: MMKVStore, k: string, v: number | undefined) => { if (v !== undefined) s.setDouble(k, v); };
-  const readBool = (s: MMKVStore, k: string) => s.getBoolean(k);
-  const writeBool = (s: MMKVStore, k: string, v: boolean | undefined) => { if (v !== undefined) s.setBoolean(k, v); };
-  const readBuffer = (s: MMKVStore, k: string) => s.getBuffer(k);
-  const writeBuffer = (s: MMKVStore, k: string, v: ArrayBuffer | undefined) => { if (v !== undefined) s.setBytes(k, v); };
-
-  function useMMKVObject<T>(key: string, instance?: MMKVStore): ValueHookResult<T | undefined> {
-    const read = useCallback((s: MMKVStore, k: string) => s.getJSON<T>(k), []);
-    const write = useCallback((s: MMKVStore, k: string, v: T | undefined) => {
-      if (v !== undefined) s.setJSON(k, v);
-    }, []);
-    return useKeyState(key, instance, read, write);
   }
 
   function useMMKVKeys(instance?: MMKVStore): string[] {
@@ -156,20 +169,23 @@ export function createReactHooks(client: MHKVClient): MMKVReactHooks {
   function useMMKVKey<T>(key: MMKVKey<T, true, boolean>, instance?: MMKVStore): ValueHookResult<T>;
   function useMMKVKey<T>(key: MMKVKey<T, false, boolean>, instance?: MMKVStore): ValueHookResult<T | undefined>;
   function useMMKVKey<T>(key: MMKVKey<T, boolean, boolean>, instance?: MMKVStore): ValueHookResult<T | undefined> {
-    const read = useCallback((s: MMKVStore) => s.get(key as MMKVKey<T, false, boolean>), [key]);
-    const write = useCallback((s: MMKVStore, _k: string, v: T | undefined) => {
-      if (v !== undefined) s.set(key, v);
-    }, [key]);
-    return useKeyState(key.name, instance, read, write, key[KEY_FIELDS] ? key : key.name);
+    const access = useMemo(
+      (): ValueAccess<T> => ({
+        read: (store) => store.get(key as MMKVKey<T, false, boolean>),
+        write: (store, _name, value) => store.set(key, value),
+      }),
+      [key],
+    );
+    return useKeyState(key.name, instance, access, key[KEY_FIELDS] ? key : key.name);
   }
 
   return {
     useMMKV,
-    useMMKVString: (key, instance) => useKeyState(key, instance, readString, writeString),
-    useMMKVNumber: (key, instance) => useKeyState(key, instance, readNumber, writeNumber),
-    useMMKVBoolean: (key, instance) => useKeyState(key, instance, readBool, writeBool),
-    useMMKVBuffer: (key, instance) => useKeyState(key, instance, readBuffer, writeBuffer),
-    useMMKVObject,
+    useMMKVString: (key, instance) => useKeyState(key, instance, STRING),
+    useMMKVNumber: (key, instance) => useKeyState(key, instance, NUMBER),
+    useMMKVBoolean: (key, instance) => useKeyState(key, instance, BOOLEAN),
+    useMMKVBuffer: (key, instance) => useKeyState(key, instance, BUFFER),
+    useMMKVObject: (key, instance) => useKeyState(key, instance, JSON_VALUE),
     useMMKVKeys,
     useMMKVListener,
     useMMKVKey,

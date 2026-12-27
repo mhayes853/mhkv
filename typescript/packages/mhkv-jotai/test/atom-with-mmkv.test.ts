@@ -1,34 +1,33 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
 import { atom, createStore } from 'jotai/vanilla';
 import { RESET } from 'jotai/vanilla/utils';
 import type { KeyResult } from 'mhkv-core';
 import { zodKey } from 'mhkv-zod';
 import { Expiry, Key, KeyCodingError, openTemporary } from 'node-mhkv';
+import { expect, test, vi } from 'vitest';
 import * as z from 'zod';
 import { atomWithMMKV } from '../src/index.js';
 
 const count = Key.int32('count', { default: 0 });
 
-test('unmounted updates read under the lock and invalidate the cached value', (t) => {
+test('unmounted updates read under the lock and invalidate the cached value', () => {
   using store = openTemporary();
   const ui = createStore();
   const counter = atomWithMMKV(count, store);
-  assert.equal(ui.get(counter), 0);
+  expect(ui.get(counter)).toBe(0);
   store.set(count, 10);
-  const lock = t.mock.method(store, 'withExclusiveLock');
-  const write = t.mock.method(store, 'setInt32');
+  const lock = vi.spyOn(store, 'withExclusiveLock');
+  const write = vi.spyOn(store, 'setInt32');
   const options = { expiry: Expiry.after(60) };
   const accepted: boolean = ui.set(counter, (n) => n + 1, options);
-  assert.equal(accepted, true);
-  assert.equal(lock.mock.callCount(), 1);
-  assert.deepEqual(write.mock.calls[0]?.arguments, ['count', 11, options]);
-  assert.equal(ui.get(counter), 11);
-  assert.equal(store.getInt32('count'), 11);
-  assert.equal(ui.set(counter, () => RESET), true);
-  assert.equal(ui.get(counter), 0);
-  assert.equal(ui.set(counter, RESET), false);
-  assert.equal(ui.set(counter, () => RESET), false);
+  expect(accepted).toBe(true);
+  expect(lock).toHaveBeenCalledOnce();
+  expect(write.mock.calls[0]).toStrictEqual(['count', 11, options]);
+  expect(ui.get(counter)).toBe(11);
+  expect(store.getInt32('count')).toBe(11);
+  expect(ui.set(counter, () => RESET)).toBe(true);
+  expect(ui.get(counter)).toBe(0);
+  expect(ui.set(counter, RESET)).toBe(false);
+  expect(ui.set(counter, () => RESET)).toBe(false);
   if (false) {
     // @ts-expect-error Missing values are removed with RESET.
     ui.set(counter, undefined);
@@ -44,19 +43,19 @@ test('derived consumers see accepted values, remounts, and closure', () => {
   const greeting = atom((get) => 'Hello ' + (get(name) ?? 'Guest'));
   const seen: string[] = [];
   const stop = ui.sub(greeting, () => seen.push(ui.get(greeting)));
-  assert.equal(ui.get(name), undefined);
-  assert.equal(ui.set(name, (previous) => previous ?? 'Ada'), true);
-  assert.equal(ui.set(name, RESET), true);
+  expect(ui.get(name)).toBeUndefined();
+  expect(ui.set(name, (previous) => previous ?? 'Ada')).toBe(true);
+  expect(ui.set(name, RESET)).toBe(true);
   stop();
   store.setString('name', 'Sam');
-  assert.deepEqual(seen, ['Hello Ada', 'Hello Guest']);
+  expect(seen).toStrictEqual(['Hello Ada', 'Hello Guest']);
   const again = ui.sub(greeting, () => {});
-  assert.equal(ui.get(name), 'Sam');
+  expect(ui.get(name)).toBe('Sam');
   store.close();
-  assert.equal(ui.get(name), undefined);
-  assert.equal(ui.set(name, 'rejected'), false);
-  assert.equal(ui.set(name, () => assert.fail('no lock')), false);
-  assert.equal(ui.get(name), undefined);
+  expect(ui.get(name)).toBeUndefined();
+  expect(ui.set(name, 'rejected')).toBe(false);
+  expect(ui.set(name, () => expect.unreachable('no lock'))).toBe(false);
+  expect(ui.get(name)).toBeUndefined();
   again();
 });
 
@@ -69,16 +68,15 @@ test('coded reads throw or return a recoverable result, and writes always valida
   const stop = ui.sub(age, () => {});
   const stopResult = ui.sub(result, () => {});
   const initial: KeyResult<number | undefined> = ui.get(result);
-  assert.deepEqual(initial, { ok: true, value: undefined });
+  expect(initial).toStrictEqual({ ok: true, value: undefined });
   store.setString('age', '{');
-  assert.throws(() => ui.get(age), KeyCodingError);
-  const bad = ui.get(result);
-  assert.ok(!bad.ok && bad.error instanceof KeyCodingError);
-  assert.throws(() => ui.set(result, (n) => n ?? 1), KeyCodingError);
-  assert.throws(() => ui.set(age, -1), KeyCodingError);
-  assert.equal(ui.set(result, 12), true);
-  assert.equal(ui.get(age), 12);
-  assert.deepEqual(ui.get(result), { ok: true, value: 12 });
+  expect(() => ui.get(age)).toThrow(KeyCodingError);
+  expect(ui.get(result)).toStrictEqual({ ok: false, error: expect.any(KeyCodingError) });
+  expect(() => ui.set(result, (n) => n ?? 1)).toThrow(KeyCodingError);
+  expect(() => ui.set(age, -1)).toThrow(KeyCodingError);
+  expect(ui.set(result, 12)).toBe(true);
+  expect(ui.get(age)).toBe(12);
+  expect(ui.get(result)).toStrictEqual({ ok: true, value: 12 });
   stop();
   stopResult();
 });

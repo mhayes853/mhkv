@@ -54,30 +54,21 @@ const RAW_TO_STATUS = new Map<number, MMKVStatus>(
   (Object.entries(STATUS_TO_RAW) as [MMKVStatus, number][]).map(([status, code]) => [code, status]),
 );
 
-export function statusFromRaw(rawStatus: number): MMKVStatus {
-  return RAW_TO_STATUS.get(rawStatus) ?? 'unknown-error';
-}
-
-export function rawFromStatus(status: MMKVStatus): number {
-  return STATUS_TO_RAW[status];
-}
-
 /** Error thrown for any non-`MHKV_OK` status returned by the native library. */
 export class MMKVError extends Error {
   readonly code: MMKVStatus;
   readonly rawStatus: number;
 
-  constructor(code: MMKVStatus, message: string, rawStatus = rawFromStatus(code)) {
+  constructor(code: MMKVStatus, message: string, rawStatus: number = STATUS_TO_RAW[code]) {
     super(message);
     this.name = 'MMKVError';
     this.code = code;
     this.rawStatus = rawStatus;
-    Object.setPrototypeOf(this, new.target.prototype);
   }
 }
 
 export function throwIfNotOk(raw: MHKVRaw, status: number): void {
   if (status === MHKV_OK) return;
-  const code = statusFromRaw(status);
+  const code = RAW_TO_STATUS.get(status) ?? 'unknown-error';
   throw new MMKVError(code, raw.mhkv_status_message(status) || `MHKV error (${status})`, status);
 }

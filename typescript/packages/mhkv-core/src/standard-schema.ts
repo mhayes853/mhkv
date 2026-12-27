@@ -38,7 +38,6 @@ export class SchemaValidationError extends Error {
     super(`Schema validation failed: ${messages || 'invalid value'}`);
     this.name = 'SchemaValidationError';
     this.issues = issues;
-    Object.setPrototypeOf(this, new.target.prototype);
   }
 }
 

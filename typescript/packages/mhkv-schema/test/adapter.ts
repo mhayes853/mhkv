@@ -38,19 +38,16 @@ export function nullable(schema: TestSchema): TestSchema {
   };
 }
 
-export function object(
-  fields: Readonly<Record<string, TestSchema>>,
-  encodedNames?: Readonly<Record<string, string>>,
-): TestSchema {
+export function object(fields: Readonly<Record<string, TestSchema>>): TestSchema {
   const parseField = ([name, schema]: [string, TestSchema], stored: Record<string, unknown>) => {
-    const field = stored[encodedNames?.[name] ?? name];
+    const field = stored[name];
     if (field !== undefined) return [[name, schema.parse(field)]];
     if (schema.fallback !== undefined) return [[name, schema.fallback]];
     if (schema.description.isOptional) return [];
     throw new TypeError(`${name} is missing`);
   };
   return {
-    description: { kind: 'json', fields, encodedNames },
+    description: { kind: 'json', fields },
     parse: (stored) =>
       Object.fromEntries(
         Object.entries(fields).flatMap((field) =>
@@ -60,24 +57,11 @@ export function object(
   };
 }
 
-/** Renames the fields of an object, and those of the objects in it, to what they are stored as. */
-function encode({ description }: TestSchema, output: unknown): unknown {
-  const { fields, encodedNames } = description;
-  if (!fields || output === null || output === undefined) return output;
-  const object = output as Readonly<Record<string, unknown>>;
-  return Object.fromEntries(
-    Object.entries(fields).map(([name, schema]) => [
-      encodedNames?.[name] ?? name,
-      encode(schema, object[name]),
-    ]),
-  );
-}
-
 export const adapter: FieldSchemaAdapter<TestSchema> = {
   describe: ({ description }) => description,
-  object: (fields) => object(fields),
+  object,
   coding: (schema) => ({
-    encode: (output) => encode(schema, output),
+    encode: (output) => output,
     decode: (stored) => schema.parse(stored),
   }),
 };

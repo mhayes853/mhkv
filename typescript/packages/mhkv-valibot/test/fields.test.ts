@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { Key, KeyCodingError } from 'mhkv-core';
-import { testFieldsAdapter } from 'mhkv-schema-tests';
+import { Key } from 'mhkv-core';
 import { openTemporary } from 'node-mhkv';
 import * as v from 'valibot';
+import { expect, test } from 'vitest';
+import { codingError } from '../../../test-support/coding-error.js';
+import { testFieldsAdapter } from '../../../test-support/fields-adapter.js';
 import { valibotFields } from '../src/index.js';
 
 const isoDate = v.pipe(
@@ -38,16 +38,12 @@ testFieldsAdapter(
 test('an error has the ValiError, with the path to the field', () => {
   using store = openTemporary();
   const point = valibotFields('point', v.object({ x: v.pipe(v.number(), v.minValue(1)) }));
-  const isValiError = (error: unknown) => {
-    assert.ok(error instanceof KeyCodingError);
-    assert.ok(error.cause instanceof v.ValiError);
-    assert.equal(v.getDotPath(error.cause.issues[0]), 'x');
-    return true;
-  };
-  assert.throws(() => store.set(point, { x: 0 }), isValiError);
-  assert.throws(() => store.set(point.fields.x, 0), isValiError);
+  const at = [expect.objectContaining({ key: 'x' })];
+  const cause = expect.objectContaining({ issues: [expect.objectContaining({ path: at })] });
+  expect(() => store.set(point, { x: 0 })).toThrow(codingError({ cause }));
+  expect(() => store.set(point.fields.x, 0)).toThrow(codingError({ cause }));
   // @ts-expect-error The key of a field takes only what the field does.
-  assert.throws(() => store.set(point.fields.x, 'no'), KeyCodingError);
+  expect(() => store.set(point.fields.x, 'no')).toThrow(codingError());
 });
 
 test('rules between fields are checked for the whole object only', () => {
@@ -57,11 +53,11 @@ test('rules between fields are checked for the whole object only', () => {
     v.check(({ min, max }) => min <= max, 'min is above max'),
   );
   const range = valibotFields('range', Range, { default: { min: 0, max: 1 } });
-  assert.deepEqual(store.get(range), { min: 0, max: 1 });
-  assert.throws(() => store.set(range, { min: 2, max: 1 }), KeyCodingError);
+  expect(store.get(range)).toStrictEqual({ min: 0, max: 1 });
+  expect(() => store.set(range, { min: 2, max: 1 })).toThrow(codingError());
   store.set(range, { min: 2, max: 3 });
   store.set(range.fields.max, 1);
-  assert.throws(() => store.get(range), /min is above max/);
+  expect(() => store.get(range)).toThrow(/min is above max/);
 });
 
 test('fallbacks, undefined, unions and transformed objects choose a storage', () => {
@@ -88,11 +84,11 @@ test('fallbacks, undefined, unions and transformed objects choose a storage', ()
     moved: [4] as const,
   };
   store.set(nested, stored);
-  assert.equal(store.getInt32('n.count'), 1);
-  assert.equal(store.getString('n.moved'), '{"x":4}');
-  assert.deepEqual(store.get(nested), stored);
+  expect(store.getInt32('n.count')).toBe(1);
+  expect(store.getString('n.moved')).toBe('{"x":4}');
+  expect(store.get(nested)).toStrictEqual(stored);
   store.remove('n.caught');
-  assert.equal(store.get(nested)?.caught, 'fallback');
+  expect(store.get(nested)?.caught).toBe('fallback');
 });
 
 test('the types turn away what cannot be stored', () => {
@@ -107,7 +103,7 @@ test('the types turn away what cannot be stored', () => {
     v.transform(({ x }) => x),
   );
   // @ts-expect-error The output of a transformed object has no fields.
-  assert.throws(() => valibotFields('x', Moved), TypeError);
+  expect(() => valibotFields('x', Moved)).toThrow(TypeError);
   // @ts-expect-error A loose object keeps fields whose keys are not known.
-  assert.throws(() => valibotFields('x', v.looseObject({ x: v.number() })), TypeError);
+  expect(() => valibotFields('x', v.looseObject({ x: v.number() }))).toThrow(TypeError);
 });
