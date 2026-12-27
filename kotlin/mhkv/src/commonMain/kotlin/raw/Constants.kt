@@ -1,0 +1,54 @@
+package io.github.mhayes853.mhkv.raw
+
+// The constants of `mhkv.h`, under their own names. A test compares them with the header.
+
+internal const val MHKV_ABI_VERSION: Int = 4
+internal const val MHKV_OK: Int = 0
+internal const val MHKV_OPEN_FAILED: Int = 1
+internal const val MHKV_INVALID_ENCRYPTION_KEY: Int = 2
+internal const val MHKV_REKEY_FAILED: Int = 3
+internal const val MHKV_STORE_IS_OPEN: Int = 4
+internal const val MHKV_STORES_ARE_OPEN: Int = 5
+internal const val MHKV_DIRECTORY_UNREADABLE: Int = 6
+internal const val MHKV_STORE_IS_SUSPENDED: Int = 7
+internal const val MHKV_INVALID_ARGUMENT: Int = 8
+internal const val MHKV_BACKUP_FAILED: Int = 9
+internal const val MHKV_RESTORE_FAILED: Int = 10
+internal const val MHKV_STORES_NOT_BACKED_UP: Int = 11
+internal const val MHKV_STORES_NOT_RESTORED: Int = 12
+internal const val MHKV_BACKUP_INVALID: Int = 13
+internal const val MHKV_BACKUP_IS_STORE_DIRECTORY: Int = 14
+internal const val MHKV_WRITE_FAILED: Int = 15
+internal const val MHKV_APP_GROUP_CONTAINER_UNAVAILABLE: Int = 16
+internal const val MHKV_DISABLE_EXPIRY_FAILED: Int = 17
+internal const val MHKV_UNKNOWN_ERROR: Int = 18
+internal const val MHKV_STORE_IS_CLOSED: Int = 19
+internal const val MHKV_WRONG_ENCRYPTION_KEY: Int = 20
+internal const val MHKV_SYNC_FAILED: Int = 21
+internal const val MHKV_EXPIRY_DEFAULT: Long = 0L
+internal const val MHKV_EXTERNAL_CHANGES_DEFAULT: Long = 0L
+internal const val MHKV_MODE_SINGLE_PROCESS: Int = 0
+internal const val MHKV_MODE_MULTI_PROCESS: Int = 1
+internal const val MHKV_ENCRYPTION_NONE: Int = 0
+internal const val MHKV_ENCRYPTION_AES128: Int = 1
+internal const val MHKV_ENCRYPTION_AES256: Int = 2
+internal const val MHKV_RECOVERY_DISCARD: Int = 0
+internal const val MHKV_RECOVERY_RECOVER: Int = 1
+internal const val MHKV_FILE_PROTECTION_COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION: Int = 0
+internal const val MHKV_FILE_PROTECTION_NONE: Int = 1
+internal const val MHKV_FILE_PROTECTION_UNCHANGED: Int = 2
+internal const val MHKV_CHANGE_LOCAL_KEYS: Int = 0
+internal const val MHKV_CHANGE_EXTERNAL_KEYS: Int = 1
+internal const val MHKV_CHANGE_WHOLE_STORE: Int = 2
+internal const val MHKV_WHOLE_STORE_REASON_NONE: Int = -1
+internal const val MHKV_WHOLE_STORE_REASON_EXTERNAL_CHANGE: Int = 0
+internal const val MHKV_WHOLE_STORE_REASON_RESUMED: Int = 1
+internal const val MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP: Int = 2
+internal const val MHKV_WHOLE_STORE_REASON_CLOSED: Int = 3
+internal const val MHKV_LOG_INFO: Int = 1
+internal const val MHKV_LOG_WARNING: Int = 2
+internal const val MHKV_LOG_ERROR: Int = 3
+internal const val MHKV_LOG_NONE: Int = 4
+internal const val MHKV_INTEGRITY_FAILURE_CHECKSUM: Int = 0
+internal const val MHKV_INTEGRITY_FAILURE_FILE_LENGTH: Int = 1
+internal const val MHKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY: Int = 2
