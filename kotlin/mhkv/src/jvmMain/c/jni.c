@@ -26,81 +26,59 @@ static void throw_out_of_memory(JNIEnv *env) {
   if (error != NULL) (*env)->ThrowNew(env, error, "mhkv could not copy an array.");
 }
 
-// A copy of a `byte[]`, whose bytes are NULL when the array is.
-typedef struct {
-  char inline_bytes[256];
-  char *bytes;
-  size_t count;
-} input;
-
-static bool input_take(JNIEnv *env, input *input, jbyteArray array) {
-  if (array == NULL) return true;
-  jsize count = (*env)->GetArrayLength(env, array);
-  char *bytes = input->inline_bytes;
-  if ((size_t)count > sizeof input->inline_bytes) {
-    bytes = malloc((size_t)count);
-    if (bytes == NULL) {
-      throw_out_of_memory(env);
-      return false;
-    }
-  }
-  (*env)->GetByteArrayRegion(env, array, 0, count, (jbyte *)bytes);
-  input->bytes = bytes;
-  input->count = (size_t)count;
-  return true;
-}
-
-static void input_release(input *input) {
-  if (input->bytes != input->inline_bytes) free(input->bytes);
-}
-
-// A buffer as large as a `byte[]`, for the library to write to. It is NULL when the array is.
+// As many bytes as a `byte[]` has, or NULL when the array is.
 typedef struct {
   char inline_bytes[1024];
   char *bytes;
-  size_t capacity;
-} output;
+  size_t count;
+} byte_buffer;
 
-static bool output_take(JNIEnv *env, output *output, jbyteArray array) {
+static bool buffer_reserve(JNIEnv *env, byte_buffer *buffer, jbyteArray array) {
+  buffer->bytes = NULL;
+  buffer->count = 0;
   if (array == NULL) return true;
-  size_t capacity = (size_t)(*env)->GetArrayLength(env, array);
-  char *bytes = output->inline_bytes;
-  if (capacity > sizeof output->inline_bytes) {
-    bytes = malloc(capacity);
-    if (bytes == NULL) {
-      throw_out_of_memory(env);
-      return false;
-    }
+  size_t count = (size_t)(*env)->GetArrayLength(env, array);
+  char *bytes = count > sizeof buffer->inline_bytes ? malloc(count) : buffer->inline_bytes;
+  if (bytes == NULL) {
+    throw_out_of_memory(env);
+    return false;
   }
-  output->bytes = bytes;
-  output->capacity = capacity;
+  buffer->bytes = bytes;
+  buffer->count = count;
   return true;
+}
+
+static void buffer_fill(JNIEnv *env, byte_buffer *buffer, jbyteArray array) {
+  if (array == NULL) return;
+  (*env)->GetByteArrayRegion(env, array, 0, (jsize)buffer->count, (jbyte *)buffer->bytes);
 }
 
 // Copies what the library wrote into `array`, if it wrote anything, which it does when all `size`
 // bytes of the value fit, and its terminator if it has one.
-static void output_copy(
-  JNIEnv *env, const output *output, jbyteArray array, size_t size, bool is_terminated) {
-  if (output->bytes == NULL || size + (is_terminated ? 1 : 0) > output->capacity) return;
-  (*env)->SetByteArrayRegion(env, array, 0, (jsize)size, (const jbyte *)output->bytes);
+static void buffer_copy_out(
+  JNIEnv *env, const byte_buffer *buffer, jbyteArray array, size_t size, bool is_terminated) {
+  if (buffer->bytes == NULL || size + (is_terminated ? 1 : 0) > buffer->count) return;
+  (*env)->SetByteArrayRegion(env, array, 0, (jsize)size, (const jbyte *)buffer->bytes);
 }
 
-static void output_release(output *output) {
-  if (output->bytes != output->inline_bytes) free(output->bytes);
+static void buffer_release(byte_buffer *buffer) {
+  if (buffer->bytes != buffer->inline_bytes) free(buffer->bytes);
 }
 
-// Declares a copy of `array` that lasts for the rest of the function, or fails the function.
-#define INPUT(name, array, failure) \
-  __attribute__((cleanup(input_release))) input name; \
-  name.bytes = NULL; \
-  name.count = 0; \
-  if (!input_take(env, &name, array)) failure
-
+// Declares a buffer as large as `array`, for the library to write to. It lasts for the rest of the
+// function, which fails if there is no memory for it.
 #define OUTPUT(name, array, failure) \
-  __attribute__((cleanup(output_release))) output name; \
-  name.bytes = NULL; \
-  name.capacity = 0; \
-  if (!output_take(env, &name, array)) failure
+  __attribute__((cleanup(buffer_release))) byte_buffer name; \
+  if (!buffer_reserve(env, &name, array)) failure
+
+// Declares a copy of `array`, as `OUTPUT` declares a buffer.
+#define INPUT(name, array, failure) \
+  OUTPUT(name, array, failure); \
+  buffer_fill(env, &name, array)
+
+static void store_boolean(JNIEnv *env, jbooleanArray array, bool value) {
+  (*env)->SetBooleanArrayRegion(env, array, 0, 1, &(jboolean){(jboolean)value});
+}
 
 static void store_long(JNIEnv *env, jlongArray array, jlong value) {
   (*env)->SetLongArrayRegion(env, array, 0, 1, &value);
@@ -292,8 +270,8 @@ static void configuration_directory(
   OUTPUT(output, buffer, return);
   size_t length = 0;
   mhkv_configuration_directory(
-    HANDLE(mhkv_configuration, configuration), output.bytes, output.capacity, &length);
-  output_copy(env, &output, buffer, length, true);
+    HANDLE(mhkv_configuration, configuration), output.bytes, output.count, &length);
+  buffer_copy_out(env, &output, buffer, length, true);
   store_long(env, out_length, (jlong)length);
 }
 
@@ -371,56 +349,37 @@ static void store_destroy(JNIEnv *env, jobject self, jlong store) {
   mhkv_store_destroy(HANDLE(mhkv_store, store));
 }
 
-// Writes
+// Values of a fixed size
 
-static jboolean store_set_bool(
-  JNIEnv *env, jobject self, jlong store, jbyteArray key, jboolean value, jlong expiry) {
-  INPUT(key_input, key, return 0);
-  return mhkv_store_set_bool(
-    HANDLE(mhkv_store, store), key_input.bytes, value, (mhkv_expiry)expiry);
-}
+// Defines `store_set_<name>` and `store_get_<name>`, for a value that is a `c_type` to the library and
+// a `java_type` to the JVM.
+#define SCALAR(name, c_type, java_type, JavaName) \
+  static jboolean store_set_##name( \
+    JNIEnv *env, jobject self, jlong store, jbyteArray key, java_type value, jlong expiry) { \
+    INPUT(key_input, key, return 0); \
+    return mhkv_store_set_##name( \
+      HANDLE(mhkv_store, store), key_input.bytes, (c_type)value, (mhkv_expiry)expiry); \
+  } \
+  \
+  static jboolean store_get_##name( \
+    JNIEnv *env, jobject self, jlong store, jbyteArray key, java_type##Array out_value) { \
+    INPUT(key_input, key, return 0); \
+    c_type value = 0; \
+    bool found = mhkv_store_get_##name(HANDLE(mhkv_store, store), key_input.bytes, &value); \
+    if (!found) return JNI_FALSE; \
+    (*env)->Set##JavaName##ArrayRegion(env, out_value, 0, 1, &(java_type){(java_type)value}); \
+    return JNI_TRUE; \
+  }
 
-static jboolean store_set_int32(
-  JNIEnv *env, jobject self, jlong store, jbyteArray key, jint value, jlong expiry) {
-  INPUT(key_input, key, return 0);
-  return mhkv_store_set_int32(
-    HANDLE(mhkv_store, store), key_input.bytes, value, (mhkv_expiry)expiry);
-}
+SCALAR(bool, bool, jboolean, Boolean)
+SCALAR(int32, int32_t, jint, Int)
+SCALAR(uint32, uint32_t, jint, Int)
+SCALAR(int64, int64_t, jlong, Long)
+SCALAR(uint64, uint64_t, jlong, Long)
+SCALAR(float, float, jfloat, Float)
+SCALAR(double, double, jdouble, Double)
 
-static jboolean store_set_uint32(
-  JNIEnv *env, jobject self, jlong store, jbyteArray key, jint value, jlong expiry) {
-  INPUT(key_input, key, return 0);
-  return mhkv_store_set_uint32(
-    HANDLE(mhkv_store, store), key_input.bytes, (uint32_t)value, (mhkv_expiry)expiry);
-}
-
-static jboolean store_set_int64(
-  JNIEnv *env, jobject self, jlong store, jbyteArray key, jlong value, jlong expiry) {
-  INPUT(key_input, key, return 0);
-  return mhkv_store_set_int64(
-    HANDLE(mhkv_store, store), key_input.bytes, value, (mhkv_expiry)expiry);
-}
-
-static jboolean store_set_uint64(
-  JNIEnv *env, jobject self, jlong store, jbyteArray key, jlong value, jlong expiry) {
-  INPUT(key_input, key, return 0);
-  return mhkv_store_set_uint64(
-    HANDLE(mhkv_store, store), key_input.bytes, (uint64_t)value, (mhkv_expiry)expiry);
-}
-
-static jboolean store_set_float(
-  JNIEnv *env, jobject self, jlong store, jbyteArray key, jfloat value, jlong expiry) {
-  INPUT(key_input, key, return 0);
-  return mhkv_store_set_float(
-    HANDLE(mhkv_store, store), key_input.bytes, value, (mhkv_expiry)expiry);
-}
-
-static jboolean store_set_double(
-  JNIEnv *env, jobject self, jlong store, jbyteArray key, jdouble value, jlong expiry) {
-  INPUT(key_input, key, return 0);
-  return mhkv_store_set_double(
-    HANDLE(mhkv_store, store), key_input.bytes, value, (mhkv_expiry)expiry);
-}
+// Other writes
 
 static jboolean store_set_string(
   JNIEnv *env, jobject self, jlong store, jbyteArray key, jbyteArray value, jlong expiry) {
@@ -448,77 +407,7 @@ static jboolean store_set_strings(
     (mhkv_expiry)expiry);
 }
 
-// Reads
-
-static jboolean store_get_bool(
-  JNIEnv *env, jobject self, jlong store, jbyteArray key, jbooleanArray out_value) {
-  INPUT(key_input, key, return 0);
-  bool value = false;
-  bool found = mhkv_store_get_bool(HANDLE(mhkv_store, store), key_input.bytes, &value);
-  if (!found) return JNI_FALSE;
-  (*env)->SetBooleanArrayRegion(env, out_value, 0, 1, &(jboolean){(jboolean)value});
-  return JNI_TRUE;
-}
-
-static jboolean store_get_int32(
-  JNIEnv *env, jobject self, jlong store, jbyteArray key, jintArray out_value) {
-  INPUT(key_input, key, return 0);
-  int32_t value = 0;
-  bool found = mhkv_store_get_int32(HANDLE(mhkv_store, store), key_input.bytes, &value);
-  if (!found) return JNI_FALSE;
-  (*env)->SetIntArrayRegion(env, out_value, 0, 1, &(jint){(jint)value});
-  return JNI_TRUE;
-}
-
-static jboolean store_get_uint32(
-  JNIEnv *env, jobject self, jlong store, jbyteArray key, jintArray out_value) {
-  INPUT(key_input, key, return 0);
-  uint32_t value = 0;
-  bool found = mhkv_store_get_uint32(HANDLE(mhkv_store, store), key_input.bytes, &value);
-  if (!found) return JNI_FALSE;
-  (*env)->SetIntArrayRegion(env, out_value, 0, 1, &(jint){(jint)value});
-  return JNI_TRUE;
-}
-
-static jboolean store_get_int64(
-  JNIEnv *env, jobject self, jlong store, jbyteArray key, jlongArray out_value) {
-  INPUT(key_input, key, return 0);
-  int64_t value = 0;
-  bool found = mhkv_store_get_int64(HANDLE(mhkv_store, store), key_input.bytes, &value);
-  if (!found) return JNI_FALSE;
-  store_long(env, out_value, (jlong)value);
-  return JNI_TRUE;
-}
-
-static jboolean store_get_uint64(
-  JNIEnv *env, jobject self, jlong store, jbyteArray key, jlongArray out_value) {
-  INPUT(key_input, key, return 0);
-  uint64_t value = 0;
-  bool found = mhkv_store_get_uint64(HANDLE(mhkv_store, store), key_input.bytes, &value);
-  if (!found) return JNI_FALSE;
-  store_long(env, out_value, (jlong)value);
-  return JNI_TRUE;
-}
-
-static jboolean store_get_float(
-  JNIEnv *env, jobject self, jlong store, jbyteArray key, jfloatArray out_value) {
-  INPUT(key_input, key, return 0);
-  float value = 0;
-  bool found = mhkv_store_get_float(HANDLE(mhkv_store, store), key_input.bytes, &value);
-  if (!found) return JNI_FALSE;
-  (*env)->SetFloatArrayRegion(env, out_value, 0, 1, &(jfloat){(jfloat)value});
-  return JNI_TRUE;
-}
-
-static jboolean store_get_double(
-  JNIEnv *env, jobject self, jlong store, jbyteArray key, jdoubleArray out_value) {
-  INPUT(key_input, key, return 0);
-  double value = 0;
-  bool found = mhkv_store_get_double(HANDLE(mhkv_store, store), key_input.bytes, &value);
-  if (!found) return JNI_FALSE;
-  (*env)->SetDoubleArrayRegion(env, out_value, 0, 1, &(jdouble){(jdouble)value});
-  return JNI_TRUE;
-}
+// Other reads
 
 static jboolean store_value_size(
   JNIEnv *env, jobject self, jlong store, jbyteArray key, jlongArray out_size) {
@@ -537,9 +426,9 @@ static jboolean store_get_string(
   OUTPUT(output, buffer, return 0);
   size_t length = 0;
   bool found = mhkv_store_get_string(
-    HANDLE(mhkv_store, store), key_input.bytes, output.bytes, output.capacity, &length);
+    HANDLE(mhkv_store, store), key_input.bytes, output.bytes, output.count, &length);
   if (!found) return JNI_FALSE;
-  output_copy(env, &output, buffer, length, true);
+  buffer_copy_out(env, &output, buffer, length, true);
   store_long(env, out_length, (jlong)length);
   return JNI_TRUE;
 }
@@ -550,9 +439,9 @@ static jboolean store_get_bytes(
   OUTPUT(output, buffer, return 0);
   size_t count = 0;
   bool found = mhkv_store_get_bytes(
-    HANDLE(mhkv_store, store), key_input.bytes, output.bytes, output.capacity, &count);
+    HANDLE(mhkv_store, store), key_input.bytes, output.bytes, output.count, &count);
   if (!found) return JNI_FALSE;
-  output_copy(env, &output, buffer, count, false);
+  buffer_copy_out(env, &output, buffer, count, false);
   store_long(env, out_count, (jlong)count);
   return JNI_TRUE;
 }
@@ -565,9 +454,9 @@ static jboolean store_get_strings(
   size_t size = 0;
   size_t count = 0;
   bool found = mhkv_store_get_strings(
-    HANDLE(mhkv_store, store), key_input.bytes, output.bytes, output.capacity, &size, &count);
+    HANDLE(mhkv_store, store), key_input.bytes, output.bytes, output.count, &size, &count);
   if (!found) return JNI_FALSE;
-  output_copy(env, &output, buffer, size, false);
+  buffer_copy_out(env, &output, buffer, size, false);
   store_long(env, out_size, (jlong)size);
   store_long(env, out_count, (jlong)count);
   return JNI_TRUE;
@@ -590,8 +479,8 @@ static void store_keys(
   OUTPUT(output, buffer, return);
   size_t size = 0;
   size_t count = 0;
-  mhkv_store_keys(HANDLE(mhkv_store, store), output.bytes, output.capacity, &size, &count);
-  output_copy(env, &output, buffer, size, false);
+  mhkv_store_keys(HANDLE(mhkv_store, store), output.bytes, output.count, &size, &count);
+  buffer_copy_out(env, &output, buffer, size, false);
   store_long(env, out_size, (jlong)size);
   store_long(env, out_count, (jlong)count);
 }
@@ -606,8 +495,8 @@ static void store_keys_under(
   size_t count = 0;
   mhkv_store_keys_under(
     HANDLE(mhkv_store, store), prefix_input.bytes, separator_input.bytes, output.bytes,
-    output.capacity, &size, &count);
-  output_copy(env, &output, buffer, size, false);
+    output.count, &size, &count);
+  buffer_copy_out(env, &output, buffer, size, false);
   store_long(env, out_size, (jlong)size);
   store_long(env, out_count, (jlong)count);
 }
@@ -775,7 +664,7 @@ static jint store_restore(
   bool restored = false;
   mhkv_status status = mhkv_store_restore(
     HANDLE(mhkv_store, store), backup_input.bytes, &restored);
-  (*env)->SetBooleanArrayRegion(env, out_restored, 0, 1, &(jboolean){(jboolean)restored});
+  store_boolean(env, out_restored, restored);
   return status;
 }
 
@@ -802,7 +691,7 @@ static jint directory_remove_store(
   bool removed = false;
   mhkv_status status = mhkv_directory_remove_store(
     directory_input.bytes, id_input.bytes, &removed);
-  (*env)->SetBooleanArrayRegion(env, out_removed, 0, 1, &(jboolean){(jboolean)removed});
+  store_boolean(env, out_removed, removed);
   return status;
 }
 
@@ -824,7 +713,7 @@ static jint directory_back_up_store(
   bool backed_up = false;
   mhkv_status status = mhkv_directory_back_up_store(
     directory_input.bytes, id_input.bytes, backup_input.bytes, &backed_up);
-  (*env)->SetBooleanArrayRegion(env, out_backed_up, 0, 1, &(jboolean){(jboolean)backed_up});
+  store_boolean(env, out_backed_up, backed_up);
   return status;
 }
 
@@ -848,7 +737,7 @@ static jint directory_restore_store(
   bool restored = false;
   mhkv_status status = mhkv_directory_restore_store(
     directory_input.bytes, id_input.bytes, backup_input.bytes, &restored);
-  (*env)->SetBooleanArrayRegion(env, out_restored, 0, 1, &(jboolean){(jboolean)restored});
+  store_boolean(env, out_restored, restored);
   return status;
 }
 
