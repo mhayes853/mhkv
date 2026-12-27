@@ -1,5 +1,6 @@
 package io.github.mhayes853.mhkv
 
+import kotlin.enums.enumEntries
 import kotlin.reflect.KClass
 
 /**
@@ -74,10 +75,10 @@ public interface Converter<T : Any> {
     )
 
     /** A constant of an enum, stored as its name. A name the enum lacks reads as missing. */
-    public inline fun <reified E : Enum<E>> enum(): Converter<E> = enum(E::class, enumValues<E>())
+    public inline fun <reified E : Enum<E>> enum(): Converter<E> = enum(E::class, enumEntries<E>())
 
     @PublishedApi
-    internal fun <E : Enum<E>> enum(type: KClass<E>, constants: Array<E>): Converter<E> =
+    internal fun <E : Enum<E>> enum(type: KClass<E>, constants: List<E>): Converter<E> =
       EnumConverter(type, constants)
   }
 }
@@ -123,11 +124,10 @@ private class BuiltIn<T : Any>(
 }
 
 private class EnumConverter<E : Enum<E>>(
-  private val type: KClass<E>, constants: Array<E>
+  private val type: KClass<E>, private val constants: List<E>
 ) : Converter<E> {
-  private val constants = constants.associateBy { it.name }
-
-  override fun read(reader: ValueReader): E? = reader.string()?.let(this.constants::get)
+  override fun read(reader: ValueReader): E? =
+    reader.string()?.let { name -> this.constants.find { it.name == name } }
 
   override fun write(writer: ValueWriter, value: E): Boolean = writer.set(value.name)
 

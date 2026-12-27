@@ -15,40 +15,26 @@ import io.github.mhayes853.mhkv.raw.unpackStrings
 public class ValueReader internal constructor(private val store: MMKVStore, key: String) {
   private val key = key.toCString()
 
-  public fun boolean(): Boolean? {
-    val out = BooleanArray(1)
-    return if (this.read { raw.mhkv_store_get_bool(it, this.key, out) }) out[0] else null
-  }
+  public fun boolean(): Boolean? =
+    this.read(BooleanArray(1), raw::mhkv_store_get_bool) { it[0] }
 
-  public fun int(): Int? {
-    val out = IntArray(1)
-    return if (this.read { raw.mhkv_store_get_int32(it, this.key, out) }) out[0] else null
-  }
+  public fun int(): Int? =
+    this.read(IntArray(1), raw::mhkv_store_get_int32) { it[0] }
 
-  public fun uint(): UInt? {
-    val out = IntArray(1)
-    return if (this.read { raw.mhkv_store_get_uint32(it, this.key, out) }) out[0].toUInt() else null
-  }
+  public fun uint(): UInt? =
+    this.read(IntArray(1), raw::mhkv_store_get_uint32) { it[0].toUInt() }
 
-  public fun long(): Long? {
-    val out = LongArray(1)
-    return if (this.read { raw.mhkv_store_get_int64(it, this.key, out) }) out[0] else null
-  }
+  public fun long(): Long? =
+    this.read(LongArray(1), raw::mhkv_store_get_int64) { it[0] }
 
-  public fun ulong(): ULong? {
-    val out = LongArray(1)
-    return if (this.read { raw.mhkv_store_get_uint64(it, this.key, out) }) out[0].toULong() else null
-  }
+  public fun ulong(): ULong? =
+    this.read(LongArray(1), raw::mhkv_store_get_uint64) { it[0].toULong() }
 
-  public fun float(): Float? {
-    val out = FloatArray(1)
-    return if (this.read { raw.mhkv_store_get_float(it, this.key, out) }) out[0] else null
-  }
+  public fun float(): Float? =
+    this.read(FloatArray(1), raw::mhkv_store_get_float) { it[0] }
 
-  public fun double(): Double? {
-    val out = DoubleArray(1)
-    return if (this.read { raw.mhkv_store_get_double(it, this.key, out) }) out[0] else null
-  }
+  public fun double(): Double? =
+    this.read(DoubleArray(1), raw::mhkv_store_get_double) { it[0] }
 
   // A store keeps a string and its UTF-8 in the same form. Reading and writing the bytes keeps a
   // U+0000 inside a string, which would end it as the header takes strings.
@@ -67,7 +53,10 @@ public class ValueReader internal constructor(private val store: MMKVStore, key:
     }
   }?.unpackStrings()
 
-  private inline fun read(read: (store: Long) -> Boolean): Boolean = this.store.withHandle(read)
+  /** Calls [get], and returns the [value] it put in [out] if the key has one. */
+  private inline fun <Out, T> read(
+    out: Out, get: (store: Long, key: ByteArray, out: Out) -> Boolean, value: (Out) -> T
+  ): T? = if (this.store.withHandle { get(it, this.key, out) }) value(out) else null
 }
 
 /**

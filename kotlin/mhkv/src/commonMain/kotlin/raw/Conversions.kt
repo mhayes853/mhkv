@@ -44,7 +44,8 @@ internal inline fun readBytes(
   // The value can grow between two reads, so the size is checked after every one of them.
   while (read(buffer, outSize)) {
     val size = outSize[0]
-    if (size <= buffer.size) return buffer.copyOf(size.toInt())
+    if (size == buffer.size.toLong()) return buffer
+    if (size < buffer.size) return buffer.copyOf(size.toInt())
     check(size <= Int.MAX_VALUE) { "A value of $size bytes does not fit in an array." }
     buffer = ByteArray(size.toInt())
   }

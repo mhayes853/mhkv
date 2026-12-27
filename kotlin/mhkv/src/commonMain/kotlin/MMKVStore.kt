@@ -4,8 +4,6 @@ import io.github.mhayes853.mhkv.raw.ChangeCallback
 import io.github.mhayes853.mhkv.raw.IntegrityFailureCallback
 import io.github.mhayes853.mhkv.raw.LockedCallback
 import io.github.mhayes853.mhkv.raw.MHKV_ENCRYPTION_NONE
-import io.github.mhayes853.mhkv.raw.MHKV_INTEGRITY_FAILURE_FILE_LENGTH
-import io.github.mhayes853.mhkv.raw.MHKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY
 import io.github.mhayes853.mhkv.raw.raw
 import io.github.mhayes853.mhkv.raw.readBytes
 import io.github.mhayes853.mhkv.raw.toCString
@@ -348,15 +346,9 @@ public class MMKVStore private constructor(
   ): Subscription {
     if (others.isEmpty()) return this.subscribe(key.name, onChange)
     val names = others.mapTo(mutableSetOf(key.name)) { it.name }
-    val callback = ChangeCallback { _, kind, reason, isExternal, packedKeys ->
-      val changed = packedKeys.unpackStrings()
-      // Only a change to the whole store has no keys.
-      val observed = changed.filterTo(mutableSetOf()) { it in names }
-      if (changed.isEmpty() || observed.isNotEmpty()) {
-        reportingUncaught { onChange(changeBatch(this, kind, reason, isExternal, observed)) }
-      }
-    }
-    return Subscription(this.withHandle { raw.mhkv_store_subscribe(it, callback) })
+    return Subscription(
+      this.withHandle { raw.mhkv_store_subscribe(it, this.callback(onChange, only = names)) }
+    )
   }
 
   /**
@@ -392,10 +384,14 @@ public class MMKVStore private constructor(
     return subscription
   }
 
-  private fun callback(onChange: (ChangeBatch) -> Unit) =
+  /** Tells [onChange] about each change, or about each that may have changed a key in [only]. */
+  private fun callback(onChange: (ChangeBatch) -> Unit, only: Set<String>? = null) =
     ChangeCallback { _, kind, reason, isExternal, packedKeys ->
-      reportingUncaught {
-        onChange(changeBatch(this, kind, reason, isExternal, packedKeys.unpackStrings().toSet()))
+      val changed = packedKeys.unpackStrings().toSet()
+      val observed = if (only == null) changed else changed intersect only
+      // Only a change to the whole store has no keys.
+      if (changed.isEmpty() || observed.isNotEmpty()) {
+        reportingUncaught { onChange(changeBatch(this, kind, reason, isExternal, observed)) }
       }
     }
 
@@ -540,10 +536,7 @@ public class MMKVStore private constructor(
       return Subscription(raw.mhkv_subscribe_to_integrity_failures(callback))
     }
 
-    private fun failureKindOf(code: Int): IntegrityFailure.Kind = when (code) {
-      MHKV_INTEGRITY_FAILURE_FILE_LENGTH -> IntegrityFailure.Kind.FileLength
-      MHKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY -> IntegrityFailure.Kind.WrongEncryptionKey
-      else -> IntegrityFailure.Kind.Checksum
-    }
+    private fun failureKindOf(code: Int): IntegrityFailure.Kind =
+      IntegrityFailure.Kind.entries.find { it.code == code } ?: IntegrityFailure.Kind.Checksum
   }
 }
