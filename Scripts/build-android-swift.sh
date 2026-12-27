@@ -27,6 +27,7 @@ case "$abi" in
 esac
 triple="$arch-unknown-linux-android28"
 swift="${SWIFT:-swift}"
+"$swift" --version > /dev/null || { echo "Could not run Swift as $swift." >&2; exit 1; }
 
 # Toolchains before Swift 6.4 pick the wrong architecture when given both the name of a Swift SDK
 # and a triple, so they are only given the triple, and choose a Swift SDK that matches themselves.

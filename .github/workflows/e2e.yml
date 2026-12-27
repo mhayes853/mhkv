@@ -95,7 +95,6 @@ jobs:
 
       # Also lets the emulator use KVM.
       - name: Install Swift and its SDK for Android
-        id: swift
         uses: swift-android-sdk/swift-android-action@v2
         with:
           swift-version: '6.4.0'
@@ -120,7 +119,8 @@ jobs:
       - name: Run the app
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          SWIFT: ${{ steps.swift.outputs.swift-install }}/bin/swift
+          # Set by the action that installs it.
+          SWIFT: ${{ env.SWIFT_INSTALLATION }}/bin/swift
         with:
           api-level: 34
           arch: x86_64
