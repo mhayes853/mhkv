@@ -4,10 +4,8 @@ plugins {
   alias(libs.plugins.kotlin.multiplatform)
 }
 
-// The machine that builds, in the names that `NativeLibraries.kt` gives platforms.
-val isMac = System.getProperty("os.name").startsWith("Mac")
-val processor = if (System.getProperty("os.arch") in listOf("aarch64", "arm64")) "arm64" else "x64"
-val platform = (if (isMac) "macos" else "linux") + "-$processor"
+val hostPlatform = rootProject.extra["hostPlatform"] as String
+val isMac = hostPlatform.startsWith("macos")
 val libraryExtension = if (isMac) "dylib" else "so"
 
 // The store
@@ -109,10 +107,10 @@ fun KotlinNativeTarget.linkStore() {
     packageName = "cmhkv"
     includeDirs(header.parentFile)
     tasks.named(interopProcessingTaskName) {
-      dependsOn(definition, buildStaticStore)
-      if (konanTarget.family.name == "LINUX") dependsOn(buildCompatibility)
+      dependsOn(definition)
       // The klib holds these, and cinterop does not track what a definition names.
-      inputs.files(buildStaticStore, compatibilityLibrary)
+      inputs.files(buildStaticStore)
+      if (konanTarget.family.name == "LINUX") inputs.files(buildCompatibility)
     }
   }
 }
@@ -147,12 +145,11 @@ val buildJniLibrary = tasks.register<Exec>("buildJniLibrary") {
 }
 
 kotlin {
-  linuxX64 { linkStore() }
-  macosArm64 { linkStore() }
+  targets.withType<KotlinNativeTarget>().all { linkStore() }
 }
 
 tasks.named<ProcessResources>("jvmProcessResources") {
-  into("io/github/mhayes853/mhkv/native/$platform") {
+  into("io/github/mhayes853/mhkv/native/$hostPlatform") {
     from(buildJniLibrary)
     from(buildSharedStore) { include("*.$libraryExtension") }
   }
