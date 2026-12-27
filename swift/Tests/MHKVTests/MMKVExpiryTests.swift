@@ -69,9 +69,12 @@ private struct Session: Codable, Equatable {
   @Test func `A Value Expires After Its Duration`() async throws {
     let store = try self.makeStore()
 
-    #expect(store.set("123456", forKey: "otp", expiry: .after(.seconds(1))))
+    let stored = withinOneSecond {
+      #expect(store.set("123456", forKey: "otp", expiry: .after(.seconds(1))))
+      return store.value(forKey: "otp", as: String.self)
+    }
     #expect(store.isExpiryEnabled)
-    #expect(store.value(forKey: "otp", as: String.self) == "123456")
+    #expect(stored == "123456")
 
     try await Task.sleep(for: Self.expiredAfter)
 
@@ -83,11 +86,14 @@ private struct Session: Codable, Equatable {
   @Test func `A Duration Is Rounded Up And Is At Least A Second`() async throws {
     let store = try self.makeStore()
 
-    store.set("a", forKey: "zero", expiry: .after(.zero))
-    store.set("b", forKey: "negative", expiry: .after(.seconds(-60)))
-    // Long enough to outlast a simulator that takes most of a minute to run this test.
-    store.set("c", forKey: "fraction", expiry: .after(.milliseconds(600_001)))
-    #expect(Set(store.keys) == ["zero", "negative", "fraction"])
+    let stored = withinOneSecond {
+      store.set("a", forKey: "zero", expiry: .after(.zero))
+      store.set("b", forKey: "negative", expiry: .after(.seconds(-60)))
+      // Long enough to outlast a simulator that takes most of a minute to run this test.
+      store.set("c", forKey: "fraction", expiry: .after(.milliseconds(600_001)))
+      return Set(store.keys)
+    }
+    #expect(stored == ["zero", "negative", "fraction"])
 
     try await Task.sleep(for: Self.expiredAfter)
 
@@ -97,9 +103,12 @@ private struct Session: Codable, Equatable {
   @Test func `A Value Expires At A Moment`() async throws {
     let store = try self.makeStore()
 
-    store.set("soon", forKey: "soon", expiry: .at(secondsSince1970: self.now + 1))
-    store.set("later", forKey: "later", expiry: .at(secondsSince1970: self.now + 3_600))
-    #expect(Set(store.keys) == ["soon", "later"])
+    let stored = withinOneSecond {
+      store.set("soon", forKey: "soon", expiry: .at(secondsSince1970: self.now + 1))
+      store.set("later", forKey: "later", expiry: .at(secondsSince1970: self.now + 3_600))
+      return Set(store.keys)
+    }
+    #expect(stored == ["soon", "later"])
 
     try await Task.sleep(for: Self.expiredAfter)
 
@@ -109,9 +118,12 @@ private struct Session: Codable, Equatable {
   @Test func `A Value Written After Its Moment Is Kept For A Second`() async throws {
     let store = try self.makeStore()
 
-    #expect(store.set("old", forKey: "past", expiry: .at(secondsSince1970: self.now - 3_600)))
-    #expect(store.set("older", forKey: "ancient", expiry: .at(secondsSince1970: .min)))
-    #expect(Set(store.keys) == ["past", "ancient"])
+    let stored = withinOneSecond {
+      #expect(store.set("old", forKey: "past", expiry: .at(secondsSince1970: self.now - 3_600)))
+      #expect(store.set("older", forKey: "ancient", expiry: .at(secondsSince1970: .min)))
+      return Set(store.keys)
+    }
+    #expect(stored == ["past", "ancient"])
 
     try await Task.sleep(for: Self.expiredAfter)
 
@@ -170,11 +182,14 @@ private struct Session: Codable, Equatable {
     #expect(store.configuration.defaultExpiry == .after(.seconds(1)))
     #expect(!store.isExpiryEnabled)
 
-    store.set("a", forKey: "default")
-    store.set("b", forKey: "never", expiry: .never)
-    store.set("c", forKey: "longer", expiry: .after(.seconds(3_600)))
+    let stored = withinOneSecond {
+      store.set("a", forKey: "default")
+      store.set("b", forKey: "never", expiry: .never)
+      store.set("c", forKey: "longer", expiry: .after(.seconds(3_600)))
+      return Set(store.keys)
+    }
     #expect(store.isExpiryEnabled)
-    #expect(Set(store.keys) == ["default", "never", "longer"])
+    #expect(stored == ["default", "never", "longer"])
 
     try await Task.sleep(for: Self.expiredAfter)
 
@@ -184,17 +199,20 @@ private struct Session: Codable, Equatable {
   @Test func `Every Kind Of Write Has The Store's Default`() async throws {
     let store = try self.makeStore(defaultExpiry: .after(.seconds(1)))
 
-    store.set("a", forKey: "value")
-    [UInt8](arrayLiteral: 1, 2, 3)
-      .withUnsafeBytes { _ = store.set(unsafeBytes: $0, forKey: "bytes") }
-    store.set(["batch-a": 1.0, "batch-b": 2.0])
-    store.set("b", for: .token)
-    store.set((.token, "c"))
-    try store.set(3, for: .attempts)
-    try store.encode(7, forKey: "coded", with: TextCoder.shared)
-    try store.encode(Session(user: "blob", isAdmin: true), intoKeysUnder: "session")
-    store.set("kept", forKey: "kept", expiry: .never)
-    #expect(store.count == 10)
+    let count = try withinOneSecond {
+      store.set("a", forKey: "value")
+      [UInt8](arrayLiteral: 1, 2, 3)
+        .withUnsafeBytes { _ = store.set(unsafeBytes: $0, forKey: "bytes") }
+      store.set(["batch-a": 1.0, "batch-b": 2.0])
+      store.set("b", for: .token)
+      store.set((.token, "c"))
+      try store.set(3, for: .attempts)
+      try store.encode(7, forKey: "coded", with: TextCoder.shared)
+      try store.encode(Session(user: "blob", isAdmin: true), intoKeysUnder: "session")
+      store.set("kept", forKey: "kept", expiry: .never)
+      return store.count
+    }
+    #expect(count == 10)
 
     try await Task.sleep(for: Self.expiredAfter)
 
@@ -258,10 +276,11 @@ private struct Session: Codable, Equatable {
   @Test func `Disabling Expiry Keeps What Has Not Expired For Good`() async throws {
     let store = try self.makeStore()
     store.set("blob", forKey: "username")
-    store.set("123456", forKey: "otp", expiry: .after(.seconds(1)))
-    #expect(store.isExpiryEnabled)
-
-    try store.disableExpiry()
+    try withinOneSecond {
+      store.set("123456", forKey: "otp", expiry: .after(.seconds(1)))
+      #expect(store.isExpiryEnabled)
+      try store.disableExpiry()
+    }
 
     #expect(!store.isExpiryEnabled)
     try await Task.sleep(for: Self.expiredAfter)
@@ -369,10 +388,13 @@ private struct Session: Codable, Equatable {
     @Test func `A Value Expires At A Date`() async throws {
       let store = try self.makeStore()
 
-      store.set("soon", forKey: "soon", expiry: .at(Date().addingTimeInterval(1)))
-      store.set("later", forKey: "later", expiry: .at(Date().addingTimeInterval(3_600)))
-      store.set("past", forKey: "past", expiry: .at(.distantPast))
-      #expect(Set(store.keys) == ["soon", "later", "past"])
+      let stored = withinOneSecond {
+        store.set("soon", forKey: "soon", expiry: .at(Date().addingTimeInterval(1)))
+        store.set("later", forKey: "later", expiry: .at(Date().addingTimeInterval(3_600)))
+        store.set("past", forKey: "past", expiry: .at(.distantPast))
+        return Set(store.keys)
+      }
+      #expect(stored == ["soon", "later", "past"])
 
       try await Task.sleep(for: .seconds(3.1))
 
