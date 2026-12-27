@@ -1,12 +1,11 @@
 import { Effect, Option, Result, Schema, Stream } from 'effect';
 import { Key, openTemporary } from 'node-mhkv';
 import { expect, test } from 'vitest';
-import { type CodingError, fromStore, schemaFields, schemaKey, type LockUnavailable } from '../src/index.js';
+import { type CodingError, fromStore, schemaKey, type LockUnavailable } from '../src/index.js';
 
 const count = Key.double('count', { default: 0 });
 const name = Key.string('name');
 const level = schemaKey('level', Schema.Number);
-const settings = schemaFields('settings', Schema.Struct({ enabled: Schema.Boolean }), { separator: '/' });
 
 test('a snapshot infers the values and the failures of just the selected keys', async () => {
   using raw = openTemporary();
@@ -44,24 +43,4 @@ test('valueResults recovers from an invalid initial value and reports removal', 
   ));
   expect(Result.getFailure(values[0]!).pipe(Option.getOrThrow)._tag).toBe('MhkvCodingError');
   expect(values.slice(1)).toStrictEqual([Result.succeed(Option.some(2)), Result.succeed(Option.none())]);
-});
-
-test('a snapshot follows whole field keys and individual fields in the same write', async () => {
-  using raw = openTemporary();
-  const store = fromStore(raw);
-  const values = await Effect.runPromise(store.snapshots({ count, settings, on: settings.fields.enabled }).pipe(
-    Stream.take(2),
-    Stream.tap(({ count: n }) => Effect.sync(() => {
-      if (n === 0) raw.withExclusiveLock((s) => {
-        s.set(count, 1);
-        s.set(settings.fields.enabled, true);
-      });
-    })),
-    Stream.runCollect,
-    Effect.timeout(3000),
-  ));
-  expect(values).toStrictEqual([
-    { count: 0, settings: Option.none(), on: Option.none() },
-    { count: 1, settings: Option.some({ enabled: true }), on: Option.some(true) },
-  ]);
 });

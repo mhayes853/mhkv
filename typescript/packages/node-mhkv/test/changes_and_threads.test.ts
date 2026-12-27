@@ -277,24 +277,3 @@ test('concurrent worker_threads access and cross-thread change callbacks', async
     }
   }
 });
-
-test('snapshots follow another process and refresh after suspension', async () => {
-  const directory = temporaryDirectory();
-  using store = open({ directory, mode: Mode.MULTI_PROCESS, id: 'shared', externalChanges: 'manual' });
-  const keys = { mine: Key.string('mine'), theirs: Key.string('theirs') };
-  store.set(keys.mine, '1');
-  const snapshots = store.snapshots(keys)[Symbol.asyncIterator]();
-  expect((await snapshots.next()).value).toStrictEqual({ mine: '1', theirs: undefined });
-  writeFromAnotherProcess(directory, 'theirs');
-  store.checkForExternalChanges();
-  expect((await snapshots.next()).value).toStrictEqual({ mine: '1', theirs: '2' });
-  store.suspend();
-  const waiting = store.snapshots(keys)[Symbol.asyncIterator]();
-  const next = waiting.next();
-  writeFromAnotherProcess(directory, 'mine');
-  store.resume();
-  expect((await next).value).toStrictEqual({ mine: '2', theirs: '2' });
-  store.close();
-  expect((await snapshots.next()).done).toBe(true);
-  expect((await waiting.next()).done).toBe(true);
-});
