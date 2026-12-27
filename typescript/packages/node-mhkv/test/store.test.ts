@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import { expect, test } from 'vitest';
 import {
   createMMKV,
   deleteMMKV,
@@ -27,54 +26,54 @@ test('primitive types, missing vs zero/empty, and large buffer retry', () => {
   using store = openTemporary();
 
   // Missing keys return undefined.
-  assert.equal(store.getBoolean('missing'), undefined);
-  assert.equal(store.getInt32('missing'), undefined);
-  assert.equal(store.getUint32('missing'), undefined);
-  assert.equal(store.getInt64('missing'), undefined);
-  assert.equal(store.getUint64('missing'), undefined);
-  assert.equal(store.getFloat('missing'), undefined);
-  assert.equal(store.getDouble('missing'), undefined);
-  assert.equal(store.getString('missing'), undefined);
-  assert.equal(store.getBytes('missing'), undefined);
-  assert.equal(store.getBuffer('missing'), undefined);
-  assert.equal(store.getStrings('missing'), undefined);
-  assert.equal(store.valueSize('missing'), undefined);
+  expect(store.getBoolean('missing')).toBeUndefined();
+  expect(store.getInt32('missing')).toBeUndefined();
+  expect(store.getUint32('missing')).toBeUndefined();
+  expect(store.getInt64('missing')).toBeUndefined();
+  expect(store.getUint64('missing')).toBeUndefined();
+  expect(store.getFloat('missing')).toBeUndefined();
+  expect(store.getDouble('missing')).toBeUndefined();
+  expect(store.getString('missing')).toBeUndefined();
+  expect(store.getBytes('missing')).toBeUndefined();
+  expect(store.getBuffer('missing')).toBeUndefined();
+  expect(store.getStrings('missing')).toBeUndefined();
+  expect(store.valueSize('missing')).toBeUndefined();
 
   // Zero/empty/false values are distinct from missing.
-  assert.equal(store.setBoolean('false', false), true);
-  assert.equal(store.setBoolean('true', true), true);
-  assert.equal(store.setInt32('i32_zero', 0), true);
-  assert.equal(store.setInt32('i32_min', -2147483648), true);
-  assert.equal(store.setUint32('u32_max', 4294967295), true);
-  assert.equal(store.setInt64('i64_min', -9223372036854775808n), true);
-  assert.equal(store.setUint64('u64_max', 18446744073709551615n), true);
-  assert.equal(store.setFloat('f32', 1.5), true);
-  assert.equal(store.setDouble('f64', Math.PI), true);
-  assert.equal(store.setString('empty', ''), true);
-  assert.equal(store.setString('utf8', 'blob ✓ 日本語 👋'), true);
-  assert.equal(store.setBytes('empty_bytes', new Uint8Array(0)), true);
-  assert.equal(store.setBytes('bytes', new Uint8Array([0, 1, 2, 254, 255])), true);
-  assert.equal(store.setStrings('empty_list', []), true);
-  assert.equal(store.setStrings('strings', ['a', '', 'ç', '日本語']), true);
+  expect(store.setBoolean('false', false)).toBe(true);
+  expect(store.setBoolean('true', true)).toBe(true);
+  expect(store.setInt32('i32_zero', 0)).toBe(true);
+  expect(store.setInt32('i32_min', -2147483648)).toBe(true);
+  expect(store.setUint32('u32_max', 4294967295)).toBe(true);
+  expect(store.setInt64('i64_min', -9223372036854775808n)).toBe(true);
+  expect(store.setUint64('u64_max', 18446744073709551615n)).toBe(true);
+  expect(store.setFloat('f32', 1.5)).toBe(true);
+  expect(store.setDouble('f64', Math.PI)).toBe(true);
+  expect(store.setString('empty', '')).toBe(true);
+  expect(store.setString('utf8', 'blob ✓ 日本語 👋')).toBe(true);
+  expect(store.setBytes('empty_bytes', new Uint8Array(0))).toBe(true);
+  expect(store.setBytes('bytes', new Uint8Array([0, 1, 2, 254, 255]))).toBe(true);
+  expect(store.setStrings('empty_list', [])).toBe(true);
+  expect(store.setStrings('strings', ['a', '', 'ç', '日本語'])).toBe(true);
 
-  assert.equal(store.getBoolean('false'), false);
-  assert.equal(store.getBoolean('true'), true);
-  assert.equal(store.getInt32('i32_zero'), 0);
-  assert.equal(store.getInt32('i32_min'), -2147483648);
-  assert.equal(store.getUint32('u32_max'), 4294967295);
-  assert.equal(store.getInt64('i64_min'), -9223372036854775808n);
-  assert.equal(store.getUint64('u64_max'), 18446744073709551615n);
-  assert.equal(store.getFloat('f32'), 1.5);
-  assert.equal(store.getDouble('f64'), Math.PI);
-  assert.equal(store.getNumber('f64'), Math.PI);
-  assert.equal(store.getString('empty'), '');
-  assert.equal(store.getString('utf8'), 'blob ✓ 日本語 👋');
-  assert.deepEqual(store.getBytes('empty_bytes'), new Uint8Array(0));
-  assert.deepEqual(store.getBytes('bytes'), new Uint8Array([0, 1, 2, 254, 255]));
-  assert.deepEqual(new Uint8Array(store.getBuffer('bytes')!), new Uint8Array([0, 1, 2, 254, 255]));
-  assert.equal(store.valueSize('bytes'), 5);
-  assert.deepEqual(store.getStrings('empty_list'), []);
-  assert.deepEqual(store.getStrings('strings'), ['a', '', 'ç', '日本語']);
+  expect(store.getBoolean('false')).toBe(false);
+  expect(store.getBoolean('true')).toBe(true);
+  expect(store.getInt32('i32_zero')).toBe(0);
+  expect(store.getInt32('i32_min')).toBe(-2147483648);
+  expect(store.getUint32('u32_max')).toBe(4294967295);
+  expect(store.getInt64('i64_min')).toBe(-9223372036854775808n);
+  expect(store.getUint64('u64_max')).toBe(18446744073709551615n);
+  expect(store.getFloat('f32')).toBe(1.5);
+  expect(store.getDouble('f64')).toBe(Math.PI);
+  expect(store.getNumber('f64')).toBe(Math.PI);
+  expect(store.getString('empty')).toBe('');
+  expect(store.getString('utf8')).toBe('blob ✓ 日本語 👋');
+  expect(store.getBytes('empty_bytes')).toStrictEqual(new Uint8Array(0));
+  expect(store.getBytes('bytes')).toStrictEqual(new Uint8Array([0, 1, 2, 254, 255]));
+  expect(new Uint8Array(store.getBuffer('bytes')!)).toStrictEqual(new Uint8Array([0, 1, 2, 254, 255]));
+  expect(store.valueSize('bytes')).toBe(5);
+  expect(store.getStrings('empty_list')).toStrictEqual([]);
+  expect(store.getStrings('strings')).toStrictEqual(['a', '', 'ç', '日本語']);
 
   // Large string/bytes/list exercise the variable-size buffer retry loop (> stack buffer).
   const bigStr = 'x'.repeat(128 * 1024);
@@ -82,13 +81,13 @@ test('primitive types, missing vs zero/empty, and large buffer retry', () => {
   bigBytes.fill(0xab);
   const bigList = Array.from({ length: 200 }, (_, i) => `item-${i}-${'z'.repeat(30)}`);
 
-  assert.equal(store.setString('big_str', bigStr), true);
-  assert.equal(store.setBytes('big_bytes', bigBytes), true);
-  assert.equal(store.setStrings('big_list', bigList), true);
+  expect(store.setString('big_str', bigStr)).toBe(true);
+  expect(store.setBytes('big_bytes', bigBytes)).toBe(true);
+  expect(store.setStrings('big_list', bigList)).toBe(true);
 
-  assert.equal(store.getString('big_str'), bigStr);
-  assert.deepEqual(store.getBytes('big_bytes'), bigBytes);
-  assert.deepEqual(store.getStrings('big_list'), bigList);
+  expect(store.getString('big_str')).toBe(bigStr);
+  expect(store.getBytes('big_bytes')).toStrictEqual(bigBytes);
+  expect(store.getStrings('big_list')).toStrictEqual(bigList);
 });
 
 test('typed keys, JSON convenience keys, Standard Schema, and atomic update', () => {
@@ -121,26 +120,26 @@ test('typed keys, JSON convenience keys, Standard Schema, and atomic update', ()
     default: { theme: 'light', fontSize: 16 },
   });
 
-  assert.equal(store.get(username), undefined);
-  assert.equal(store.get(volume), 0.5);
-  assert.deepEqual(store.get(prefs), { theme: 'light', fontSize: 16 });
+  expect(store.get(username)).toBeUndefined();
+  expect(store.get(volume)).toBe(0.5);
+  expect(store.get(prefs)).toStrictEqual({ theme: 'light', fontSize: 16 });
 
-  assert.equal(store.set(username, 'alice'), true);
-  assert.equal(store.set(prefs, { theme: 'dark', fontSize: 18 }), true);
-  assert.equal(store.update(counter, (c) => c + 10n), true);
-  assert.equal(store.update(counter, (c) => c + 5n), true);
+  expect(store.set(username, 'alice')).toBe(true);
+  expect(store.set(prefs, { theme: 'dark', fontSize: 18 })).toBe(true);
+  expect(store.update(counter, (c) => c + 10n)).toBe(true);
+  expect(store.update(counter, (c) => c + 5n)).toBe(true);
 
-  assert.equal(store.get(username), 'alice');
-  assert.equal(store.get(counter), 15n);
-  assert.deepEqual(store.get(prefs), { theme: 'dark', fontSize: 18 });
+  expect(store.get(username)).toBe('alice');
+  expect(store.get(counter)).toBe(15n);
+  expect(store.get(prefs)).toStrictEqual({ theme: 'dark', fontSize: 18 });
 
   // Returning undefined from update removes the key.
-  assert.equal(store.update(username, () => undefined), true);
-  assert.equal(store.contains(username), false);
+  expect(store.update(username, () => undefined)).toBe(true);
+  expect(store.contains(username)).toBe(false);
 
   // One-off setJSON / getJSON.
-  assert.equal(store.setJSON('meta', { ok: true, n: 3 }), true);
-  assert.deepEqual(store.getJSON('meta'), { ok: true, n: 3 });
+  expect(store.setJSON('meta', { ok: true, n: 3 })).toBe(true);
+  expect(store.getJSON('meta')).toStrictEqual({ ok: true, n: 3 });
 });
 
 test('keys, prefix operations, removal, importAll, and iteration', () => {
@@ -152,29 +151,26 @@ test('keys, prefix operations, removal, importAll, and iteration', () => {
   store.setString('user/name', 'bob');
   store.setString('user/email', 'bob@example.com');
 
-  assert.equal(store.count, 6);
-  assert.equal(store.keys.size, 6);
-  assert.equal([...store].length, 6);
-  assert.deepEqual(
-    store.keysUnder('settings').sort(),
-    ['settings', 'settings.fontSize', 'settings.theme'],
-  );
-  assert.deepEqual(store.keysUnder('user', '/').sort(), ['user/email', 'user/name']);
+  expect(store.count).toBe(6);
+  expect(store.keys.size).toBe(6);
+  expect([...store].length).toBe(6);
+  expect(store.keysUnder('settings').sort()).toStrictEqual(['settings', 'settings.fontSize', 'settings.theme']);
+  expect(store.keysUnder('user', '/').sort()).toStrictEqual(['user/email', 'user/name']);
 
   store.removeUnder('settings');
-  assert.equal(store.contains('settings.theme'), false);
-  assert.equal(store.contains('settingsOther'), true);
+  expect(store.contains('settings.theme')).toBe(false);
+  expect(store.contains('settingsOther')).toBe(true);
 
   store.removeMany(['user/name', 'user/email']);
-  assert.equal(store.count, 1);
+  expect(store.count).toBe(1);
 
   using dst = openTemporary();
-  assert.equal(dst.importAll(store), 1);
-  assert.equal(dst.getString('settingsOther'), 'keep');
+  expect(dst.importAll(store)).toBe(1);
+  expect(dst.getString('settingsOther')).toBe('keep');
 
-  assert.equal(store.remove('nonexistent'), false);
-  assert.equal(store.remove('settingsOther'), true);
-  assert.equal(store.count, 0);
+  expect(store.remove('nonexistent')).toBe(false);
+  expect(store.remove('settingsOther')).toBe(true);
+  expect(store.count).toBe(0);
 });
 
 test('all handles must agree on readOnly until close', () => {
@@ -182,24 +178,18 @@ test('all handles must agree on readOnly until close', () => {
   try {
     const options = { directory, mode: Mode.SINGLE_PROCESS };
     using writer = open(options);
-    assert.equal(writer.setString('key', 'original'), true);
-    assert.throws(
-      () => open({ ...options, readOnly: true }),
-      (e: unknown) => e instanceof MMKVError && e.code === 'open-failed',
-    );
-    assert.equal(writer.isReadOnly, false);
-    assert.equal(writer.setString('key', 'updated'), true);
+    expect(writer.setString('key', 'original')).toBe(true);
+    expect(() => open({ ...options, readOnly: true })).toThrow(expect.objectContaining({ code: 'open-failed' }));
+    expect(writer.isReadOnly).toBe(false);
+    expect(writer.setString('key', 'updated')).toBe(true);
     writer.close();
 
     using reader = open({ ...options, readOnly: true });
-    assert.throws(
-      () => createMMKV({ path: directory }),
-      (e: unknown) => e instanceof MMKVError && e.code === 'open-failed',
-    );
+    expect(() => createMMKV({ path: directory })).toThrow(expect.objectContaining({ code: 'open-failed' }));
     using second = createMMKV({ path: directory, readOnly: true });
-    assert.equal(second.isReadOnly, true);
-    assert.equal(second.setString('key', 'rejected'), false);
-    assert.equal(reader.getString('key'), 'updated');
+    expect(second.isReadOnly).toBe(true);
+    expect(second.setString('key', 'rejected')).toBe(false);
+    expect(reader.getString('key')).toBe('updated');
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
@@ -209,31 +199,25 @@ test('writes report failure as false without throwing', () => {
   const dir = makeTempDir();
   try {
     const writable = open({ directory: dir, mode: Mode.SINGLE_PROCESS, id: 'limits', itemSizeLimit: 32 });
-    assert.equal(writable.setString('', 'empty-key-rejected'), false);
-    assert.equal(writable.setString('big', 'x'.repeat(256)), false);
-    assert.equal(writable.setString('nan-exp', 'v', { expiry: Expiry.after(Number.NaN) }), false);
-    assert.equal(writable.setString('ok', 'hi'), true);
+    expect(writable.setString('', 'empty-key-rejected')).toBe(false);
+    expect(writable.setString('big', 'x'.repeat(256))).toBe(false);
+    expect(writable.setString('nan-exp', 'v', { expiry: Expiry.after(Number.NaN) })).toBe(false);
+    expect(writable.setString('ok', 'hi')).toBe(true);
     writable.close();
 
     // Closed store: reads return undefined, writes return false, status ops throw store-is-closed.
-    assert.equal(writable.isClosed, true);
-    assert.equal(writable.getString('ok'), undefined);
-    assert.equal(writable.setString('ok', 'nope'), false);
-    assert.throws(
-      () => writable.disableExpiry(),
-      (e: unknown) => e instanceof MMKVError && e.code === 'store-is-closed',
-    );
+    expect(writable.isClosed).toBe(true);
+    expect(writable.getString('ok')).toBeUndefined();
+    expect(writable.setString('ok', 'nope')).toBe(false);
+    expect(() => writable.disableExpiry()).toThrow(expect.objectContaining({ code: 'store-is-closed' }));
     writable.close(); // idempotent
 
     // Read-only store rejects writes without throwing.
     using ro = open({ directory: dir, mode: Mode.SINGLE_PROCESS, id: 'limits', readOnly: true });
-    assert.equal(ro.isReadOnly, true);
-    assert.equal(ro.getString('ok'), 'hi');
-    assert.equal(ro.setString('ok', 'modified'), false);
-    assert.throws(
-      () => ro.rekey({ cipher: 'aes128', key: 'secret' }),
-      (e: unknown) => e instanceof MMKVError && e.code === 'rekey-failed',
-    );
+    expect(ro.isReadOnly).toBe(true);
+    expect(ro.getString('ok')).toBe('hi');
+    expect(ro.setString('ok', 'modified')).toBe(false);
+    expect(() => ro.rekey({ cipher: 'aes128', key: 'secret' })).toThrow(expect.objectContaining({ code: 'rekey-failed' }));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -249,38 +233,38 @@ test('expiry, disableExpiry, maintenance, encryption, and rekey', async () => {
       encryption: { cipher: 'aes256', key: 'secret-key-1' },
       compareBeforeSet: true,
     });
-    assert.equal(store.isEncrypted, true);
-    assert.equal(store.isExpiryEnabled, false);
+    expect(store.isEncrypted).toBe(true);
+    expect(store.isExpiryEnabled).toBe(false);
 
-    assert.equal(store.setString('temp', 'soon', { expiry: Expiry.after(1) }), true);
-    assert.equal(store.setString('perm', 'stay', { expiry: Expiry.never() }), true);
-    assert.equal(store.isExpiryEnabled, true);
-    assert.equal(store.getString('temp'), 'soon');
+    expect(store.setString('temp', 'soon', { expiry: Expiry.after(1) })).toBe(true);
+    expect(store.setString('perm', 'stay', { expiry: Expiry.never() })).toBe(true);
+    expect(store.isExpiryEnabled).toBe(true);
+    expect(store.getString('temp')).toBe('soon');
 
     await new Promise((r) => setTimeout(r, 1200));
-    assert.equal(store.getString('temp'), undefined);
-    assert.equal(store.getString('perm'), 'stay');
+    expect(store.getString('temp')).toBeUndefined();
+    expect(store.getString('perm')).toBe('stay');
 
     store.disableExpiry();
-    assert.equal(store.isExpiryEnabled, false);
-    assert.equal(store.getString('perm'), 'stay');
+    expect(store.isExpiryEnabled).toBe(false);
+    expect(store.getString('perm')).toBe('stay');
 
     // Maintenance
-    assert.ok(store.byteSize > 0);
-    assert.ok(store.usedByteSize > 0);
-    assert.equal(store.size, store.byteSize);
+    expect(store.byteSize).toBeGreaterThan(0);
+    expect(store.usedByteSize).toBeGreaterThan(0);
+    expect(store.size).toBe(store.byteSize);
     store.trim();
     store.sync();
     store.releaseMemory();
-    assert.equal(store.getString('perm'), 'stay');
+    expect(store.getString('perm')).toBe('stay');
 
     // Rekey to AES-128 then none
     store.rekey({ cipher: 'aes128', key: 'new-key' });
-    assert.equal(store.isEncrypted, true);
-    assert.equal(store.getString('perm'), 'stay');
+    expect(store.isEncrypted).toBe(true);
+    expect(store.getString('perm')).toBe('stay');
     store.rekey({ cipher: 'none' });
-    assert.equal(store.isEncrypted, false);
-    assert.equal(store.getString('perm'), 'stay');
+    expect(store.isEncrypted).toBe(false);
+    expect(store.getString('perm')).toBe('stay');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -294,19 +278,19 @@ test('an idle store reclaims space only when it was asked to', async () => {
   const size = idle.byteSize;
   for (const store of [idle, onDemand]) {
     for (let byte = 0; byte < 5; byte++) {
-      assert.equal(store.setBytes('key', new Uint8Array(Math.floor(size / 6)).fill(byte)), true);
+      expect(store.setBytes('key', new Uint8Array(Math.floor(size / 6)).fill(byte))).toBe(true);
     }
-    assert.ok(store.usedByteSize > size / 2);
+    expect(store.usedByteSize).toBeGreaterThan(size / 2);
   }
 
   const limit = Date.now() + 10_000;
   while (idle.usedByteSize > size / 2 && Date.now() < limit) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  assert.ok(idle.usedByteSize < size / 2);
-  assert.equal(idle.byteSize, size);
-  assert.deepEqual(idle.getBytes('key'), new Uint8Array(Math.floor(size / 6)).fill(4));
-  assert.ok(onDemand.usedByteSize > size / 2);
+  expect(idle.usedByteSize).toBeLessThan(size / 2);
+  expect(idle.byteSize).toBe(size);
+  expect(idle.getBytes('key')).toStrictEqual(new Uint8Array(Math.floor(size / 6)).fill(4));
+  expect(onDemand.usedByteSize).toBeGreaterThan(size / 2);
 });
 
 test('an invalid externalChanges or compaction fails the open', () => {
@@ -320,14 +304,10 @@ test('an invalid externalChanges or compaction fails the open', () => {
     { compaction: 'sometimes' as never },
   ];
   for (const options of invalid) {
-    assert.throws(
-      () => openTemporary({ mode: Mode.MULTI_PROCESS, ...options }),
-      (err: unknown) => err instanceof MMKVError && err.code === 'invalid-argument',
-      JSON.stringify(options),
-    );
+    expect(() => openTemporary({ mode: Mode.MULTI_PROCESS, ...options }), JSON.stringify(options)).toThrow(expect.objectContaining({ code: 'invalid-argument' }));
   }
   using store = openTemporary({ compaction: 'opportunistic', externalChanges: 'default' });
-  assert.equal(store.setString('name', 'blob'), true);
+  expect(store.setString('name', 'blob')).toBe(true);
 });
 
 test('directories, backups, restore, and status errors', () => {
@@ -337,95 +317,68 @@ test('directories, backups, restore, and status errors', () => {
     const dir = directory(dirPath);
     const backup = directory(backupPath);
 
-    assert.equal(dir.containsStore('s1'), false);
+    expect(dir.containsStore('s1')).toBe(false);
 
     const s1 = open({ directory: dirPath, mode: Mode.SINGLE_PROCESS, id: 's1' });
     s1.setString('k', 'v1');
-    assert.equal(dir.containsStore('s1'), true);
-    assert.equal(dir.isStoreValid('s1'), true);
+    expect(dir.containsStore('s1')).toBe(true);
+    expect(dir.isStoreValid('s1')).toBe(true);
 
     // Cannot remove open store.
-    assert.throws(
-      () => dir.removeStore('s1'),
-      (e: unknown) => e instanceof MMKVError && e.code === 'store-is-open',
-    );
-    assert.throws(
-      () => dir.removeAllStores(),
-      (e: unknown) => e instanceof MMKVError && e.code === 'stores-are-open',
-    );
+    expect(() => dir.removeStore('s1')).toThrow(expect.objectContaining({ code: 'store-is-open' }));
+    expect(() => dir.removeAllStores()).toThrow(expect.objectContaining({ code: 'stores-are-open' }));
 
     // Backup to same directory fails.
-    assert.throws(
-      () => s1.backUp(dir),
-      (e: unknown) => e instanceof MMKVError && e.code === 'backup-is-store-directory',
-    );
+    expect(() => s1.backUp(dir)).toThrow(expect.objectContaining({ code: 'backup-is-store-directory' }));
 
     // Backup and restore on open store.
     s1.backUp(backup);
-    assert.equal(backup.containsStore('s1'), true);
+    expect(backup.containsStore('s1')).toBe(true);
     s1.setString('k', 'v2');
-    assert.equal(s1.restore(backup), true);
-    assert.equal(s1.getString('k'), 'v1');
+    expect(s1.restore(backup)).toBe(true);
+    expect(s1.getString('k')).toBe('v1');
 
     // Close and use directory-level operations.
     s1.close();
-    assert.equal(dir.backUpStore('s1', backup), true);
-    assert.equal(dir.removeStore('s1'), true);
-    assert.equal(dir.containsStore('s1'), false);
-    assert.equal(dir.restoreStore('s1', backup), true);
-    assert.equal(dir.containsStore('s1'), true);
+    expect(dir.backUpStore('s1', backup)).toBe(true);
+    expect(dir.removeStore('s1')).toBe(true);
+    expect(dir.containsStore('s1')).toBe(false);
+    expect(dir.restoreStore('s1', backup)).toBe(true);
+    expect(dir.containsStore('s1')).toBe(true);
 
-    assert.equal(dir.backUpAllStores(backup), 1);
-    assert.equal(dir.removeAllStores(), 1);
-    assert.equal(dir.restoreAllStores(backup), 1);
+    expect(dir.backUpAllStores(backup)).toBe(1);
+    expect(dir.removeAllStores()).toBe(1);
+    expect(dir.restoreAllStores(backup)).toBe(1);
 
     // Corrupt a payload byte (MMKV checksums only the used prefix, not trailing page padding).
     const backupFile = path.join(backupPath, 's1');
     const data = fs.readFileSync(backupFile);
     data[5] = (data[5]! ^ 0xff) & 0xff;
     fs.writeFileSync(backupFile, data);
-    assert.equal(backup.isStoreValid('s1'), false);
-    assert.throws(
-      () => dir.restoreStore('s1', backup),
-      (e: unknown) => e instanceof MMKVError && e.code === 'backup-invalid',
-    );
+    expect(backup.isStoreValid('s1')).toBe(false);
+    expect(() => dir.restoreStore('s1', backup)).toThrow(expect.objectContaining({ code: 'backup-invalid' }));
 
     // Invalid encryption key & empty id/directory errors.
-    assert.throws(
-      () => open({ directory: '', mode: Mode.SINGLE_PROCESS }),
-      (e: unknown) => e instanceof MMKVError && e.code === 'open-failed',
-    );
-    assert.throws(
-      () =>
+    expect(() => open({ directory: '', mode: Mode.SINGLE_PROCESS })).toThrow(expect.objectContaining({ code: 'open-failed' }));
+    expect(() =>
         open({
           directory: dirPath,
           mode: Mode.SINGLE_PROCESS,
           id: 'badkey',
           encryption: { cipher: 'aes128', key: '' },
-        }),
-      (e: unknown) => e instanceof MMKVError && e.code === 'invalid-encryption-key',
-    );
+        })).toThrow(expect.objectContaining({ code: 'invalid-encryption-key' }));
     const closed = open({ directory: dirPath, mode: Mode.SINGLE_PROCESS, id: 'closed' });
     closed.close();
-    assert.throws(
-      () => closed.sync(),
-      (e: unknown) => e instanceof MMKVError && e.code === 'store-is-closed',
-    );
-    assert.throws(
-      () => open({ directory: dirPath, mode: 'invalid' as Mode }),
-      (e: unknown) => e instanceof MMKVError && e.code === 'invalid-argument',
-    );
+    expect(() => closed.sync()).toThrow(expect.objectContaining({ code: 'store-is-closed' }));
+    expect(() => open({ directory: dirPath, mode: 'invalid' as Mode })).toThrow(expect.objectContaining({ code: 'invalid-argument' }));
 
     // Suspended store status error.
     using mp = open({ directory: dirPath, mode: Mode.MULTI_PROCESS, id: 'mp' });
     mp.suspend();
-    assert.equal(mp.isSuspended, true);
-    assert.throws(
-      () => mp.backUp(backup),
-      (e: unknown) => e instanceof MMKVError && e.code === 'store-is-suspended',
-    );
+    expect(mp.isSuspended).toBe(true);
+    expect(() => mp.backUp(backup)).toThrow(expect.objectContaining({ code: 'store-is-suspended' }));
     mp.resume();
-    assert.equal(mp.isSuspended, false);
+    expect(mp.isSuspended).toBe(false);
   } finally {
     fs.rmSync(dirPath, { recursive: true, force: true });
     fs.rmSync(backupPath, { recursive: true, force: true });
@@ -454,14 +407,14 @@ test('a store does not open with another key than its own', () => {
         open({ ...config, encryption: { cipher: 'aes128', key: 'wrong-key' } }).close();
         return false;
       } catch (e) {
-        assert.ok(e instanceof MMKVError && e.code === 'wrong-encryption-key', String(e));
+        expect(e instanceof MMKVError && e.code === 'wrong-encryption-key', String(e)).toBeTruthy();
       }
-      assert.deepEqual(failures, [`${id}:wrong-encryption-key`]);
+      expect(failures).toStrictEqual([`${id}:wrong-encryption-key`]);
       using reopened = open(config);
-      assert.equal(reopened.getString('k'), 'v');
+      expect(reopened.getString('k')).toBe('v');
       return true;
     };
-    assert.ok(['1', '2', '3', '4', '5'].some(refuses), 'Every store opened with the wrong key');
+    expect(['1', '2', '3', '4', '5'].some(refuses), 'Every store opened with the wrong key').toBeTruthy();
   } finally {
     sub.cancel();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -481,34 +434,28 @@ test('exclusive lock batches notifications, propagates errors, and forbids close
       s2.setString('c', '3');
       return 42;
     });
-    assert.deepEqual(inner, { locked: true, value: 42 });
-    assert.equal(batches.length, 0); // deferred until outermost lock exits
+    expect(inner).toStrictEqual({ locked: true, value: 42 });
+    expect(batches.length).toBe(0); // deferred until outermost lock exits
     return 'done';
   });
 
-  assert.deepEqual(res, { locked: true, value: 'done' });
-  assert.deepEqual(batches, [['a', 'b', 'c']]);
+  expect(res).toStrictEqual({ locked: true, value: 'done' });
+  expect(batches).toStrictEqual([['a', 'b', 'c']]);
 
   // Error inside locked block propagates cleanly and releases lock.
-  assert.throws(
-    () =>
+  expect(() =>
       store.withExclusiveLock(() => {
         throw new Error('boom inside lock');
-      }),
-    /boom inside lock/,
-  );
+      })).toThrow(/boom inside lock/);
   // Store remains usable afterwards.
-  assert.equal(store.setString('after', 'ok'), true);
+  expect(store.setString('after', 'ok')).toBe(true);
 
   // Closing inside lock throws without touching C.
-  assert.throws(
-    () =>
+  expect(() =>
       store.withExclusiveLock((s) => {
         s.close();
-      }),
-    (e: unknown) => e instanceof MMKVError && e.code === 'invalid-argument',
-  );
-  assert.equal(store.isClosed, false);
+      })).toThrow(expect.objectContaining({ code: 'invalid-argument' }));
+  expect(store.isClosed).toBe(false);
 
   sub.cancel();
 });
@@ -517,9 +464,9 @@ test('react-native-mmkv v4 drop-in compatibility surface', () => {
   const dir = makeTempDir('mhkv-rn-compat-');
   try {
     const mmkv = createMMKV({ id: 'compat', path: dir, encryptionKey: 'my-key' });
-    assert.equal(mmkv.id, 'compat');
-    assert.equal(mmkv.isEncrypted, true);
-    assert.equal(existsMMKV('compat', dir), true);
+    expect(mmkv.id).toBe('compat');
+    expect(mmkv.isEncrypted).toBe(true);
+    expect(existsMMKV('compat', dir)).toBe(true);
 
     const changed: string[] = [];
     const listener = mmkv.addOnValueChangedListener((k) => changed.push(k));
@@ -529,26 +476,26 @@ test('react-native-mmkv v4 drop-in compatibility surface', () => {
     mmkv.set('bool', true);
     mmkv.set('buf', new Uint8Array([9, 8, 7]).buffer);
 
-    assert.equal(mmkv.getString('str'), 'hello');
-    assert.equal(mmkv.getNumber('num'), 42.5);
-    assert.equal(mmkv.getBoolean('bool'), true);
-    assert.deepEqual(Array.from(new Uint8Array(mmkv.getBuffer('buf')!)), [9, 8, 7]);
-    assert.deepEqual(mmkv.getAllKeys().sort(), ['bool', 'buf', 'num', 'str']);
-    assert.deepEqual(changed, ['str', 'num', 'bool', 'buf']);
+    expect(mmkv.getString('str')).toBe('hello');
+    expect(mmkv.getNumber('num')).toBe(42.5);
+    expect(mmkv.getBoolean('bool')).toBe(true);
+    expect(Array.from(new Uint8Array(mmkv.getBuffer('buf')!))).toStrictEqual([9, 8, 7]);
+    expect(mmkv.getAllKeys().sort()).toStrictEqual(['bool', 'buf', 'num', 'str']);
+    expect(changed).toStrictEqual(['str', 'num', 'bool', 'buf']);
 
     mmkv.recrypt('other-key');
-    assert.equal(mmkv.getString('str'), 'hello');
+    expect(mmkv.getString('str')).toBe('hello');
     mmkv.recrypt(undefined);
-    assert.equal(mmkv.isEncrypted, false);
-    assert.equal(mmkv.getString('str'), 'hello');
+    expect(mmkv.isEncrypted).toBe(false);
+    expect(mmkv.getString('str')).toBe('hello');
 
     listener.remove();
     mmkv.clearAll();
-    assert.deepEqual(mmkv.getAllKeys(), []);
+    expect(mmkv.getAllKeys()).toStrictEqual([]);
 
     mmkv.close();
-    assert.equal(deleteMMKV('compat', dir), true);
-    assert.equal(existsMMKV('compat', dir), false);
+    expect(deleteMMKV('compat', dir)).toBe(true);
+    expect(existsMMKV('compat', dir)).toBe(false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -562,7 +509,7 @@ test('logging handler and integrity failure subscription', () => {
 
   try {
     log.minimumLevel = 'info';
-    assert.equal(log.minimumLevel, 'info');
+    expect(log.minimumLevel).toBe('info');
     log.setHandler((msg) => {
       messages.push(`${msg.level}:${msg.text}`);
     });
@@ -585,13 +532,10 @@ test('logging handler and integrity failure subscription', () => {
       id: 'corrupt-me',
       recovery: 'discard',
     });
-    assert.equal(s2.getString('k'), undefined);
+    expect(s2.getString('k')).toBeUndefined();
 
-    assert.ok(messages.length > 0, 'Expected MMKV log messages to be captured');
-    assert.ok(
-      failures.some((f) => f.id === 'corrupt-me' && f.kind === 'checksum'),
-      `Expected checksum integrity failure for corrupt-me, got ${JSON.stringify(failures)}`,
-    );
+    expect(messages.length, 'Expected MMKV log messages to be captured').toBeGreaterThan(0);
+    expect(failures.some((f) => f.id === 'corrupt-me' && f.kind === 'checksum'), `Expected checksum integrity failure for corrupt-me, got ${JSON.stringify(failures)}`).toBeTruthy();
 
     intSub.cancel();
   } finally {

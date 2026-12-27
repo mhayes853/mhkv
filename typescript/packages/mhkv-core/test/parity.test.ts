@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { expect, test } from 'vitest';
 import * as rawMod from '../src/raw.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -67,29 +66,21 @@ test('MHKV_RAW_FUNCTIONS matches every function declared in mhkv.h', () => {
   const missingInTs = headerFunctions.filter((fn) => !tsFunctions.includes(fn));
   const extraInTs = tsFunctions.filter((fn) => !headerFunctions.includes(fn));
 
-  assert.deepEqual(
-    missingInTs,
-    [],
-    `Functions declared in mhkv.h but missing from MHKV_RAW_FUNCTIONS: ${missingInTs.join(', ')}`,
-  );
-  assert.deepEqual(
-    extraInTs,
-    [],
-    `Functions in MHKV_RAW_FUNCTIONS not found in mhkv.h: ${extraInTs.join(', ')}`,
-  );
+  expect(missingInTs, `Functions declared in mhkv.h but missing from MHKV_RAW_FUNCTIONS: ${missingInTs.join(', ')}`).toStrictEqual([]);
+  expect(extraInTs, `Functions in MHKV_RAW_FUNCTIONS not found in mhkv.h: ${extraInTs.join(', ')}`).toStrictEqual([]);
 });
 
 test('raw module exports every MHKV_* constant from mhkv.h with matching value', () => {
   const constants = extractDefinedConstants(headerSource);
-  assert.ok(constants.size > 0, 'Expected MHKV_* constants in mhkv.h');
+  expect(constants.size, 'Expected MHKV_* constants in mhkv.h').toBeGreaterThan(0);
 
   for (const [name, rawLit] of constants) {
-    assert.ok(name in rawMod, `Missing constant ${name} in mhkv-core/raw`);
+    expect(name in rawMod, `Missing constant ${name} in mhkv-core/raw`).toBeTruthy();
     const actual = (rawMod as Record<string, unknown>)[name];
     if (rawLit.endsWith('ULL')) {
-      assert.equal(actual, BigInt(rawLit.slice(0, -3)), `Constant ${name} mismatch`);
+      expect(actual, `Constant ${name} mismatch`).toBe(BigInt(rawLit.slice(0, -3)));
     } else {
-      assert.equal(actual, Number(rawLit), `Constant ${name} mismatch`);
+      expect(actual, `Constant ${name} mismatch`).toBe(Number(rawLit));
     }
   }
 });

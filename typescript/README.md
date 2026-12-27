@@ -17,8 +17,13 @@ and verify `mhkv_abi_version()` on load.
 cd typescript
 npm install
 npm run build
-npm test
+npm test                               # Vitest, in every package
+npm test -- packages/node-mhkv         # One package
+npm run test:coverage
 ```
+
+The tests import the sources of the packages. Those that start a thread or a process of their own
+load the built `node-mhkv` in it, so build first.
 
 Building `node-mhkv` invokes [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh)
 (requiring Swift 6.3+, a C11 compiler, and `zlib1g-dev` on Linux). Set `MHKV_LIB_DIR` to a

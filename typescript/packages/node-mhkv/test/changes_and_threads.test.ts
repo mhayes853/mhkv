@@ -1,15 +1,14 @@
-import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
+import { expect, test } from 'vitest';
 import { Key, Mode, open, openTemporary, type ChangeBatch } from '../src/index.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const indexUrl = new URL('../src/index.js', import.meta.url).href;
+const indexUrl = new URL('../dist/index.js', import.meta.url).href;
 
 function makeTempDir(prefix = 'mhkv-mt-'): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -45,8 +44,8 @@ test('two handles on the same files share changes and listeners', () => {
     });
 
     h2.setString('greeting', 'hello from handle 2');
-    assert.equal(h1.getString('greeting'), 'hello from handle 2');
-    assert.deepEqual(seen, [{ keys: ['greeting'], value: 'hello from handle 2' }]);
+    expect(h1.getString('greeting')).toBe('hello from handle 2');
+    expect(seen).toStrictEqual([{ keys: ['greeting'], value: 'hello from handle 2' }]);
 
     sub.cancel();
     sub.cancel(); // idempotent
@@ -66,7 +65,7 @@ test('subscription cancelled during callback and store closed while listeners at
 
   store.setString('a', '1');
   store.setString('b', '2');
-  assert.equal(calls, 1);
+  expect(calls).toBe(1);
 
   // Close store while callback listener and AsyncIterable are attached.
   const externalEvents: boolean[] = [];
@@ -75,17 +74,17 @@ test('subscription cancelled during callback and store closed while listeners at
   const iter = store.changes()[Symbol.asyncIterator]();
   const valIter = store.values(Key.string('k', { default: 'def' }))[Symbol.asyncIterator]();
   const initial = await valIter.next();
-  assert.deepEqual(initial, { done: false, value: 'def' });
+  expect(initial).toStrictEqual({ done: false, value: 'def' });
 
   store.close();
-  assert.deepEqual(externalEvents, [false]);
+  expect(externalEvents).toStrictEqual([false]);
 
   const closeBatch = await iter.next();
-  assert.equal(closeBatch.done, false);
-  assert.deepEqual(closeBatch.value.keys, []);
-  assert.equal(closeBatch.value.isExternal, false);
-  assert.equal((await iter.next()).done, true);
-  assert.equal((await valIter.next()).done, true);
+  expect(closeBatch.done).toBe(false);
+  expect(closeBatch.value.keys).toStrictEqual([]);
+  expect(closeBatch.value.isExternal).toBe(false);
+  expect((await iter.next()).done).toBe(true);
+  expect((await valIter.next()).done).toBe(true);
 
   sub2.cancel();
 });
@@ -99,16 +98,16 @@ test('changes() keeps a restore that waits with other changes', async () => {
 
     const iter = store.changes()[Symbol.asyncIterator]();
     store.setString('a', 'later');
-    assert.equal(store.restore(backup), true);
+    expect(store.restore(backup)).toBe(true);
     const local = await iter.next();
-    assert.equal(local.value.kind, 'local-keys');
-    assert.deepEqual(local.value.keys, ['a']);
+    expect(local.value.kind).toBe('local-keys');
+    expect(local.value.keys).toStrictEqual(['a']);
     const restored = await iter.next();
-    assert.equal(restored.value.kind, 'whole-store');
-    assert.equal(restored.value.reason, 'restored-from-backup');
-    assert.deepEqual(restored.value.keys, []);
-    assert.equal(restored.value.isExternal, false);
-    assert.equal(restored.value.getString('a'), 'backed up');
+    expect(restored.value.kind).toBe('whole-store');
+    expect(restored.value.reason).toBe('restored-from-backup');
+    expect(restored.value.keys).toStrictEqual([]);
+    expect(restored.value.isExternal).toBe(false);
+    expect(restored.value.getString('a')).toBe('backed up');
   } finally {
     fs.rmSync(backup, { recursive: true, force: true });
   }
@@ -127,8 +126,8 @@ test('a change by another process names its keys without checking for one', asyn
       });
     });
     writeFromAnotherProcess(dir, 'theirs');
-    assert.deepEqual(await heard, { keys: ['theirs'], isExternal: true });
-    assert.equal(store.getString('theirs'), '2');
+    expect(await heard).toStrictEqual({ keys: ['theirs'], isExternal: true });
+    expect(store.getString('theirs')).toBe('2');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -147,9 +146,9 @@ test('a manual store hears of an external change only when it checks', async () 
     using _sub = store.subscribe((batch) => heard.push(summary(batch)));
     writeFromAnotherProcess(dir, 'theirs');
     await sleep(750); // The default interval, three times over.
-    assert.deepEqual(heard, []);
+    expect(heard).toStrictEqual([]);
     store.checkForExternalChanges();
-    assert.deepEqual(heard, ['external-keys:theirs']);
+    expect(heard).toStrictEqual(['external-keys:theirs']);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -173,7 +172,7 @@ test('a store hears of external changes by polling alone, and by notifications',
       writeFromAnotherProcess(dir, 'theirs');
       const limit = Date.now() + 10_000;
       while (heard.length === 0 && Date.now() < limit) await sleep(10);
-      assert.deepEqual(heard, ['external-keys:theirs'], JSON.stringify(externalChanges));
+      expect(heard, JSON.stringify(externalChanges)).toStrictEqual(['external-keys:theirs']);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -196,28 +195,28 @@ test('changes() keeps local and external keys apart, and says why any key may di
     store.setString('b', '2');
 
     const local = (await iter.next()).value;
-    assert.equal(summary(local), 'local-keys:b,a');
-    assert.equal(local.isExternal, false);
+    expect(summary(local)).toBe('local-keys:b,a');
+    expect(local.isExternal).toBe(false);
     const external = (await iter.next()).value;
-    assert.equal(summary(external), 'external-keys:theirs.name');
-    assert.equal(external.isExternal, true);
-    assert.equal(external.hasChangeCandidate('theirs.name'), true);
-    assert.equal(external.hasChangeCandidate('theirs'), false);
-    assert.equal(external.hasChangeCandidatesUnder('theirs'), true);
-    assert.equal(external.hasChangeCandidatesUnder('theirs', { separator: '/' }), false);
+    expect(summary(external)).toBe('external-keys:theirs.name');
+    expect(external.isExternal).toBe(true);
+    expect(external.hasChangeCandidate('theirs.name')).toBe(true);
+    expect(external.hasChangeCandidate('theirs')).toBe(false);
+    expect(external.hasChangeCandidatesUnder('theirs')).toBe(true);
+    expect(external.hasChangeCandidatesUnder('theirs', { separator: '/' })).toBe(false);
 
     store.suspend();
     store.resume();
     const resumed = (await iter.next()).value;
-    assert.equal(summary(resumed), 'resumed');
-    assert.equal(resumed.isExternal, true);
-    assert.equal(resumed.hasChangeCandidate('anything'), true);
+    expect(summary(resumed)).toBe('resumed');
+    expect(resumed.isExternal).toBe(true);
+    expect(resumed.hasChangeCandidate('anything')).toBe(true);
 
     store.close();
     const closed = (await iter.next()).value;
-    assert.equal(summary(closed), 'closed');
-    assert.equal(closed.isExternal, false);
-    assert.equal((await iter.next()).done, true);
+    expect(summary(closed)).toBe('closed');
+    expect(closed.isExternal).toBe(false);
+    expect((await iter.next()).done).toBe(true);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -304,10 +303,10 @@ test('concurrent worker_threads access and cross-thread change callbacks', async
     await Promise.all([...workers, allHeard]);
 
     // Every atomic increment across all 4 threads must be accounted for without lost updates.
-    assert.equal(mainStore.getInt32('shared_counter'), workerCount * perWorker);
+    expect(mainStore.getInt32('shared_counter')).toBe(workerCount * perWorker);
     for (let w = 0; w < workerCount; w++) {
       for (let i = 0; i < perWorker; i++) {
-        assert.equal(mainStore.getInt32(`w${w}.k${i}`), w * 1000 + i);
+        expect(mainStore.getInt32(`w${w}.k${i}`)).toBe(w * 1000 + i);
       }
     }
   } finally {

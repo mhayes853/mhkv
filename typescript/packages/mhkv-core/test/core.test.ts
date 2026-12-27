@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { expect, test } from 'vitest';
 import {
   createMHKV,
   Expiry,
@@ -332,7 +331,7 @@ function createMockRaw(overrides?: Partial<MHKVRaw>): MHKVRaw {
 
 test('createMHKV rejects ABI version mismatch', () => {
   const badRaw = createMockRaw({ mhkv_abi_version: () => MHKV_ABI_VERSION + 99 });
-  assert.throws(() => createMHKV(badRaw), /ABI version mismatch/);
+  expect(() => createMHKV(badRaw)).toThrow(/ABI version mismatch/);
 });
 
 test('typed keys, JSON convenience keys, Standard Schema, and custom coded keys', () => {
@@ -343,20 +342,20 @@ test('typed keys, JSON convenience keys, Standard Schema, and custom coded keys'
   const volKey = Key.double('volume', { default: 0.5 });
   const bigKey = Key.int64('big', { default: 0n });
 
-  assert.equal(store.get(nameKey), undefined);
-  assert.equal(store.get(volKey), 0.5);
-  assert.equal(store.get(bigKey), 0n);
+  expect(store.get(nameKey)).toBeUndefined();
+  expect(store.get(volKey)).toBe(0.5);
+  expect(store.get(bigKey)).toBe(0n);
 
-  assert.equal(store.set(nameKey, 'blob'), true);
-  assert.equal(store.set(volKey, 0.9), true);
-  assert.equal(store.set(bigKey, 9007199254740993n), true);
+  expect(store.set(nameKey, 'blob')).toBe(true);
+  expect(store.set(volKey, 0.9)).toBe(true);
+  expect(store.set(bigKey, 9007199254740993n)).toBe(true);
 
-  assert.equal(store.get(nameKey), 'blob');
-  assert.equal(store.get(volKey), 0.9);
-  assert.equal(store.get(bigKey), 9007199254740993n);
+  expect(store.get(nameKey)).toBe('blob');
+  expect(store.get(volKey)).toBe(0.9);
+  expect(store.get(bigKey)).toBe(9007199254740993n);
 
   // Untyped set rejects bigint to avoid int64/uint64 ambiguity.
-  assert.throws(() => store.set('bad', 12n as never), TypeError);
+  expect(() => store.set('bad', 12n as never)).toThrow(TypeError);
 
   // JSON convenience key with Standard Schema validator.
   type Settings = { fontSize: number; theme: 'light' | 'dark' };
@@ -383,17 +382,17 @@ test('typed keys, JSON convenience keys, Standard Schema, and custom coded keys'
     default: { fontSize: 14, theme: 'light' },
   });
 
-  assert.deepEqual(store.get(settingsKey), { fontSize: 14, theme: 'light' });
+  expect(store.get(settingsKey)).toStrictEqual({ fontSize: 14, theme: 'light' });
   store.set(settingsKey, { fontSize: 18, theme: 'dark' });
-  assert.deepEqual(store.get(settingsKey), { fontSize: 18, theme: 'dark' });
+  expect(store.get(settingsKey)).toStrictEqual({ fontSize: 18, theme: 'dark' });
 
   // Corrupt stored JSON still throws instead of silently returning default.
   store.setString('settings', JSON.stringify({ fontSize: 'bad', theme: 'nope' }));
-  assert.throws(() => store.get(settingsKey), /Schema validation failed/);
+  expect(() => store.get(settingsKey)).toThrow(/Schema validation failed/);
 
   // One-off getJSON / setJSON.
   store.setJSON('oneoff', { a: 1, b: [2, 3] }, { expiry: Expiry.after(10) });
-  assert.deepEqual(store.getJSON('oneoff'), { a: 1, b: [2, 3] });
+  expect(store.getJSON('oneoff')).toStrictEqual({ a: 1, b: [2, 3] });
 
   // Custom binary codec.
   const pairKey = Key.coded('pair', {
@@ -402,7 +401,7 @@ test('typed keys, JSON convenience keys, Standard Schema, and custom coded keys'
     decode: (bytes) => [bytes[0] ?? 0, bytes[1] ?? 0] as [number, number],
   });
   store.set(pairKey, [7, 42]);
-  assert.deepEqual(store.get(pairKey), [7, 42]);
+  expect(store.get(pairKey)).toStrictEqual([7, 42]);
 });
 
 test('withExclusiveLock guards against close, suspend, async callbacks, and unlock mismatch', () => {
@@ -410,26 +409,17 @@ test('withExclusiveLock guards against close, suspend, async callbacks, and unlo
   const store = client.open({ directory: '/tmp/test', mode: Mode.SINGLE_PROCESS });
 
   // Forbid close() and suspend() inside lock.
-  assert.throws(
-    () =>
+  expect(() =>
       store.withExclusiveLock((s) => {
         s.close();
-      }),
-    (err: unknown) => err instanceof MMKVError && err.code === 'invalid-argument',
-  );
-  assert.throws(
-    () =>
+      })).toThrow(expect.objectContaining({ code: 'invalid-argument' }));
+  expect(() =>
       store.withExclusiveLock((s) => {
         s.suspend();
-      }),
-    (err: unknown) => err instanceof MMKVError && err.code === 'invalid-argument',
-  );
+      })).toThrow(expect.objectContaining({ code: 'invalid-argument' }));
 
   // Reject Promise returned at runtime.
-  assert.throws(
-    () => store.withExclusiveLock((async () => 42) as never),
-    /must be synchronous/,
-  );
+  expect(() => store.withExclusiveLock((async () => 42) as never)).toThrow(/must be synchronous/);
 
   // Suspended/closed store returns { locked: false } and skips body.
   store.suspend();
@@ -438,15 +428,15 @@ test('withExclusiveLock guards against close, suspend, async callbacks, and unlo
     ran = true;
     return 1;
   });
-  assert.deepEqual(suspendedRes, { locked: false });
-  assert.equal(ran, false);
+  expect(suspendedRes).toStrictEqual({ locked: false });
+  expect(ran).toBe(false);
 
   // Unlock returning false after lock succeeded must report an error.
   const badUnlockClient = createMHKV(
     createMockRaw({ mhkv_store_unlock_exclusive: () => false }),
   );
   const badStore = badUnlockClient.open({ directory: '/tmp/test2', mode: Mode.SINGLE_PROCESS });
-  assert.throws(() => badStore.withExclusiveLock(() => 'ok'), /unlock_exclusive returned false/);
+  expect(() => badStore.withExclusiveLock(() => 'ok')).toThrow(/unlock_exclusive returned false/);
 });
 
 test('changes() coalesces backpressure and ends on store close', async () => {
@@ -459,17 +449,17 @@ test('changes() coalesces backpressure and ends on store close', async () => {
   store.setString('a', '3');
 
   const first = await iter.next();
-  assert.equal(first.done, false);
-  assert.deepEqual([...first.value.keys].sort(), ['a', 'b']);
+  expect(first.done).toBe(false);
+  expect([...first.value.keys].sort()).toStrictEqual(['a', 'b']);
 
   store.close();
   const closing = await iter.next();
-  assert.equal(closing.done, false);
-  assert.deepEqual(closing.value.keys, []);
-  assert.equal(closing.value.isExternal, false);
+  expect(closing.done).toBe(false);
+  expect(closing.value.keys).toStrictEqual([]);
+  expect(closing.value.isExternal).toBe(false);
 
   const ended = await iter.next();
-  assert.equal(ended.done, true);
+  expect(ended.done).toBe(true);
 });
 
 /** A store whose changes the test makes up, and the function that reports one. */
@@ -518,9 +508,7 @@ test('a batch has a kind, a reason, and change candidates', () => {
   ];
   reasons.forEach(wholeStore);
 
-  assert.deepEqual(
-    heard.map(({ kind, reason, keys, isExternal }) => ({ kind, reason, keys, isExternal })),
-    [
+  expect(heard.map(({ kind, reason, keys, isExternal }) => ({ kind, reason, keys, isExternal }))).toStrictEqual([
       { kind: 'local-keys', reason: undefined, keys: ['user.name', 'other'], isExternal: false },
       { kind: 'external-keys', reason: undefined, keys: ['user/name'], isExternal: true },
       { kind: 'whole-store', reason: 'external-change', keys: [], isExternal: true },
@@ -528,18 +516,17 @@ test('a batch has a kind, a reason, and change candidates', () => {
       { kind: 'whole-store', reason: 'restored-from-backup', keys: [], isExternal: false },
       { kind: 'whole-store', reason: 'closed', keys: [], isExternal: false },
       { kind: 'whole-store', reason: 'external-change', keys: [], isExternal: true },
-    ],
-  );
+    ]);
 
   const [mine, theirs, whole] = heard as [ChangeBatch, ChangeBatch, ChangeBatch];
-  assert.equal(mine.hasChangeCandidate('user.name'), true);
-  assert.equal(mine.hasChangeCandidate(Key.string('user.name')), true);
-  assert.equal(mine.hasChangeCandidate('user'), false);
-  assert.equal(mine.hasChangeCandidatesUnder('user'), true);
-  assert.equal(mine.hasChangeCandidatesUnder('user', { separator: '/' }), false);
-  assert.equal(theirs.hasChangeCandidatesUnder('user', { separator: '/' }), true);
-  assert.equal(whole.hasChangeCandidate('anything'), true);
-  assert.equal(whole.hasChangeCandidatesUnder('anything'), true);
+  expect(mine.hasChangeCandidate('user.name')).toBe(true);
+  expect(mine.hasChangeCandidate(Key.string('user.name'))).toBe(true);
+  expect(mine.hasChangeCandidate('user')).toBe(false);
+  expect(mine.hasChangeCandidatesUnder('user')).toBe(true);
+  expect(mine.hasChangeCandidatesUnder('user', { separator: '/' })).toBe(false);
+  expect(theirs.hasChangeCandidatesUnder('user', { separator: '/' })).toBe(true);
+  expect(whole.hasChangeCandidate('anything')).toBe(true);
+  expect(whole.hasChangeCandidatesUnder('anything')).toBe(true);
 });
 
 test('changes() merges waiting batches by kind, in the order the first of each came', async () => {
@@ -555,7 +542,7 @@ test('changes() merges waiting batches by kind, in the order the first of each c
   local('b', 'a');
   external('y', 'x');
   local('a', 'c');
-  assert.deepEqual(await take(2), ['external:x,y', 'local:b,a,c']);
+  expect(await take(2)).toStrictEqual(['external:x,y', 'local:b,a,c']);
 
   // A whole-store change replaces the external keys before it and covers those after it. Local
   // keys are always delivered, and each reason waits once.
@@ -566,21 +553,21 @@ test('changes() merges waiting batches by kind, in the order the first of each c
   wholeStore(MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP);
   wholeStore(MHKV_WHOLE_STORE_REASON_RESUMED);
   local('b');
-  assert.deepEqual(await take(3), ['local:a,b', 'resumed', 'restored-from-backup']);
+  expect(await take(3)).toStrictEqual(['local:a,b', 'resumed', 'restored-from-backup']);
 
   // Nothing of what was delivered is left to merge with.
   external('x');
-  assert.deepEqual(await take(1), ['external:x']);
+  expect(await take(1)).toStrictEqual(['external:x']);
   local('a');
-  assert.deepEqual(await take(1), ['local:a']);
+  expect(await take(1)).toStrictEqual(['local:a']);
 
   // A batch that is taken is no longer merged with, while the others that wait still are.
   local('a');
   external('x');
-  assert.deepEqual(await take(1), ['local:a']);
+  expect(await take(1)).toStrictEqual(['local:a']);
   local('b');
   external('z');
-  assert.deepEqual(await take(2), ['external:x,z', 'local:b']);
+  expect(await take(2)).toStrictEqual(['external:x,z', 'local:b']);
   await iter.return!();
 });
 
@@ -595,9 +582,9 @@ test('changes() delivers all that waits, and the close last, once the store is c
   external('x');
   wholeStore(MHKV_WHOLE_STORE_REASON_CLOSED);
 
-  assert.equal(summary((await iter.next()).value), 'local:a');
-  assert.equal(summary((await iter.next()).value), 'closed');
-  assert.equal((await iter.next()).done, true);
+  expect(summary((await iter.next()).value)).toBe('local:a');
+  expect(summary((await iter.next()).value)).toBe('closed');
+  expect((await iter.next()).done).toBe(true);
 });
 
 test('externalChanges and compaction reach the configuration', () => {
@@ -621,28 +608,28 @@ test('externalChanges and compaction reach the configuration', () => {
     return [...calls];
   };
 
-  assert.deepEqual(callsFor({}), []);
-  assert.deepEqual(callsFor({ externalChanges: 'default' }), ['external 0']);
-  assert.deepEqual(callsFor({ externalChanges: 'notifications-only' }), ['external 1']);
-  assert.deepEqual(callsFor({ externalChanges: 'manual' }), ['external 3']);
-  assert.deepEqual(callsFor({ externalChanges: { pollingEveryMs: 100 } }), [
+  expect(callsFor({})).toStrictEqual([]);
+  expect(callsFor({ externalChanges: 'default' })).toStrictEqual(['external 0']);
+  expect(callsFor({ externalChanges: 'notifications-only' })).toStrictEqual(['external 1']);
+  expect(callsFor({ externalChanges: 'manual' })).toStrictEqual(['external 3']);
+  expect(callsFor({ externalChanges: { pollingEveryMs: 100 } })).toStrictEqual([
     'polling 0.1 true',
     'external 2',
   ]);
-  assert.deepEqual(callsFor({ externalChanges: { pollingEveryMs: 50, notifications: false } }), [
+  expect(callsFor({ externalChanges: { pollingEveryMs: 50, notifications: false } })).toStrictEqual([
     'polling 0.05 false',
     'external 2',
   ]);
 
-  assert.deepEqual(callsFor({ compaction: 'on-demand' }), []);
-  assert.deepEqual(callsFor({ compaction: 'opportunistic' }), ['compact 0.5']);
-  assert.deepEqual(callsFor({ compaction: { opportunisticAfterMs: 20 } }), ['compact 0.02']);
+  expect(callsFor({ compaction: 'on-demand' })).toStrictEqual([]);
+  expect(callsFor({ compaction: 'opportunistic' })).toStrictEqual(['compact 0.5']);
+  expect(callsFor({ compaction: { opportunisticAfterMs: 20 } })).toStrictEqual(['compact 0.02']);
 
   // What the types rule out is passed on as an interval that fails the open.
-  assert.deepEqual(callsFor({ externalChanges: 'sometimes' }), ['polling NaN true', 'external 2']);
-  assert.deepEqual(callsFor({ externalChanges: null }), ['polling NaN true', 'external 2']);
-  assert.deepEqual(callsFor({ compaction: 'sometimes' }), ['compact NaN']);
-  assert.deepEqual(callsFor({ compaction: { opportunisticAfterMs: '20' } }), ['compact NaN']);
+  expect(callsFor({ externalChanges: 'sometimes' })).toStrictEqual(['polling NaN true', 'external 2']);
+  expect(callsFor({ externalChanges: null })).toStrictEqual(['polling NaN true', 'external 2']);
+  expect(callsFor({ compaction: 'sometimes' })).toStrictEqual(['compact NaN']);
+  expect(callsFor({ compaction: { opportunisticAfterMs: '20' } })).toStrictEqual(['compact NaN']);
 });
 
 test('sync() and integrity failures map the statuses and kinds of version 3', () => {
@@ -657,25 +644,19 @@ test('sync() and integrity failures map the statuses and kinds of version 3', ()
       },
     }),
   );
-  assert.throws(
-    () => client.open({ directory: '/tmp/test', mode: Mode.SINGLE_PROCESS }),
-    (err: unknown) => err instanceof MMKVError && err.code === 'wrong-encryption-key',
-  );
+  expect(() => client.open({ directory: '/tmp/test', mode: Mode.SINGLE_PROCESS })).toThrow(expect.objectContaining({ code: 'wrong-encryption-key' }));
 
   const store = createMHKV(createMockRaw({ mhkv_store_sync: () => status })).open({
     directory: '/tmp/test',
     mode: Mode.SINGLE_PROCESS,
   });
-  assert.throws(
-    () => store.sync(),
-    (err: unknown) => err instanceof MMKVError && err.code === 'sync-failed',
-  );
+  expect(() => store.sync()).toThrow(expect.objectContaining({ code: 'sync-failed' }));
   status = 0;
   store.sync();
 
   const kinds: string[] = [];
   client.subscribeToIntegrityFailures((f) => kinds.push(f.kind));
-  assert.deepEqual(kinds, ['checksum', 'file-length', 'wrong-encryption-key']);
+  expect(kinds).toStrictEqual(['checksum', 'file-length', 'wrong-encryption-key']);
 });
 
 test('createMMKV respects backend defaultDirectory and react-native-mmkv surface', () => {
@@ -683,15 +664,12 @@ test('createMMKV respects backend defaultDirectory and react-native-mmkv surface
     defaultDirectory: () => '/app/files/mmkv',
   });
   const s = clientWithDefault.createMMKV();
-  assert.equal(s.id, 'mmkv.default');
-  assert.equal(s.directory, '/app/files/mmkv');
+  expect(s.id).toBe('mmkv.default');
+  expect(s.directory).toBe('/app/files/mmkv');
   s.set('k', 'v');
-  assert.equal(s.getString('k'), 'v');
-  assert.deepEqual(s.getAllKeys(), ['k']);
+  expect(s.getString('k')).toBe('v');
+  expect(s.getAllKeys()).toStrictEqual(['k']);
 
   const clientWithoutDefault = createMHKV(createMockRaw());
-  assert.throws(
-    () => clientWithoutDefault.createMMKV(),
-    (err: unknown) => err instanceof MMKVError && err.code === 'invalid-argument',
-  );
+  expect(() => clientWithoutDefault.createMMKV()).toThrow(expect.objectContaining({ code: 'invalid-argument' }));
 });

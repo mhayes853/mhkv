@@ -1,9 +1,8 @@
-import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { expect, test } from 'vitest';
 import { MHKV_RAW_FUNCTIONS } from 'mhkv-core/raw';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -52,23 +51,15 @@ test('C++ JSI HostObject registers every function declared in mhkv.h', () => {
   const missing = [...declared].filter((fn) => !registered.has(fn)).sort();
   const extra = [...registered].filter((fn) => !declared.has(fn)).sort();
 
-  assert.deepEqual(
-    missing,
-    [],
-    `Functions declared in mhkv.h missing from MHKVHostObject.cpp: ${missing.join(', ')}`,
-  );
-  assert.deepEqual(
-    extra,
-    [],
-    `Extra functions registered in MHKVHostObject.cpp: ${extra.join(', ')}`,
-  );
-  assert.equal(registered.size, MHKV_RAW_FUNCTIONS.length);
+  expect(missing, `Functions declared in mhkv.h missing from MHKVHostObject.cpp: ${missing.join(', ')}`).toStrictEqual([]);
+  expect(extra, `Extra functions registered in MHKVHostObject.cpp: ${extra.join(', ')}`).toStrictEqual([]);
+  expect(registered.size).toBe(MHKV_RAW_FUNCTIONS.length);
 });
 
 test('C++ JSI HostObject verifies mhkv_abi_version() on install', () => {
   const cppSource = fs.readFileSync(hostObjectPath, 'utf8');
-  assert.match(cppSource, /mhkv_abi_version\(\)/);
-  assert.match(cppSource, /MHKV_ABI_VERSION/);
+  expect(cppSource).toMatch(/mhkv_abi_version\(\)/);
+  expect(cppSource).toMatch(/MHKV_ABI_VERSION/);
 });
 
 test('C++ JSI HostObject compiles cleanly against React Native JSI headers and mhkv.h', () => {

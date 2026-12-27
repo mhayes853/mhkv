@@ -1,10 +1,9 @@
-import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { expect, test } from 'vitest';
 import {
   loadNodeBackend,
   raw,
@@ -47,16 +46,12 @@ test('node raw layer wraps every function declared in mhkv.h', () => {
     declared.add(name);
   }
 
-  assert.equal(raw.mhkv_abi_version(), MHKV_ABI_VERSION);
+  expect(raw.mhkv_abi_version()).toBe(MHKV_ABI_VERSION);
   for (const name of declared) {
-    assert.equal(
-      typeof (raw as unknown as Record<string, unknown>)[name],
-      'function',
-      `node-mhkv raw layer is missing ${name}`,
-    );
+    expect(typeof (raw as unknown as Record<string, unknown>)[name], `node-mhkv raw layer is missing ${name}`).toBe('function');
   }
   for (const name of MHKV_RAW_FUNCTIONS) {
-    assert.ok(declared.has(name), `Extra function in MHKV_RAW_FUNCTIONS: ${name}`);
+    expect(declared.has(name), `Extra function in MHKV_RAW_FUNCTIONS: ${name}`).toBeTruthy();
   }
 });
 
@@ -67,12 +62,12 @@ test('raw change batches answer candidate checks', () => {
     isExternal: true,
     keys: ['', 'user.name', 'a/b'],
   };
-  assert.equal(raw.mhkv_change_batch_has_change_candidate(names, 'user.name'), true);
-  assert.equal(raw.mhkv_change_batch_has_change_candidate(names, ''), true);
-  assert.equal(raw.mhkv_change_batch_has_change_candidate(names, 'user'), false);
-  assert.equal(raw.mhkv_change_batch_has_change_candidates_under(names, 'user', null), true);
-  assert.equal(raw.mhkv_change_batch_has_change_candidates_under(names, 'a', null), false);
-  assert.equal(raw.mhkv_change_batch_has_change_candidates_under(names, 'a', '/'), true);
+  expect(raw.mhkv_change_batch_has_change_candidate(names, 'user.name')).toBe(true);
+  expect(raw.mhkv_change_batch_has_change_candidate(names, '')).toBe(true);
+  expect(raw.mhkv_change_batch_has_change_candidate(names, 'user')).toBe(false);
+  expect(raw.mhkv_change_batch_has_change_candidates_under(names, 'user', null)).toBe(true);
+  expect(raw.mhkv_change_batch_has_change_candidates_under(names, 'a', null)).toBe(false);
+  expect(raw.mhkv_change_batch_has_change_candidates_under(names, 'a', '/')).toBe(true);
 
   const wholeStore = {
     kind: rawModule.MHKV_CHANGE_WHOLE_STORE,
@@ -80,12 +75,9 @@ test('raw change batches answer candidate checks', () => {
     isExternal: false,
     keys: [],
   };
-  assert.equal(raw.mhkv_change_batch_has_change_candidate(wholeStore, 'any'), true);
-  assert.equal(raw.mhkv_change_batch_has_change_candidates_under(wholeStore, 'any', null), true);
-  assert.throws(
-    () => raw.mhkv_change_batch_has_change_candidate({} as typeof names, 'any'),
-    TypeError,
-  );
+  expect(raw.mhkv_change_batch_has_change_candidate(wholeStore, 'any')).toBe(true);
+  expect(raw.mhkv_change_batch_has_change_candidates_under(wholeStore, 'any', null)).toBe(true);
+  expect(() => raw.mhkv_change_batch_has_change_candidate({} as typeof names, 'any')).toThrow(TypeError);
 });
 
 test('raw external-change settings reach the configuration', () => {
@@ -102,14 +94,11 @@ test('raw external-change settings reach the configuration', () => {
       }
       return opened.status;
     };
-    assert.equal(openStatus(rawModule.MHKV_EXTERNAL_CHANGES_DEFAULT), rawModule.MHKV_OK);
-    assert.equal(openStatus(raw.mhkv_external_changes_notifications_only()), rawModule.MHKV_OK);
-    assert.equal(openStatus(raw.mhkv_external_changes_manual()), rawModule.MHKV_OK);
-    assert.equal(openStatus(raw.mhkv_external_changes_polling(0.5, true)), rawModule.MHKV_OK);
-    assert.equal(
-      openStatus(raw.mhkv_external_changes_polling(-1, false)),
-      rawModule.MHKV_INVALID_ARGUMENT,
-    );
+    expect(openStatus(rawModule.MHKV_EXTERNAL_CHANGES_DEFAULT)).toBe(rawModule.MHKV_OK);
+    expect(openStatus(raw.mhkv_external_changes_notifications_only())).toBe(rawModule.MHKV_OK);
+    expect(openStatus(raw.mhkv_external_changes_manual())).toBe(rawModule.MHKV_OK);
+    expect(openStatus(raw.mhkv_external_changes_polling(0.5, true))).toBe(rawModule.MHKV_OK);
+    expect(openStatus(raw.mhkv_external_changes_polling(-1, false))).toBe(rawModule.MHKV_INVALID_ARGUMENT);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -119,28 +108,27 @@ test('raw mhkv_store_with_exclusive_lock catches and rethrows JS exceptions', ()
   const cfg = raw.mhkv_configuration_create_temporary();
   const opened = raw.mhkv_store_open(cfg);
   raw.mhkv_configuration_destroy(cfg);
-  assert.equal(opened.status, 0);
-  assert.ok(opened.store);
+  expect(opened.status).toBe(0);
+  expect(opened.store).toBeTruthy();
 
   try {
-    assert.throws(() => {
+    expect(() => {
       raw.mhkv_store_with_exclusive_lock(opened.store!, () => {
         throw new Error('raw-lock-boom');
       });
-    }, /raw-lock-boom/);
+    }).toThrow(/raw-lock-boom/);
   } finally {
     raw.mhkv_store_close(opened.store!);
     raw.mhkv_store_destroy(opened.store!);
   }
 });
 
-test('loadNodeBackend refuses to load a library with mismatched ABI version', (t) => {
+test('loadNodeBackend refuses to load a library with mismatched ABI version', ({ skip }) => {
   const cc = process.env.CC || (process.platform === 'darwin' ? 'clang' : 'cc');
   try {
     execFileSync(cc, ['--version'], { stdio: 'ignore' });
   } catch {
-    t.skip(`No C compiler (${cc}) available in this runtime-only environment`);
-    return;
+    skip(`No C compiler (${cc}) available in this runtime-only environment`);
   }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mhkv-abi-'));
   try {
@@ -159,7 +147,7 @@ test('loadNodeBackend refuses to load a library with mismatched ABI version', (t
         : ['-shared', '-fPIC', cFile, '-o', libFile];
     execFileSync(cc, flags, { stdio: 'inherit' });
 
-    assert.throws(() => loadNodeBackend({ libraryPath: libFile }), /ABI version mismatch/);
+    expect(() => loadNodeBackend({ libraryPath: libFile })).toThrow(/ABI version mismatch/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
