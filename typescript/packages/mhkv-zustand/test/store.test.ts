@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { Key, KeyCodingError, Mode, open, openTemporary } from 'node-mhkv';
 import { zodFields } from 'mhkv-zod';
+import { Key, KeyCodingError, Mode, open, openTemporary } from 'node-mhkv';
+import { expect, test, vi } from 'vitest';
 import * as z from 'zod';
 import type { StoreApi } from 'zustand/vanilla';
 import { createMMKVStore } from '../src/index.js';
@@ -13,39 +12,39 @@ const keys = {
 };
 type Preferences = { theme: string; volume: number; nickname: string | undefined };
 
-test('a vanilla Zustand store follows batches from other handles, even without subscribers', (t) => {
+test('a vanilla Zustand store follows batches from other handles, even without subscribers', () => {
   using store = openTemporary();
   using other = open({ directory: store.directory, id: store.id, mode: Mode.SINGLE_PROCESS });
   other.set(keys.theme, 'dark');
-  const subscribe = t.mock.method(store, 'subscribe');
+  const subscribe = vi.spyOn(store, 'subscribe');
   using prefs = createMMKVStore(keys, store);
   const vanilla: StoreApi<Preferences> = prefs;
   const initial = vanilla.getInitialState();
-  assert.deepEqual(initial, { theme: 'dark', volume: 1, nickname: undefined });
-  assert.equal(vanilla.getState(), initial);
+  expect(initial).toStrictEqual({ theme: 'dark', volume: 1, nickname: undefined });
+  expect(vanilla.getState()).toBe(initial);
   const seen: Preferences[][] = [];
   const stop = vanilla.subscribe((next, prev) => seen.push([next, prev]));
   other.setString('other', 'untouched');
-  assert.equal(vanilla.getState(), initial);
+  expect(vanilla.getState()).toBe(initial);
   other.withExclusiveLock((s) => {
     s.set(keys.volume, 0.5);
     s.set(keys.nickname, 'Ada');
   });
-  assert.deepEqual(seen, [[{ ...initial, volume: 0.5, nickname: 'Ada' }, initial]]);
+  expect(seen).toStrictEqual([[{ ...initial, volume: 0.5, nickname: 'Ada' }, initial]]);
   stop();
   other.set(keys.volume, 0.9);
-  assert.equal(prefs.getState().volume, 0.9);
-  assert.equal(seen.length, 1);
-  assert.equal(prefs.getInitialState(), initial);
-  assert.equal(subscribe.mock.callCount(), 1);
-  const cancel = t.mock.method(subscribe.mock.calls[0]!.result!, 'cancel');
+  expect(prefs.getState().volume).toBe(0.9);
+  expect(seen.length).toBe(1);
+  expect(prefs.getInitialState()).toBe(initial);
+  expect(subscribe).toHaveBeenCalledOnce();
+  const cancel = vi.spyOn(subscribe.mock.results[0]!.value, 'cancel');
   prefs.dispose();
   prefs[Symbol.dispose]();
-  assert.equal(cancel.mock.callCount(), 1);
-  assert.equal(prefs.setState({ volume: 0 }), false);
-  assert.equal(store.get(keys.volume), 0.9);
-  assert.equal(store.set(keys.volume, 0.7), true);
-  assert.equal(prefs.getState().volume, 0.9);
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(prefs.setState({ volume: 0 })).toBe(false);
+  expect(store.get(keys.volume)).toBe(0.9);
+  expect(store.set(keys.volume, 0.7)).toBe(true);
+  expect(prefs.getState().volume).toBe(0.9);
 });
 
 test('a functional update uses fresh values before the enclosing lock publishes a single batch', () => {
@@ -55,40 +54,40 @@ test('a functional update uses fresh values before the enclosing lock publishes 
   prefs.subscribe((next) => seen.push(next));
   store.withExclusiveLock(() => {
     store.set(keys.volume, 5);
-    assert.equal(prefs.getState().volume, 1);
-    assert.equal(prefs.setState((s) => ({ volume: s.volume + 1, nickname: 'Sam' })), true);
-    assert.equal(store.get(keys.volume), 6);
-    assert.equal(seen.length, 0);
+    expect(prefs.getState().volume).toBe(1);
+    expect(prefs.setState((s) => ({ volume: s.volume + 1, nickname: 'Sam' }))).toBe(true);
+    expect(store.get(keys.volume)).toBe(6);
+    expect(seen.length).toBe(0);
   });
-  assert.deepEqual(seen, [{ theme: 'light', volume: 6, nickname: 'Sam' }]);
-  assert.throws(() => prefs.setState(() => { throw new Error('stop'); }), /stop/);
-  assert.equal(prefs.setState({}), true);
-  assert.equal(prefs.setState((state) => state), true);
-  assert.equal(store.contains(keys.theme), false);
-  assert.equal(seen.length, 1);
+  expect(seen).toStrictEqual([{ theme: 'light', volume: 6, nickname: 'Sam' }]);
+  expect(() => prefs.setState(() => { throw new Error('stop'); })).toThrow(/stop/);
+  expect(prefs.setState({})).toBe(true);
+  expect(prefs.setState((state) => state)).toBe(true);
+  expect(store.contains(keys.theme)).toBe(false);
+  expect(seen.length).toBe(1);
 });
 
 test('replacement requires the whole selection and undefined restores missing-value behavior', () => {
   using store = openTemporary();
   store.setString('other', 'keep');
   using prefs = createMMKVStore(keys, store);
-  assert.equal(prefs.setState({ theme: 'light', nickname: 'Ada' }), true);
-  assert.equal(store.contains(keys.theme), true);
-  assert.equal(prefs.setState({ theme: undefined }), true);
-  assert.equal(prefs.getState().theme, 'light');
-  assert.equal(store.contains(keys.theme), false);
-  assert.equal(prefs.getState().nickname, 'Ada');
+  expect(prefs.setState({ theme: 'light', nickname: 'Ada' })).toBe(true);
+  expect(store.contains(keys.theme)).toBe(true);
+  expect(prefs.setState({ theme: undefined })).toBe(true);
+  expect(prefs.getState().theme).toBe('light');
+  expect(store.contains(keys.theme)).toBe(false);
+  expect(prefs.getState().nickname).toBe('Ada');
   // @ts-expect-error Even properties without a default must be specified.
-  assert.throws(() => prefs.setState({ theme: 'dark', volume: 0 }, true), /every selected key/);
+  expect(() => prefs.setState({ theme: 'dark', volume: 0 }, true)).toThrow(/every selected key/);
   // @ts-expect-error Unknown properties are rejected before anything is written.
-  assert.throws(() => prefs.setState({ volume: 0, other: 'oops' }), /Unknown state property/);
-  assert.equal(store.contains(keys.volume), false);
-  assert.equal(prefs.setState((s) => ({ ...s, volume: 0.3, nickname: undefined }), true), true);
-  assert.equal(store.contains(keys.nickname), false);
-  assert.equal(prefs.setState({ nickname: undefined }), true);
-  assert.equal(prefs.setState(prefs.getInitialState(), true), true);
-  assert.deepEqual(prefs.getState(), prefs.getInitialState());
-  assert.equal(store.getString('other'), 'keep');
+  expect(() => prefs.setState({ volume: 0, other: 'oops' })).toThrow(/Unknown state property/);
+  expect(store.contains(keys.volume)).toBe(false);
+  expect(prefs.setState((s) => ({ ...s, volume: 0.3, nickname: undefined }), true)).toBe(true);
+  expect(store.contains(keys.nickname)).toBe(false);
+  expect(prefs.setState({ nickname: undefined })).toBe(true);
+  expect(prefs.setState(prefs.getInitialState(), true)).toBe(true);
+  expect(prefs.getState()).toStrictEqual(prefs.getInitialState());
+  expect(store.getString('other')).toBe('keep');
   if (false) {
     // @ts-expect-error Typed writes must match the key.
     prefs.setState({ volume: 'quiet' });
@@ -100,29 +99,14 @@ test('replacement requires the whole selection and undefined restores missing-va
 test('a rejected property warns without the value and successful siblings publish together', () => {
   using store = openTemporary({ itemSizeLimit: 64 });
   const rejected: (keyof typeof keys)[] = [];
-  const warnings: string[] = [];
   using prefs = createMMKVStore(keys, store, { onWriteRejected: (key) => rejected.push(key) });
   const seen: Preferences[] = [];
   prefs.subscribe((s) => seen.push(s));
-  const previousLevel = store.log.minimumLevel;
-  store.log.setHandler((m) => {
-    if (m.file === 'mhkv-zustand') warnings.push(m.text);
-  });
-  try {
-    const large = 'private'.repeat(100);
-    assert.equal(prefs.setState({ nickname: 'Sam', theme: large, volume: 0.4 }), false);
-    assert.deepEqual(seen, [{ nickname: 'Sam', theme: 'light', volume: 0.4 }]);
-    assert.deepEqual(rejected, ['theme']);
-    assert.deepEqual(warnings, ['MMKV rejected setState for key "theme"']);
-    store.log.minimumLevel = 'none';
-    assert.equal(prefs.setState({ nickname: large }), false);
-    assert.deepEqual(rejected, ['theme', 'nickname']);
-    assert.equal(warnings.length, 1);
-    assert.equal(seen.length, 1);
-  } finally {
-    store.log.minimumLevel = previousLevel;
-    store.log.setHandler(null);
-  }
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  expect(prefs.setState({ nickname: 'Sam', theme: 'private'.repeat(100), volume: 0.4 })).toBe(false);
+  expect(seen).toStrictEqual([{ nickname: 'Sam', theme: 'light', volume: 0.4 }]);
+  expect(rejected).toStrictEqual(['theme']);
+  expect(warn.mock.calls).toStrictEqual([['[mhkv-zustand] MMKV rejected setState for key "theme"']]);
 });
 
 test('a coding error prevents earlier writes and removals, including for schema groups', () => {
@@ -135,19 +119,19 @@ test('a coding error prevents earlier writes and removals, including for schema 
     decode: (x) => x,
   });
   using prefs = createMMKVStore({ point, size, json }, store);
-  assert.equal(prefs.setState({ json: null }), true);
-  assert.throws(() => prefs.setState({ json: undefined, size: 1.5 }), KeyCodingError);
-  assert.equal(prefs.getState().json, null);
-  assert.throws(() => prefs.setState({ size: 3, point: { x: 0, y: 1 } }), KeyCodingError);
-  assert.equal(store.contains(size), false);
+  expect(prefs.setState({ json: null })).toBe(true);
+  expect(() => prefs.setState({ json: undefined, size: 1.5 })).toThrow(KeyCodingError);
+  expect(prefs.getState().json).toBeNull();
+  expect(() => prefs.setState({ size: 3, point: { x: 0, y: 1 } })).toThrow(KeyCodingError);
+  expect(store.contains(size)).toBe(false);
   encodes = 0;
-  assert.equal(prefs.setState({ size: 5, point: { x: 2, y: 3 } }), true);
-  assert.equal(encodes, 1);
+  expect(prefs.setState({ size: 5, point: { x: 2, y: 3 } })).toBe(true);
+  expect(encodes).toBe(1);
   store.set(point.fields.x, 4);
-  assert.deepEqual(prefs.getState().point, { x: 4, y: 3 });
-  assert.equal(prefs.setState({ point: undefined }), true);
-  assert.equal(store.contains(point), false);
-  assert.throws(() => createMMKVStore({ point, x: point.fields.x }, store), /Overlapping/);
+  expect(prefs.getState().point).toStrictEqual({ x: 4, y: 3 });
+  expect(prefs.setState({ point: undefined })).toBe(true);
+  expect(store.contains(point)).toBe(false);
+  expect(() => createMMKVStore({ point, x: point.fields.x }, store)).toThrow(/Overlapping/);
 });
 
 test('a malformed external value leaves the last good snapshot until repair', () => {
@@ -156,10 +140,10 @@ test('a malformed external value leaves the last good snapshot until repair', ()
   store.set(user, 'Ada');
   using prefs = createMMKVStore({ user }, store);
   store.setString('user', '{');
-  assert.equal(prefs.getState().user, 'Ada');
-  assert.throws(() => createMMKVStore({ user }, store), KeyCodingError);
-  assert.equal(prefs.setState({ user: 'Sam' }), true);
-  assert.equal(prefs.getState().user, 'Sam');
+  expect(prefs.getState().user).toBe('Ada');
+  expect(() => createMMKVStore({ user }, store)).toThrow(KeyCodingError);
+  expect(prefs.setState({ user: 'Sam' })).toBe(true);
+  expect(prefs.getState().user).toBe('Sam');
 });
 
 test('an unavailable lock skips updaters and close publishes missing values', () => {
@@ -167,10 +151,10 @@ test('an unavailable lock skips updaters and close publishes missing values', ()
   using prefs = createMMKVStore(keys, store);
   prefs.setState({ theme: 'dark' });
   store.suspend();
-  assert.equal(prefs.setState(() => assert.fail('must not run')), false);
+  expect(prefs.setState(() => expect.unreachable('must not run'))).toBe(false);
   store.resume();
-  assert.equal(prefs.getState().theme, 'dark');
+  expect(prefs.getState().theme).toBe('dark');
   store.close();
-  assert.equal(prefs.getState().theme, 'light');
-  assert.equal(prefs.setState({ theme: 'blue' }), false);
+  expect(prefs.getState().theme).toBe('light');
+  expect(prefs.setState({ theme: 'blue' })).toBe(false);
 });

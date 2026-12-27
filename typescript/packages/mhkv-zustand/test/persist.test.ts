@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
 import { createLocalStorage, openTemporary } from 'node-mhkv';
+import { expect, test, vi } from 'vitest';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { createStore } from 'zustand/vanilla';
 import { createMMKVStorage } from '../src/index.js';
@@ -17,20 +16,20 @@ test('persist hydrates synchronously, keeps actions and saves only the selected 
     (set) => ({ theme: 'system', transient: false, choose: (theme) => set({ theme }) }),
     { name: 'prefs', storage, partialize: ({ theme }) => ({ theme }) },
   ));
-  assert.equal(prefs.persist.hasHydrated(), true);
-  assert.equal(prefs.getState().theme, 'dark');
+  expect(prefs.persist.hasHydrated()).toBe(true);
+  expect(prefs.getState().theme).toBe('dark');
   prefs.setState({ transient: true });
   prefs.getState().choose('light');
-  assert.deepEqual(standard.getItem('prefs'), { state: { theme: 'light' }, version: 0 });
+  expect(standard.getItem('prefs')).toStrictEqual({ state: { theme: 'light' }, version: 0 });
 
   standard.setItem('prefs', { state: { theme: 'blue' }, version: 0 });
-  assert.equal(prefs.getState().theme, 'light');
+  expect(prefs.getState().theme).toBe('light');
   await prefs.persist.rehydrate();
-  assert.equal(prefs.getState().theme, 'blue');
-  assert.equal(prefs.getState().transient, true);
+  expect(prefs.getState().theme).toBe('blue');
+  expect(prefs.getState().transient).toBe(true);
   prefs.persist.clearStorage();
-  assert.equal(store.contains('prefs'), false);
-  assert.equal(prefs.getState().theme, 'blue');
+  expect(store.contains('prefs')).toBe(false);
+  expect(prefs.getState().theme).toBe('blue');
   if (false) {
     // @ts-expect-error The storage type is the persisted slice.
     storage.setItem('prefs', { state: { theme: 2 } });
@@ -48,17 +47,17 @@ test('Zustand migrates and rewrites versioned data inside the chosen prefix', ()
       version: 2,
       storage: createMMKVStorage<Saved>(store, { prefix: 'app:' }),
       migrate: (state, version) => {
-        assert.equal(version, 1);
-        assert.deepEqual(state, { dark: true });
+        expect(version).toBe(1);
+        expect(state).toStrictEqual({ dark: true });
         return { theme: 'dark' };
       },
     },
   ));
-  assert.equal(prefs.getState().theme, 'dark');
-  assert.deepEqual(store.getJSON('app:prefs'), { state: { theme: 'dark' }, version: 2 });
+  expect(prefs.getState().theme).toBe('dark');
+  expect(store.getJSON('app:prefs')).toStrictEqual({ state: { theme: 'dark' }, version: 2 });
   prefs.persist.clearStorage();
-  assert.equal(store.contains('app:prefs'), false);
-  assert.equal(store.getString('prefs'), 'unrelated');
+  expect(store.contains('app:prefs')).toBe(false);
+  expect(store.getString('prefs')).toBe('unrelated');
 });
 
 test('custom JSON handling and malformed data follow Zustand conventions', () => {
@@ -68,7 +67,7 @@ test('custom JSON handling and malformed data follow Zustand conventions', () =>
     reviver: (key, value) => key === 'id' ? BigInt(String(value)) : value,
   });
   storage.setItem('user', { state: { id: 17n } });
-  assert.deepEqual(storage.getItem('user'), { state: { id: 17n } });
+  expect(storage.getItem('user')).toStrictEqual({ state: { id: 17n } });
   store.setString('user', '{');
   let error: unknown;
   const user = createStore<{ id: bigint }>()(persist(() => ({ id: 0n }), {
@@ -76,13 +75,12 @@ test('custom JSON handling and malformed data follow Zustand conventions', () =>
     storage,
     onRehydrateStorage: () => (_, cause) => { error = cause; },
   }));
-  assert.ok(error instanceof SyntaxError);
-  assert.equal(user.getState().id, 0n);
+  expect(error).toBeInstanceOf(SyntaxError);
+  expect(user.getState().id).toBe(0n);
 });
 
 test('rejection logs only the key and leaves in-memory state under Zustand control', () => {
   using store = openTemporary({ itemSizeLimit: 128 });
-  const warnings: string[] = [];
   const rejected: string[] = [];
   const prefs = createStore<Saved>()(persist(() => ({ theme: 'system' }), {
     name: 'prefs',
@@ -90,16 +88,10 @@ test('rejection logs only the key and leaves in-memory state under Zustand contr
   }));
   prefs.setState({ theme: 'dark' });
   const attempted = 'private'.repeat(128);
-  store.log.setHandler((message) => {
-    if (message.file === 'mhkv-zustand') warnings.push(message.text);
-  });
-  try {
-    prefs.setState({ theme: attempted });
-    assert.equal(prefs.getState().theme, attempted);
-    assert.deepEqual(store.getJSON('prefs'), { state: { theme: 'dark' }, version: 0 });
-    assert.deepEqual(rejected, ['prefs']);
-    assert.deepEqual(warnings, ['MMKV rejected setItem for key "prefs"']);
-  } finally {
-    store.log.setHandler(null);
-  }
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  prefs.setState({ theme: attempted });
+  expect(prefs.getState().theme).toBe(attempted);
+  expect(store.getJSON('prefs')).toStrictEqual({ state: { theme: 'dark' }, version: 0 });
+  expect(rejected).toStrictEqual(['prefs']);
+  expect(warn.mock.calls).toStrictEqual([['[mhkv-zustand] MMKV rejected setItem for key "prefs"']]);
 });
