@@ -1,0 +1,8 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/mhkv-core" },
+    { "path": "packages/node-mhkv" },
+    { "path": "packages/react-native-mhkv" }
+  ]
+}
