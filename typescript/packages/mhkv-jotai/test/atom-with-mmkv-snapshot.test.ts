@@ -1,42 +1,41 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
 import { createStore, type Atom } from 'jotai/vanilla';
 import type { KeyResult } from 'mhkv-core';
 import { zodFields } from 'mhkv-zod';
 import { Key, KeyCodingError, Mode, open, openTemporary } from 'node-mhkv';
+import { expect, test, vi } from 'vitest';
 import * as z from 'zod';
 import { atomWithMMKV, atomWithMMKVSnapshot } from '../src/index.js';
 
 const locale = Key.string('locale', { default: 'en' });
 const settings = zodFields('settings', z.object({ volume: z.number() }), { separator: '/' });
 
-test('one filtered subscription and one locked snapshot for a batch from another handle', (t) => {
+test('one filtered subscription and one locked snapshot for a batch from another handle', () => {
   using store = openTemporary();
   using writer = open({ directory: store.directory, id: store.id, mode: Mode.SINGLE_PROCESS });
   const ui = createStore();
-  const subscribe = t.mock.method(store, 'subscribe');
+  const subscribe = vi.spyOn(store, 'subscribe');
   const pair = atomWithMMKVSnapshot({ locale, volume: Key.double('volume') }, store);
   const seen: { locale: string; volume: number | undefined }[] = [];
   const stop = ui.sub(pair, () => seen.push(ui.get(pair)));
   const other = ui.sub(pair, () => {});
-  assert.equal(subscribe.mock.callCount(), 1);
-  const cancel = t.mock.method(subscribe.mock.calls[0]!.result!, 'cancel');
-  assert.deepEqual(ui.get(pair), { locale: 'en', volume: undefined });
+  expect(subscribe).toHaveBeenCalledOnce();
+  const cancel = vi.spyOn(subscribe.mock.results[0]!.value, 'cancel');
+  expect(ui.get(pair)).toStrictEqual({ locale: 'en', volume: undefined });
   seen.length = 0;
-  const lock = t.mock.method(store, 'withExclusiveLock');
+  const lock = vi.spyOn(store, 'withExclusiveLock');
   writer.setDouble('settings/other', 5);
   writer.withExclusiveLock((s) => {
     s.set(locale, 'fr');
     s.setDouble('volume', 0.8);
   });
-  assert.equal(lock.mock.callCount(), 1);
-  assert.deepEqual(seen, [{ locale: 'fr', volume: 0.8 }]);
+  expect(lock).toHaveBeenCalledOnce();
+  expect(seen).toStrictEqual([{ locale: 'fr', volume: 0.8 }]);
   stop();
-  assert.equal(cancel.mock.callCount(), 0);
+  expect(cancel).not.toHaveBeenCalled();
   writer.clearAll();
-  assert.deepEqual(ui.get(pair), { locale: 'en', volume: undefined });
+  expect(ui.get(pair)).toStrictEqual({ locale: 'en', volume: undefined });
   other();
-  assert.equal(cancel.mock.callCount(), 1);
+  expect(cancel).toHaveBeenCalledOnce();
 });
 
 test('schema groups follow field writes and a failed decode can stay local to one key', () => {
@@ -53,16 +52,16 @@ test('schema groups follow field writes and a failed decode can stay local to on
   const stopResults = ui.sub(results, () => {});
   const volume = atomWithMMKV(settings.fields.volume, store);
   ui.set(volume, 0.4);
-  assert.deepEqual(ui.get(pair).settings, { volume: 0.4 });
+  expect(ui.get(pair).settings).toStrictEqual({ volume: 0.4 });
   store.setString('user', '{');
-  assert.throws(() => ui.get(pair), KeyCodingError);
-  assert.equal(ui.get(results).user.ok, false);
-  assert.deepEqual(ui.get(results).settings, { ok: true, value: { volume: 0.4 } });
+  expect(() => ui.get(pair)).toThrow(KeyCodingError);
+  expect(ui.get(results).user.ok).toBe(false);
+  expect(ui.get(results).settings).toStrictEqual({ ok: true, value: { volume: 0.4 } });
   store.set(keys.user, 'Ada');
-  assert.equal(ui.get(pair).user, 'Ada');
+  expect(ui.get(pair).user).toBe('Ada');
   store.close();
-  assert.deepEqual(ui.get(pair), { locale: 'en', settings: undefined, user: undefined });
-  assert.deepEqual(ui.get(results).user, { ok: true, value: undefined });
+  expect(ui.get(pair)).toStrictEqual({ locale: 'en', settings: undefined, user: undefined });
+  expect(ui.get(results).user).toStrictEqual({ ok: true, value: undefined });
   stop();
   stopResults();
   if (false) {
@@ -80,8 +79,8 @@ test('a snapshot mounted during suspension reads defaults and recovers on resume
   store.suspend();
   const pair = atomWithMMKVSnapshot({ locale, user }, store, { errors: 'result' });
   const stop = ui.sub(pair, () => {});
-  assert.deepEqual(ui.get(pair), { locale: 'en', user: { ok: true, value: undefined } });
+  expect(ui.get(pair)).toStrictEqual({ locale: 'en', user: { ok: true, value: undefined } });
   store.resume();
-  assert.deepEqual(ui.get(pair), { locale: 'fr', user: { ok: true, value: 'Ada' } });
+  expect(ui.get(pair)).toStrictEqual({ locale: 'fr', user: { ok: true, value: 'Ada' } });
   stop();
 });

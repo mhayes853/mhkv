@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
 import { createStore } from 'jotai/vanilla';
 import { atomWithStorage, RESET } from 'jotai/vanilla/utils';
 import { log, openTemporary, type LogMessage } from 'node-mhkv';
+import { expect, test, vi } from 'vitest';
 import { createMMKVStorage } from '../src/index.js';
 
 test('one adapter infers each value type, respects getOnInit and follows MMKV changes', () => {
@@ -14,21 +13,21 @@ test('one adapter infers each value type, respects getOnInit and follows MMKV ch
   const theme = atomWithStorage('theme', 'light', storage);
   const ui = createStore();
   const initial: number = ui.get(count);
-  assert.equal(initial, 7);
-  assert.equal(ui.get(theme), 'light');
+  expect(initial).toBe(7);
+  expect(ui.get(theme)).toBe('light');
   const unsubscribe = ui.sub(theme, () => {});
-  assert.equal(ui.get(theme), 'dark');
+  expect(ui.get(theme)).toBe('dark');
   ui.set(theme, 'blue');
-  assert.equal(store.getString('theme'), '"blue"');
+  expect(store.getString('theme')).toBe('"blue"');
   ui.set(count, (n) => n + 1);
-  assert.equal(store.getString('count'), '8');
+  expect(store.getString('count')).toBe('8');
   store.setString('theme', '{');
-  assert.equal(ui.get(theme), 'light');
+  expect(ui.get(theme)).toBe('light');
   store.setString('theme', '"dark"');
-  assert.equal(ui.get(theme), 'dark');
+  expect(ui.get(theme)).toBe('dark');
   ui.set(theme, RESET);
-  assert.equal(store.contains('theme'), false);
-  assert.equal(ui.get(theme), 'light');
+  expect(store.contains('theme')).toBe(false);
+  expect(ui.get(theme)).toBe('light');
   unsubscribe();
   if (false) {
     // @ts-expect-error A shared adapter must not widen the number atom.
@@ -36,22 +35,22 @@ test('one adapter infers each value type, respects getOnInit and follows MMKV ch
   }
 });
 
-test('rejected writes warn without values and restore every mounted atom', (t) => {
+test('rejected writes warn without values and restore every mounted atom', () => {
   using store = openTemporary();
   store.setString('theme', '"original"');
-  const warn = t.mock.method(console, 'warn', () => {});
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const theme = atomWithStorage('theme', 'light', createMMKVStorage(store));
   const first = createStore();
   const second = createStore();
   const stopFirst = first.sub(theme, () => {});
   const stopSecond = second.sub(theme, () => {});
-  t.mock.method(store, 'setString', () => false);
-  t.mock.method(store, 'remove', () => false);
+  vi.spyOn(store, 'setString').mockReturnValue(false);
+  vi.spyOn(store, 'remove').mockReturnValue(false);
   first.set(theme, 'private');
-  assert.equal(first.get(theme), 'original');
+  expect(first.get(theme)).toBe('original');
   second.set(theme, RESET);
-  assert.equal(second.get(theme), 'original');
-  assert.deepEqual(warn.mock.calls.map((call) => call.arguments), [
+  expect(second.get(theme)).toBe('original');
+  expect(warn.mock.calls).toStrictEqual([
     ['[mhkv-jotai] MMKV rejected setItem for key "theme"'],
     ['[mhkv-jotai] MMKV rejected removeItem for key "theme"'],
   ]);
@@ -59,30 +58,30 @@ test('rejected writes warn without values and restore every mounted atom', (t) =
   stopSecond();
 });
 
-test('resetting a missing key is silent, and a rejected write refreshes on remount', (t) => {
+test('resetting a missing key is silent, and a rejected write refreshes on remount', () => {
   using store = openTemporary();
-  const warn = t.mock.method(console, 'warn', () => {});
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const count = atomWithStorage('count', 0, createMMKVStorage(store));
   const ui = createStore();
   ui.set(count, RESET);
-  assert.equal(warn.mock.callCount(), 0);
+  expect(warn).not.toHaveBeenCalled();
   store.close();
   ui.set(count, 10);
-  assert.equal(warn.mock.callCount(), 1);
+  expect(warn).toHaveBeenCalledOnce();
   const stop = ui.sub(count, () => {});
-  assert.equal(ui.get(count), 0);
+  expect(ui.get(count)).toBe(0);
   ui.set(count, 12);
-  assert.equal(ui.get(count), 0);
+  expect(ui.get(count)).toBe(0);
   stop();
 });
 
-test('filtering a warning or throwing from a custom logger cannot prevent rollback', (t) => {
+test('filtering a warning or throwing from a custom logger cannot prevent rollback', () => {
   using store = openTemporary();
   const ui = createStore();
   const name = atomWithStorage('name', 'guest', createMMKVStorage(store));
   const stop = ui.sub(name, () => {});
-  const warn = t.mock.method(console, 'warn', () => {});
-  t.mock.method(store, 'setString', () => false);
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(store, 'setString').mockReturnValue(false);
   const previous = log.minimumLevel;
   const seen: LogMessage[] = [];
   try {
@@ -92,16 +91,16 @@ test('filtering a warning or throwing from a custom logger cannot prevent rollba
     });
     log.minimumLevel = 'error';
     ui.set(name, 'private');
-    assert.equal(ui.get(name), 'guest');
-    assert.equal(seen.length, 0);
+    expect(ui.get(name)).toBe('guest');
+    expect(seen.length).toBe(0);
     log.minimumLevel = 'warning';
     ui.set(name, 'private');
-    assert.equal(ui.get(name), 'guest');
-    assert.deepEqual(seen, [{
+    expect(ui.get(name)).toBe('guest');
+    expect(seen).toStrictEqual([{
       level: 'warning', file: 'mhkv-jotai', functionName: 'setItem', line: 0,
       text: 'MMKV rejected setItem for key "name"',
     }]);
-    assert.equal(warn.mock.callCount(), 0);
+    expect(warn).not.toHaveBeenCalled();
   } finally {
     log.setHandler(null);
     log.minimumLevel = previous;

@@ -1,41 +1,20 @@
-import assert from 'node:assert/strict';
-import test, { type TestContext } from 'node:test';
+// @vitest-environment jsdom
 import { Provider, useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { atomWithStorage, RESET } from 'jotai/utils';
-import { JSDOM } from 'jsdom';
 import { Key, openTemporary } from 'node-mhkv';
-import { act, StrictMode, type ReactNode } from 'react';
+import { act, StrictMode } from 'react';
+import { expect, test, vi } from 'vitest';
+import { render } from '../../../test-support/render.js';
 import { atomWithMMKV, atomWithMMKVSnapshot, createMMKVStorage } from '../src/index.js';
 
-async function render(t: TestContext, children: ReactNode) {
-  const dom = new JSDOM('<main></main>');
-  Object.assign(globalThis, {
-    window: dom.window,
-    document: dom.window.document,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  });
-  const { createRoot } = await import('react-dom/client');
-  const container = document.querySelector('main')!;
-  const root = createRoot(container);
-  t.after(async () => {
-    await act(() => root.unmount());
-    dom.window.close();
-    Reflect.deleteProperty(globalThis, 'window');
-    Reflect.deleteProperty(globalThis, 'document');
-    Reflect.deleteProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT');
-  });
-  await act(() => root.render(<StrictMode><Provider>{children}</Provider></StrictMode>));
-  return { container, root };
-}
-
-test('React reads coherent snapshots, writes through hooks and releases listeners on unmount', async (t) => {
-  const store = openTemporary();
+test('React reads coherent snapshots, writes through hooks and releases listeners on unmount', async () => {
+  using store = openTemporary();
   const count = Key.int32('count', { default: 0 });
   const name = Key.string('name', { default: 'Guest' });
   const counter = atomWithMMKV(count, store);
   const pair = atomWithMMKVSnapshot({ name, count }, store);
-  const subscribe = t.mock.method(store, 'subscribe');
-  const subscribeKey = t.mock.method(store, 'subscribeKey');
+  const subscribe = vi.spyOn(store, 'subscribe');
+  const subscribeKey = vi.spyOn(store, 'subscribeKey');
   const accepted: boolean[] = [];
 
   function Counter() {
@@ -49,35 +28,34 @@ test('React reads coherent snapshots, writes through hooks and releases listener
     </>;
   }
 
-  const { container, root } = await render(t, <Counter />);
+  const { container, root } = await render(<StrictMode><Provider><Counter /></Provider></StrictMode>);
   const [increment, reset] = container.querySelectorAll('button');
   const output = container.querySelector('output')!;
-  assert.equal(output.textContent, 'Guest 0');
+  expect(output.textContent).toBe('Guest 0');
   await act(() => {
     store.withExclusiveLock((s) => {
       s.set(name, 'Ada');
       s.set(count, 4);
     });
   });
-  assert.equal(output.textContent, 'Ada 4');
+  expect(output.textContent).toBe('Ada 4');
   await act(() => increment!.click());
-  assert.equal(store.getInt32('count'), 5);
-  assert.equal(output.textContent, 'Ada 5');
+  expect(store.getInt32('count')).toBe(5);
+  expect(output.textContent).toBe('Ada 5');
   await act(() => reset!.click());
-  assert.equal(store.contains(count), false);
-  assert.equal(increment!.textContent, '0');
-  assert.deepEqual(accepted, [true, true]);
+  expect(store.contains(count)).toBe(false);
+  expect(increment!.textContent).toBe('0');
+  expect(accepted).toStrictEqual([true, true]);
 
-  const cancelSnapshot = t.mock.method(subscribe.mock.calls.at(-1)!.result!, 'cancel');
-  const cancelValue = t.mock.method(subscribeKey.mock.calls.at(-1)!.result!, 'cancel');
+  const cancelSnapshot = vi.spyOn(subscribe.mock.results.at(-1)!.value, 'cancel');
+  const cancelValue = vi.spyOn(subscribeKey.mock.results.at(-1)!.value, 'cancel');
   await act(() => root.render(null));
-  assert.equal(cancelSnapshot.mock.callCount(), 1);
-  assert.equal(cancelValue.mock.callCount(), 1);
-  store.close();
+  expect(cancelSnapshot).toHaveBeenCalledOnce();
+  expect(cancelValue).toHaveBeenCalledOnce();
 });
 
-test('atomWithStorage restores the rendered value when a button write is rejected', async (t) => {
-  const store = openTemporary();
+test('atomWithStorage restores the rendered value when a button write is rejected', async () => {
+  using store = openTemporary();
   store.setString('theme', '"dark"');
   const theme = atomWithStorage('theme', 'light', createMMKVStorage(store));
 
@@ -86,19 +64,17 @@ test('atomWithStorage restores the rendered value when a button write is rejecte
     return <button onClick={() => set((v) => v === 'dark' ? 'light' : 'dark')}>{value}</button>;
   }
 
-  const { container, root } = await render(t, <Toggle />);
+  const { container } = await render(<StrictMode><Provider><Toggle /></Provider></StrictMode>);
   const button = container.querySelector('button')!;
-  assert.equal(button.textContent, 'dark');
+  expect(button.textContent).toBe('dark');
   await act(() => button.click());
-  assert.equal(store.getString('theme'), '"light"');
+  expect(store.getString('theme')).toBe('"light"');
   await act(() => { store.setString('theme', '"dark"'); });
-  assert.equal(button.textContent, 'dark');
-  const warn = t.mock.method(console, 'warn', () => {});
-  t.mock.method(store, 'setString', () => false);
+  expect(button.textContent).toBe('dark');
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(store, 'setString').mockReturnValue(false);
   await act(() => button.click());
-  assert.equal(warn.mock.callCount(), 1);
-  assert.equal(button.textContent, 'dark');
-  assert.equal(store.getString('theme'), '"dark"');
-  await act(() => root.render(null));
-  store.close();
+  expect(warn).toHaveBeenCalledOnce();
+  expect(button.textContent).toBe('dark');
+  expect(store.getString('theme')).toBe('"dark"');
 });
