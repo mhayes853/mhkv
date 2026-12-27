@@ -63,7 +63,7 @@ val buildCompatibility = tasks.register<Exec>("buildCompatibility") {
   inputs.file(source)
   outputs.file(library)
   commandLine(
-    "sh", "-ec", "\"\${CC:-cc}\" -O2 -fPIC -c \"$1\" -o \"$2\" && ar rcs \"$3\" \"$2\"",
+    "sh", "-ec", "\"\${CC:-cc}\" -std=c11 -O2 -fPIC -c \"$1\" -o \"$2\" && ar rcs \"$3\" \"$2\"",
     "sh", source.path, objectFile.path, library.path
   )
 }
