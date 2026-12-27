@@ -1,6 +1,6 @@
 import { Effect, Option, Result, Stream } from 'effect';
 import type { CoreSnapshot, MMKVKey, MMKVStore, SnapshotKeys } from 'mhkv-core';
-import { codingError, LockUnavailable, type CodingFailure } from './errors.js';
+import { codingError, fromLock, type CodingFailure, type LockUnavailable } from './errors.js';
 
 /** The result of reading a key, including its default or the possibility of no value. */
 export type ReadValue<K> = K extends MMKVKey<infer T, infer D>
@@ -54,11 +54,7 @@ export function observations(store: MMKVStore): Observations {
         try: () => store.snapshot(selection),
         catch: (error) => codingError(error) as SnapshotFailure<K>,
       });
-      return Effect.flatMap(read, (result) =>
-        result.locked
-          ? Effect.succeed(presentSnapshot(selection, result.value))
-          : Effect.fail(new LockUnavailable({ message: 'The store is closed or suspended' })),
-      );
+      return Effect.map(Effect.flatMap(read, fromLock), (values) => presentSnapshot(selection, values));
     },
     snapshots<K extends SnapshotKeys>(keys: K) {
       const selection = { ...keys };

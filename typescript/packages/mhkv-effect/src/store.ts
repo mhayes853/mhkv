@@ -1,4 +1,3 @@
-import { observations, present, type Observations } from './observations.js';
 import { Effect, Option, Stream, type Scope } from 'effect';
 import {
   MMKVError,
@@ -12,12 +11,14 @@ import {
 } from 'mhkv-core';
 import {
   codingError,
-  LockUnavailable,
+  fromLock,
   OpenError,
   WriteRejected,
   type CodingError,
   type CodingFailure,
+  type LockUnavailable,
 } from './errors.js';
+import { observations, present, type Observations } from './observations.js';
 
 const attempt = <A>(body: () => A): Effect.Effect<A, CodingError> =>
   Effect.try({ try: body, catch: codingError });
@@ -116,12 +117,7 @@ export function fromStore(store: MMKVStore): EffectStore {
     has: (key: string | AnyKey) => Effect.sync(() => store.contains(key)),
     remove: (key: string | AnyKey) => Effect.sync(() => store.remove(key)),
     withExclusiveLock: (body: (store: MMKVStore) => unknown) =>
-      Effect.suspend(() => {
-        const result = store.withExclusiveLock<unknown>(body);
-        return result.locked
-          ? Effect.succeed(result.value)
-          : Effect.fail(new LockUnavailable({ message: 'The store is closed or suspended' }));
-      }),
+      Effect.suspend(() => fromLock(store.withExclusiveLock<unknown>(body))),
     changes: Stream.orDie(Stream.fromAsyncIterable(store.changes(), (error) => error)),
     values: (key: AnyKey) =>
       Stream.map(
