@@ -21,4 +21,11 @@ Pod::Spec.new do |s|
     requirement: { :kind => 'upToNextMajorVersion', :minimumVersion => '0.0.0' },
     products: ['MHKV']
   )
+  # Xcode does not link the package into an app through a static library, so its objects go into
+  # the library. react-native-mhkv.podspec does the same.
+  s.pod_target_xcconfig = {
+    'OTHER_LIBTOOLFLAGS' => %w[MHKV CMHKVCrypto _MHKVFoundation]
+      .map { |target| "\"$(PODS_CONFIGURATION_BUILD_DIR)/#{target}.o\"" }.join(' ')
+  }
+  s.libraries = 'z'
 end
