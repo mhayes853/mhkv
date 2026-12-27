@@ -1,5 +1,6 @@
 package io.github.mhayes853.mhkv.raw
 
+import io.github.mhayes853.mhkv.MMKVException
 import java.io.File
 import java.lang.reflect.Modifier
 import kotlin.test.Test
@@ -36,5 +37,17 @@ class HeaderParityTest {
 
     assertTrue(declared.size > 30, "The header was not read.")
     assertEquals<Map<String, Long>>(declared, constants)
+  }
+
+  @Test
+  fun `every status of the header has a name`() {
+    // The statuses are the first constants after the version, and the message function follows them.
+    val declared = Regex("""^#define MHKV_\w+ (\d+)$""", RegexOption.MULTILINE)
+      .findAll(header.substringAfter("#define MHKV_OK 0").substringBefore("mhkv_status_message"))
+      .map { it.groupValues[1].toInt() }
+      .toList()
+
+    assertTrue(declared.size > 20, "The header was not read.")
+    assertEquals(declared, MMKVException.Status.entries.map { it.code })
   }
 }

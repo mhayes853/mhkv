@@ -1,0 +1,5 @@
+# `platform.posix` has this too, but links every library it covers, such as `libcrypt`, which not
+# every machine has.
+package = environment
+---
+char *getenv(const char *name);

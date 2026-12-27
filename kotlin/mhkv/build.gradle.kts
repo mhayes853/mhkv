@@ -95,6 +95,9 @@ fun registerDefinition(target: KotlinNativeTarget) =
   }
 
 fun KotlinNativeTarget.linkStore() {
+  compilations["test"].cinterops.create("environment") {
+    definitionFile.set(file("src/nativeTest/cinterop/environment.def"))
+  }
   val definition = registerDefinition(this)
   compilations["main"].cinterops.create("mhkv") {
     definitionFile.set(layout.buildDirectory.file("cinterop/${this@linkStore.name}/mhkv.def"))
@@ -164,4 +167,7 @@ tasks.named<ProcessResources>("jvmProcessResources") {
 tasks.withType<Test>().configureEach {
   systemProperty("mhkv.header", header.path)
   inputs.file(header)
+  // The files that the interop tests share with Swift's are not inputs that Gradle knows of.
+  val interopDirectory = providers.environmentVariable("MHKV_INTEROP_DIRECTORY")
+  outputs.upToDateWhen { !interopDirectory.isPresent }
 }
