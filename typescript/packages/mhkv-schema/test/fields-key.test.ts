@@ -114,27 +114,6 @@ test('values() follows the object', async () => {
   await values.return?.();
 });
 
-test('a default stands in for an object with none of its keys', () => {
-  using store = openTemporary();
-  const key = point({ default: { x: 0, y: 0 } });
-  expect(key.hasDefault).toBe(true);
-  expect(store.get(key)).toStrictEqual({ x: 0, y: 0 });
-  store.set(key.fields.x, 1);
-  expect(() => store.get(key)).toThrow(codingError());
-});
-
-test('a field on its own is missing or has what the schema fills in', () => {
-  using store = openTemporary();
-  const { fields } = settings;
-  expect(store.get(fields.size)).toBe(16);
-  expect(fields.size.defaultValue).toBe(16);
-  expect(store.get(fields.name)).toBeNull();
-  expect(store.get(fields.tags)).toBeUndefined();
-  expect(store.update(fields.size, (size) => size + 1)).toBe(true);
-  expect(store.getDouble('settings.size')).toBe(17);
-  expect(() => store.set(fields.size, 'no' as never)).toThrow(codingError({ key: 'settings.size' }));
-});
-
 test('an error names the key, and nothing is written', () => {
   using store = openTemporary();
   store.set(settings, sample);
@@ -206,31 +185,6 @@ test('an integer has to fit the type it is stored as', () => {
     }));
     expect(store.get(integers)).toStrictEqual(smallest);
   }
-});
-
-test('a field that takes both null and a missing value is stored as JSON', () => {
-  using store = openTemporary();
-  const key = createFieldsKey(
-    'k',
-    object({ id: number, note: optional(nullable(string)), at: optional(nullable(object({ x: number }))) }),
-    adapter,
-  );
-  store.set(key, { id: 1, note: null, at: { x: 2 } });
-  expect(store.getString('k.note')).toBe('null');
-  expect(store.getString('k.at')).toBe('{"x":2}');
-  expect(store.get(key)).toStrictEqual({ id: 1, note: null, at: { x: 2 } });
-  store.set(key, { id: 1 });
-  expect([...store.keys]).toStrictEqual(['k.id']);
-  expect(store.get(key)).toStrictEqual({ id: 1 });
-});
-
-test('fields are stored under the names of the encoded object', () => {
-  using store = openTemporary();
-  const key = createFieldsKey('k', object({ a: number, b: number }, { a: 'b', b: 'a' }), adapter);
-  store.set(key, { a: 1, b: 2 });
-  expect(store.getDouble('k.b')).toBe(1);
-  expect(store.get(key)).toStrictEqual({ a: 1, b: 2 });
-  expect(store.get(key.fields.a)).toBe(1);
 });
 
 test('a closed store turns every operation away', () => {

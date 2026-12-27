@@ -103,7 +103,9 @@ test('schemas of zod/mini work', () => {
   expect(store.get(point)).toStrictEqual({ x: 1, y: 3 });
   store.remove(point.fields.y);
   expect(store.get(point)).toStrictEqual({ x: 1, y: 2 });
-  expect(() => store.set(point.fields.x, 'no' as never)).toThrow(codingError());
+  expect(() => store.set(point.fields.x, 'no' as never)).toThrow(
+    codingError({ cause: expect.any(z.core.$ZodError) }),
+  );
 });
 
 test('a schema that cannot be spread is turned away', () => {

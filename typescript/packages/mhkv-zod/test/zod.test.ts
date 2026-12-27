@@ -2,7 +2,6 @@ import { Key } from 'mhkv-core';
 import { openTemporary } from 'node-mhkv';
 import { expect, test } from 'vitest';
 import * as z from 'zod';
-import * as mini from 'zod/mini';
 import { codingError } from '../../../test-support/coding-error.js';
 import { zodKey } from '../src/index.js';
 
@@ -55,16 +54,6 @@ test('a plain key stores its own type, which other readers see', () => {
   zodKey(Key.int64('id'), z.bigint().positive());
   zodKey(Key.bytes('digest'), z.instanceof(Uint8Array));
   zodKey(Key.strings('tags'), z.array(z.string().min(1)));
-});
-
-test('schemas of zod/mini work', () => {
-  using store = openTemporary();
-  const point = zodKey('point', mini.object({ x: mini.number() }));
-  expect(store.set(point, { x: 1 })).toBe(true);
-  expect(store.get(point)).toStrictEqual({ x: 1 });
-  expect(() => store.set(point, { x: 'no' } as never)).toThrow(
-    codingError({ cause: expect.any(z.core.$ZodError) }),
-  );
 });
 
 test('schemas that cannot be used say so', () => {
