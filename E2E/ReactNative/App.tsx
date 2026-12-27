@@ -46,7 +46,7 @@ export default function App() {
       console.log('e2e-done');
       try {
         const outFile = new File(Paths.document, 'e2e-results.json');
-        outFile.write(JSON.stringify({ results: combined }, null, 2));
+        outFile.writeSync(JSON.stringify({ results: combined }, null, 2));
       } catch {
         // Ignore write error in manual preview environments.
       }

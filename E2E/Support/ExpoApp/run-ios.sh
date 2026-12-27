@@ -34,7 +34,7 @@ xcodebuild \
   CODE_SIGNING_ALLOWED=NO \
   build > "$log" 2>&1 || {
     tail -n 50 "$log"
-    grep -E '(error|fatal error):' "$log" | sort -u | head -n 50
+    grep -E '(^|: )(fatal )?error: ' "$log" | sort -u | head -n 50
     exit 1
   } >&2
 
