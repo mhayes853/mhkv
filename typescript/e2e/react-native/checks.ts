@@ -1,5 +1,8 @@
-import { Schema } from 'effect';
-import { schemaFields, schemaKey } from 'mhkv-effect';
+import { Effect, Schema } from 'effect';
+import { AtomRegistry, Reactivity } from 'effect/reactivity';
+import { fromStore, schemaFields, schemaKey } from 'mhkv-effect';
+import * as MhkvAtom from 'mhkv-effect/Atom';
+import * as MhkvReactivity from 'mhkv-effect/Reactivity';
 import { valibotFields, valibotKey } from 'mhkv-valibot';
 import { zodFields, zodKey } from 'mhkv-zod';
 import {
@@ -230,6 +233,43 @@ const checks: [name: string, run: () => void][] = [
         expectEqual(store.getAllKeys().length, 2, 'keys left');
       } finally {
         store.close();
+      }
+    },
+  ],
+  [
+    'Effect snapshots, atoms and reactive queries follow one batch',
+    () => {
+      const raw = openTemporary();
+      const store = fromStore(raw);
+      const registry = AtomRegistry.make();
+      try {
+        const count = Key.double('count', { default: 0 });
+        const name = Key.string('name', { default: 'guest' });
+        const pair = MhkvAtom.snapshot(store, { count, name });
+        registry.mount(pair);
+        expectEqual(registry.get(pair), { count: 0, name: 'guest' }, 'initial snapshot');
+        const check = Effect.gen(function* () {
+          const service = yield* Reactivity.Reactivity;
+          let changes = 0;
+          const cancel = service.registerUnsafe(['profile'], () => changes++);
+          try {
+            yield* MhkvReactivity.connect(store, { profile: [count, name] });
+            raw.withExclusiveLock((s) => {
+              s.set(count, 2);
+              s.set(name, 'blob');
+            });
+            expectEqual(changes, 1, 'invalidations');
+            const snapshot = yield* store.snapshot({ count, name });
+            expectEqual(snapshot, { count: 2, name: 'blob' }, 'snapshot');
+            expectEqual(registry.get(pair), snapshot, 'atom');
+          } finally {
+            cancel();
+          }
+        });
+        Effect.runSync(check.pipe(Effect.scoped, Effect.provide(Reactivity.layer)));
+      } finally {
+        registry.dispose();
+        raw.close();
       }
     },
   ],

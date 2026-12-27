@@ -1,0 +1,134 @@
+import { Effect, Fiber, Queue, Schema, Stream } from 'effect';
+import { Reactivity } from 'effect/reactivity';
+import { Key, openTemporary } from 'node-mhkv';
+import { expect, test } from 'vitest';
+import { connect, stream } from '../src/Reactivity.js';
+import { fromStore, schemaKey } from '../src/index.js';
+
+const locale = Key.string('locale', { default: 'en' });
+const name = Key.string('name', { default: 'guest' });
+
+test('one connection invalidates overlapping queries once per batch, then disconnects', async () => {
+  using raw = openTemporary();
+  const store = fromStore(raw);
+  await Effect.runPromise(Effect.gen(function* () {
+    const service = yield* Reactivity.Reactivity;
+    let invalidations = 0;
+    const cancel = service.registerUnsafe(['session', 'locale'], () => invalidations++);
+    const profile = yield* Reactivity.query(store.snapshot({ locale, name }), ['session', 'locale']);
+    const user = yield* Reactivity.query(store.get(name), ['session']);
+    expect(yield* Queue.take(profile)).toStrictEqual({ locale: 'en', name: 'guest' });
+    expect(yield* Queue.take(user)).toBe('guest');
+
+    yield* Effect.scoped(Effect.gen(function* () {
+      yield* connect(store, { session: [name], locale: [locale] });
+      raw.setString('other', 'unrelated');
+      raw.withExclusiveLock((s) => {
+        s.set(name, 'blob');
+        s.set(locale, 'fr');
+      });
+      expect(yield* Queue.take(profile)).toStrictEqual({ locale: 'fr', name: 'blob' });
+      expect(yield* Queue.take(user)).toBe('blob');
+      expect(invalidations).toBe(1);
+    }));
+    raw.set(locale, 'de');
+    expect(invalidations).toBe(1);
+    cancel();
+  }).pipe(Effect.scoped, Effect.provide(Reactivity.layer), Effect.timeout(3000)));
+});
+
+test('a selector can use record IDs and receives whole-store changes', async () => {
+  using raw = openTemporary();
+  await Effect.runPromise(Effect.gen(function* () {
+    const service = yield* Reactivity.Reactivity;
+    let changed = 0;
+    const cancel = service.registerUnsafe({ users: [42] }, () => changed++);
+    yield* connect(fromStore(raw), (batch) =>
+      batch.hasChangeCandidate('users.42') ? { users: [42] } : [],
+    );
+    raw.setString('users.1', 'ignored');
+    raw.setString('users.42', 'blob');
+    raw.close();
+    expect(changed).toBe(2);
+    cancel();
+  }).pipe(Effect.scoped, Effect.provide(Reactivity.layer)));
+});
+
+test('a query reads consistent inputs and a new trigger interrupts unfinished work', async () => {
+  using raw = openTemporary();
+  await Effect.runPromise(Effect.gen(function* () {
+    const started = yield* Queue.make<string>();
+    const released: string[] = [];
+    const service = yield* Reactivity.Reactivity;
+    let registrations = 0;
+    const counting = Reactivity.Reactivity.of({
+      ...service,
+      registerUnsafe(keys, run) {
+        const cancel = service.registerUnsafe(keys, run);
+        registrations++;
+        return () => { registrations--; cancel(); };
+      },
+    });
+    const dashboard = stream(fromStore(raw), { name, locale }, (state) =>
+      Effect.gen(function* () {
+        const id = state.name + '.' + state.locale;
+        yield* Effect.addFinalizer(() => Effect.sync(() => released.push(id)));
+        yield* Queue.offer(started, id);
+        if (state.name === 'guest') return yield* Effect.never;
+        return id;
+      }),
+      { reactivityKeys: ['server'] },
+    );
+    const fiber = yield* dashboard.pipe(
+      Stream.take(2),
+      Stream.runCollect,
+      Effect.provideService(Reactivity.Reactivity, counting),
+      Effect.forkChild,
+    );
+    expect(yield* Queue.take(started)).toBe('guest.en');
+    raw.setString('unrelated', 'ignore');
+    raw.withExclusiveLock((s) => {
+      s.set(name, 'blob');
+      s.set(locale, 'fr');
+    });
+    expect(yield* Queue.take(started)).toBe('blob.fr');
+    expect(released[0]).toBe('guest.en');
+    expect(registrations).toBe(1);
+    yield* Reactivity.invalidate(['server']);
+    expect(yield* Fiber.join(fiber)).toStrictEqual(['blob.fr', 'blob.fr']);
+    expect(registrations).toBe(0);
+    expect(released).toStrictEqual(['guest.en', 'blob.fr', 'blob.fr']);
+  }).pipe(Effect.provide(Reactivity.layer), Effect.timeout(3000)));
+});
+
+test('closing the store interrupts a running query and prevents new reads', async () => {
+  const raw = openTemporary();
+  await Effect.runPromise(Effect.gen(function* () {
+    const started = yield* Queue.make<void>();
+    let interrupted = false;
+    const query = stream(fromStore(raw), { name }, () =>
+      Effect.gen(function* () {
+        yield* Queue.offer(started, undefined);
+        yield* Effect.never;
+      }).pipe(Effect.onInterrupt(() => Effect.sync(() => { interrupted = true; }))),
+    );
+    const fiber = yield* Effect.forkChild(Stream.runDrain(query));
+    yield* Queue.take(started);
+    raw.close();
+    yield* Fiber.join(fiber);
+    expect(interrupted).toBe(true);
+    expect(yield* Stream.runCollect(query)).toStrictEqual([]);
+  }).pipe(Effect.provide(Reactivity.layer), Effect.timeout(3000)));
+});
+
+test('query and snapshot failures reach the stream error channel', async () => {
+  using raw = openTemporary();
+  const store = fromStore(raw);
+  const key = schemaKey('name', Schema.Number);
+  const query = stream(store, { key }, () => Effect.fail('query failed'));
+  const failure = Stream.runDrain(query).pipe(Effect.flip, Effect.provide(Reactivity.layer), Effect.timeout(3000));
+  expect(await Effect.runPromise(failure)).toBe('query failed');
+  raw.setString('name', '"bad"');
+  const error = await Effect.runPromise(failure);
+  expect(typeof error === 'object' && error._tag).toBe('MhkvCodingError');
+});

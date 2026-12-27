@@ -70,15 +70,14 @@ export {
 } from './standard-schema.js';
 
 export {
-  createSubscription,
   type ChangeBatch,
-  type ChangesOptions,
   type ExternalKeysBatch,
   type LocalKeysBatch,
-  type Subscription,
   type WholeStoreBatch,
   type WholeStoreReason,
-} from './changes.js';
+} from './changes/batch.js';
+export { createSubscription, type ChangesOptions, type Subscription } from './changes/subscription.js';
+export type { CoreSnapshot, SnapshotKeys, KeyValue } from './snapshot.js';
 
 export {
   type IntegrityFailure,

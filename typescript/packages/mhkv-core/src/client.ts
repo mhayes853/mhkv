@@ -1,4 +1,4 @@
-import type { Subscription } from './changes.js';
+import type { Subscription } from './changes/subscription.js';
 import { MMKVDirectory } from './directory.js';
 import { MMKVError, throwIfNotOk } from './errors.js';
 import { encodeExpiry, type Expiry } from './expiry.js';

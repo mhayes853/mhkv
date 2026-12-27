@@ -11,12 +11,14 @@ import {
 } from 'mhkv-core';
 import {
   codingError,
-  LockUnavailable,
+  fromLock,
   OpenError,
   WriteRejected,
   type CodingError,
   type CodingFailure,
+  type LockUnavailable,
 } from './errors.js';
+import { observations, present, type Observations } from './observations.js';
 
 const attempt = <A>(body: () => A): Effect.Effect<A, CodingError> =>
   Effect.try({ try: body, catch: codingError });
@@ -43,7 +45,7 @@ export type Present<T, HasDefault extends boolean> = [HasDefault] extends [true]
  * A store whose operations are effects. A missing key is an `Option`, unless the key has a default,
  * and a write that the store turns away fails.
  */
-export interface EffectStore {
+export interface EffectStore extends Observations {
   /** The store itself, for what has no effect of its own here. */
   readonly store: MMKVStore;
 
@@ -97,10 +99,8 @@ type AnyKey = MMKVKey<any, boolean, boolean>;
 
 /** Gives an open store the operations of `EffectStore`. Closing it is left to its owner. */
 export function fromStore(store: MMKVStore): EffectStore {
-  const present = (key: AnyKey, value: unknown): unknown =>
-    key.hasDefault ? value : Option.fromUndefinedOr(value);
-
   const operations = {
+    ...observations(store),
     store,
     get: (key: AnyKey) => attempt(() => present(key, store.get(key as MMKVKey<unknown, false>))),
     set: (key: AnyKey, value: unknown, options?: WriteOptions) =>
@@ -117,12 +117,7 @@ export function fromStore(store: MMKVStore): EffectStore {
     has: (key: string | AnyKey) => Effect.sync(() => store.contains(key)),
     remove: (key: string | AnyKey) => Effect.sync(() => store.remove(key)),
     withExclusiveLock: (body: (store: MMKVStore) => unknown) =>
-      Effect.suspend(() => {
-        const result = store.withExclusiveLock<unknown>(body);
-        return result.locked
-          ? Effect.succeed(result.value)
-          : Effect.fail(new LockUnavailable({ message: 'The store is closed or suspended' }));
-      }),
+      Effect.suspend(() => fromLock(store.withExclusiveLock<unknown>(body))),
     changes: Stream.orDie(Stream.fromAsyncIterable(store.changes(), (error) => error)),
     values: (key: AnyKey) =>
       Stream.map(
