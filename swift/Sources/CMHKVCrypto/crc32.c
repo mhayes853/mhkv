@@ -10,32 +10,41 @@
 
 #include "CMHKVCrypto.h"
 
-#include <pthread.h>
 #include <string.h>
 
-// Slice-by-4 IEEE 802.3 CRC-32 tables (4 KB total, initialized once).
-static uint32_t sliceTables[4][256];
-static pthread_once_t sliceTablesOnce = PTHREAD_ONCE_INIT;
+// Slice-by-4 tables for the CRC-32: `sliceTables[n][i]` is the remainder of the byte `i` followed by
+// `n` zero bytes. A byte's remainder is the XOR of those of its bits, so the eight for its bits,
+// lowest first, are enough for the compiler to work out the other 248.
+#define ENTRY(i, b0, b1, b2, b3, b4, b5, b6, b7) \
+  (((i) & 0x01 ? b0 : 0) ^ ((i) & 0x02 ? b1 : 0) ^ ((i) & 0x04 ? b2 : 0) ^ ((i) & 0x08 ? b3 : 0) \
+    ^ ((i) & 0x10 ? b4 : 0) ^ ((i) & 0x20 ? b5 : 0) ^ ((i) & 0x40 ? b6 : 0) ^ ((i) & 0x80 ? b7 : 0))
+#define ENTRIES_4(i, ...) \
+  ENTRY((i), __VA_ARGS__), ENTRY((i) + 1, __VA_ARGS__), \
+  ENTRY((i) + 2, __VA_ARGS__), ENTRY((i) + 3, __VA_ARGS__)
+#define ENTRIES_16(i, ...) \
+  ENTRIES_4((i), __VA_ARGS__), ENTRIES_4((i) + 4, __VA_ARGS__), \
+  ENTRIES_4((i) + 8, __VA_ARGS__), ENTRIES_4((i) + 12, __VA_ARGS__)
+#define ENTRIES_64(i, ...) \
+  ENTRIES_16((i), __VA_ARGS__), ENTRIES_16((i) + 16, __VA_ARGS__), \
+  ENTRIES_16((i) + 32, __VA_ARGS__), ENTRIES_16((i) + 48, __VA_ARGS__)
+#define TABLE(...) \
+  { ENTRIES_64(0, __VA_ARGS__), ENTRIES_64(64, __VA_ARGS__), \
+    ENTRIES_64(128, __VA_ARGS__), ENTRIES_64(192, __VA_ARGS__) }
 
-static void initSliceTables(void) {
-  for (uint32_t i = 0; i < 256; ++i) {
-    uint32_t c = i;
-    for (int bit = 0; bit < 8; ++bit) {
-      c = (c & 1) ? (0xedb88320u ^ (c >> 1)) : (c >> 1);
-    }
-    sliceTables[0][i] = c;
-  }
-  for (uint32_t i = 0; i < 256; ++i) {
-    uint32_t c = sliceTables[0][i];
-    for (int t = 1; t < 4; ++t) {
-      c = sliceTables[0][c & 0xff] ^ (c >> 8);
-      sliceTables[t][i] = c;
-    }
-  }
-}
+static const uint32_t sliceTables[4][256] = {
+  TABLE(0x77073096, 0xee0e612c, 0x076dc419, 0x0edb8832, 0x1db71064, 0x3b6e20c8, 0x76dc4190, 0xedb88320),
+  TABLE(0x191b3141, 0x32366282, 0x646cc504, 0xc8d98a08, 0x4ac21251, 0x958424a2, 0xf0794f05, 0x3b83984b),
+  TABLE(0x01c26a37, 0x0384d46e, 0x0709a8dc, 0x0e1351b8, 0x1c26a370, 0x384d46e0, 0x709a8dc0, 0xe1351b80),
+  TABLE(0xb8bc6765, 0xaa09c88b, 0x8f629757, 0xc5b428ef, 0x5019579f, 0xa032af3e, 0x9b14583d, 0xed59b63b),
+};
+
+#undef ENTRY
+#undef ENTRIES_4
+#undef ENTRIES_16
+#undef ENTRIES_64
+#undef TABLE
 
 static inline uint32_t sliceBy4Checksum(uint32_t crc, const uint8_t *buf, size_t length) {
-  pthread_once(&sliceTablesOnce, initSliceTables);
   crc = ~crc;
   while (length >= 4) {
     uint32_t word;
