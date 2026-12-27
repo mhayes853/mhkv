@@ -27,13 +27,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The library computes its checksums with the system zlib where the CPU has no instructions
-      # for them. The C library is put together and checked with ld, ar, strip and readelf, which
-      # are in binutils.
-      - name: Install zlib and binutils
+      # The C library is put together and checked with ld, ar, strip and readelf, which are in
+      # binutils.
+      - name: Install binutils
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends zlib1g-dev binutils
+          apt-get install -y --no-install-recommends binutils
 
       - name: Test
         run: swift test ${{ matrix.traits }}
