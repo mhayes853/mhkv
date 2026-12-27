@@ -176,7 +176,7 @@ extension MMKVStore.DefaultedCodedKey where Value == Bool {
     let states = ValueRecorder<Set<String>>()
     let subscription = store.subscribe { batch in
       changes.record(batch)
-      states.record(store.keys)
+      states.record(Set(store.keys))
     }
 
     store.set((.username, "blob"), (.volume, 0.8))

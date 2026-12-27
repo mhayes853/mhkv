@@ -87,7 +87,7 @@ private struct Session: Codable, Equatable {
     store.set("b", forKey: "negative", expiry: .after(.seconds(-60)))
     // Long enough to outlast a simulator that takes most of a minute to run this test.
     store.set("c", forKey: "fraction", expiry: .after(.milliseconds(600_001)))
-    #expect(store.keys == ["zero", "negative", "fraction"])
+    #expect(Set(store.keys) == ["zero", "negative", "fraction"])
 
     try await Task.sleep(for: Self.expiredAfter)
 
@@ -99,7 +99,7 @@ private struct Session: Codable, Equatable {
 
     store.set("soon", forKey: "soon", expiry: .at(secondsSince1970: self.now + 1))
     store.set("later", forKey: "later", expiry: .at(secondsSince1970: self.now + 3_600))
-    #expect(store.keys == ["soon", "later"])
+    #expect(Set(store.keys) == ["soon", "later"])
 
     try await Task.sleep(for: Self.expiredAfter)
 
@@ -111,7 +111,7 @@ private struct Session: Codable, Equatable {
 
     #expect(store.set("old", forKey: "past", expiry: .at(secondsSince1970: self.now - 3_600)))
     #expect(store.set("older", forKey: "ancient", expiry: .at(secondsSince1970: .min)))
-    #expect(store.keys == ["past", "ancient"])
+    #expect(Set(store.keys) == ["past", "ancient"])
 
     try await Task.sleep(for: Self.expiredAfter)
 
@@ -156,7 +156,7 @@ private struct Session: Codable, Equatable {
     store.set("c", forKey: "shortened", expiry: .after(.seconds(1)))
     try await Task.sleep(for: Self.expiredAfter)
 
-    #expect(store.keys == ["extended", "kept"])
+    #expect(Set(store.keys) == ["extended", "kept"])
   }
 
   // MARK: - The Default
@@ -174,11 +174,11 @@ private struct Session: Codable, Equatable {
     store.set("b", forKey: "never", expiry: .never)
     store.set("c", forKey: "longer", expiry: .after(.seconds(3_600)))
     #expect(store.isExpiryEnabled)
-    #expect(store.keys == ["default", "never", "longer"])
+    #expect(Set(store.keys) == ["default", "never", "longer"])
 
     try await Task.sleep(for: Self.expiredAfter)
 
-    #expect(store.keys == ["never", "longer"])
+    #expect(Set(store.keys) == ["never", "longer"])
   }
 
   @Test func `Every Kind Of Write Has The Store's Default`() async throws {
@@ -216,7 +216,9 @@ private struct Session: Codable, Equatable {
     try await Task.sleep(for: Self.expiredAfter)
 
     #expect(
-      store.keys == ["batch-a", "batch-b", "token", "attempts", "session.user", "session.isAdmin"]
+      Set(store.keys) == [
+        "batch-a", "batch-b", "token", "attempts", "session.user", "session.isAdmin"
+      ]
     )
   }
 
@@ -370,7 +372,7 @@ private struct Session: Codable, Equatable {
       store.set("soon", forKey: "soon", expiry: .at(Date().addingTimeInterval(1)))
       store.set("later", forKey: "later", expiry: .at(Date().addingTimeInterval(3_600)))
       store.set("past", forKey: "past", expiry: .at(.distantPast))
-      #expect(store.keys == ["soon", "later", "past"])
+      #expect(Set(store.keys) == ["soon", "later", "past"])
 
       try await Task.sleep(for: .seconds(3.1))
 

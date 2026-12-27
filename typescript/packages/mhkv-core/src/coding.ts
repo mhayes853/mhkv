@@ -17,7 +17,6 @@ export class KeyCodingError extends Error {
     this.key = key;
     this.operation = operation;
     this.cause = cause;
-    Object.setPrototypeOf(this, new.target.prototype);
   }
 }
 

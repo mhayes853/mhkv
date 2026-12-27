@@ -268,8 +268,8 @@ jobs:
         working-directory: typescript
         run: |
           npm ci
-          npm run build --workspace=mhkv-core
-          npm run test:prebuilt --workspace=node-mhkv
+          npx tsc --build packages/node-mhkv
+          npx vitest run packages/node-mhkv
 
   typescript-macos:
     name: TypeScript (macOS)

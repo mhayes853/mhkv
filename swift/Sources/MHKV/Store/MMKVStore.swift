@@ -19,8 +19,8 @@
 /// ```
 ///
 /// Opening the same root directory and identifier again returns a store over the same underlying
-/// instance, so both see each other's writes and share change listeners. A store's files stay
-/// open for the rest of the process.
+/// instance, so both see each other's writes and share change listeners. All handles must agree
+/// on ``MMKVConfiguration/isReadOnly`` until the store is closed with ``close()``.
 ///
 /// ## Sharing a store with React Native
 ///
@@ -38,7 +38,8 @@ public final class MMKVStore: Sendable {
   /// Opens the store described by `configuration`, creating its files if they do not exist.
   ///
   /// - Throws: ``MMKVError/Code/invalidEncryptionKey`` if the encryption key is empty or too long,
-  ///   or ``MMKVError/Code/openFailed`` if the store cannot be opened.
+  ///   or ``MMKVError/Code/openFailed`` if the store cannot be opened, including when it is
+  ///   already open in this process with a different ``MMKVConfiguration/isReadOnly`` setting.
   public init(_ configuration: MMKVConfiguration) throws(MMKVError) {
     self.instance = try StoreRegistry.open(configuration)
     self.defaultExpiry = configuration.defaultExpiry
@@ -284,7 +285,8 @@ extension MMKVStore {
   ///   - keys: The keys to read.
   ///   - type: The type to read each value as. See ``value(forKey:as:)``.
   /// - Returns: The values by key. A key is left out when it has no value or its value is not
-  ///   a valid `V`.
+  ///   a valid `V`. Of keys that are canonically equivalent, which a `[String: V]` cannot tell
+  ///   apart (see ``keys``), only the first that has a value is kept.
   public func values<V: MMKVValue>(
     forKeys keys: some Sequence<String>,
     as type: V.Type = V.self
@@ -292,7 +294,11 @@ extension MMKVStore {
     self.instance.withExclusiveLock {
       var values = [String: V]()
       for key in keys {
-        values[key] = self.instance.value(forKey: key, as: type)
+        guard let value = self.instance.value(forKey: key, as: type) else { continue }
+        // Keeps the first value, which is the one of the key that the dictionary holds.
+        if let first = values.updateValue(value, forKey: key) {
+          values[key] = first
+        }
       }
       return values
     }
@@ -332,10 +338,14 @@ extension MMKVStore {
 // MARK: - Keys
 
 extension MMKVStore {
-  /// Every key in the store. MMKV keeps keys in no particular order.
-  public var keys: Set<String> {
+  /// Every key in the store, in no particular order.
+  ///
+  /// MMKV tells keys apart by their UTF-8 bytes, and Swift's `String` by canonical equivalence,
+  /// so "\u{e9}" and "e\u{301}", the two forms of "é", are two keys of a store and equal strings.
+  /// Both are in this array, and a `Set<String>` made of it holds only one of them.
+  public var keys: [String] {
     defer { self.instance.operationDidFinish() }
-    return self.instance.keySet
+    return self.instance.keys
   }
 
   /// The number of keys in the store.
@@ -387,7 +397,7 @@ extension MMKVStore {
   public func removeAll(keepingCapacity: Bool = false) {
     let removed = self.instance.withExclusiveLock {
       // The keys are only needed to tell listeners what changed.
-      let keys = self.instance.listeners.hasListeners ? Array(self.instance.keySet) : []
+      let keys = self.instance.listeners.hasListeners ? self.instance.keys : []
       self.instance.clearAll(keepSpace: keepingCapacity)
       return keys
     }
@@ -413,7 +423,7 @@ extension MMKVStore {
   ) throws(E) {
     let removed = try self.instance.withExclusiveLock { () throws(E) -> [String] in
       var matches = [String]()
-      for key in self.instance.keySet where try shouldRemove(key) {
+      for key in self.instance.keys where try shouldRemove(key) {
         matches.append(key)
       }
       self.instance.removeValues(forKeys: matches)
@@ -452,11 +462,11 @@ extension MMKVStore {
     // pin down exactly which keys it copies. A key that `other` gains or loses during the
     // import is one of those it held either before or after.
     let hasListeners = self.instance.listeners.hasListeners
-    var keys = hasListeners ? other.instance.keySet : []
+    var keys = hasListeners ? other.instance.keys : []
     let count = self.instance.importAll(from: other.instance)
     if hasListeners && count > 0 {
-      keys.formUnion(other.instance.keySet)
-      self.instance.listeners.notify(keys: Array(keys))
+      keys += other.instance.keys
+      self.instance.listeners.notify(keys: keys)
     }
     self.instance.operationDidFinish()
     other.instance.operationDidFinish()
@@ -583,7 +593,7 @@ extension MMKVStore {
     _ onChange: @escaping @Sendable (ChangeBatch) -> Void
   ) -> MMKVSubscription {
     return self.instance.subscribe { kind in
-      guard let kind = kind.narrowed(to: { $0 == key }) else { return }
+      guard let kind = kind.narrowed(to: { $0.hasSameBytes(as: key) }) else { return }
       onChange(ChangeBatch(store: self, kind: kind))
     }
   }
@@ -747,14 +757,23 @@ extension MMKVStore {
   /// - ``withExclusiveLock(_:)`` runs its body without the lock.
   ///
   /// Every ``MMKVStore`` over the same files is suspended together. Suspending twice has no
-  /// further effect. A single-process store takes no file lock, so suspending one does nothing
-  /// and it never reports being suspended.
+  /// further effect, except that the second call also waits until nothing holds the lock. It
+  /// stops waiting if the store is resumed. A single-process store takes no file lock, so
+  /// suspending one does nothing and it never reports being suspended.
   ///
-  /// Do not call this from inside ``withExclusiveLock(_:)``: the lock is then held until the
-  /// body returns.
+  /// Avoid calling this from inside ``withExclusiveLock(_:)`` or the body of
+  /// ``withBytes(forKey:_:)``. It then returns without waiting, while the lock is still held,
+  /// and operations other threads had under way may take the lock after the body returns. Call
+  /// this again once the body has returned to wait until nothing holds it.
   public func suspend() {
     // Suspending a store that already is, or that has nothing to suspend, tells no observer.
-    guard self.instance.isMultiProcess, !self.instance.isSuspended, !self.instance.isClosed else { return }
+    guard self.instance.isMultiProcess, !self.instance.isClosed else { return }
+    guard !self.instance.isSuspended else {
+      // Operations may still be under way, on a thread that is suspending the store or that did
+      // so from inside the lock.
+      self.instance.waitForSuspension()
+      return
+    }
     self.instance.observationRegistrar.withMutation(of: self, keyPath: \.isSuspended) {
       self.instance.suspend()
     }
@@ -849,9 +868,9 @@ extension MMKVStore {
   /// middle of encoding into several keys is written whole. That holds for the calling thread
   /// too: called from inside ``withExclusiveLock(_:)``, this lets the rest of that body read
   /// and write, and called from the body of ``withBytes(forKey:_:)``, it leaves the bytes
-  /// readable. The store's files are closed when the body returns. Avoid calling it there all
-  /// the same: if another thread is waiting for the lock, this waits for that thread, and
-  /// neither can go on.
+  /// readable. It then returns without waiting, and the store's files are closed once the body
+  /// has returned and the operations other threads had under way have finished. Until then the
+  /// store cannot be removed. Closing it again after the body returns waits for that.
   public func close() {
     guard !self.instance.isClosed else {
       // Another thread may be closing the store. This returns once it has.

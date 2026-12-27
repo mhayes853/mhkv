@@ -1,10 +1,6 @@
 import { AppState, type AppStateStatus } from 'react-native';
-import { MMKVError, type MMKVStore, type Subscription } from 'mhkv-core';
+import { createSubscription, MMKVError, type MMKVStore, type Subscription } from 'mhkv-core';
 import NativeMHKV from './NativeMHKV.js';
-
-const DISPOSE: typeof Symbol.dispose = (
-  typeof Symbol.dispose === 'symbol' ? Symbol.dispose : Symbol.for('Symbol.dispose')
-) as typeof Symbol.dispose;
 
 /**
  * Returns the platform default MMKV directory (`Documents/mmkv` on iOS, `filesDir/mmkv` on Android),
@@ -45,37 +41,18 @@ export function bindAppStateSuspension(
   appState: AppStateLike = AppState,
 ): Subscription {
   const list = [...stores];
-  let suspendedByBinding = false;
-  let cancelled = false;
+  let suspended = false;
 
-  const nativeSub = appState.addEventListener('change', (nextState) => {
-    if (cancelled) return;
-    if (nextState === 'background' && !suspendedByBinding) {
-      suspendedByBinding = true;
-      for (const store of list) {
-        if (!store.isClosed) {
-          store.suspend();
-        }
-      }
-    } else if (nextState === 'active' && suspendedByBinding) {
-      suspendedByBinding = false;
-      for (const store of list) {
-        if (!store.isClosed) {
-          store.resume();
-        }
-      }
+  const nativeSubscription = appState.addEventListener('change', (state) => {
+    if (state !== 'background' && state !== 'active') return;
+    const suspend = state === 'background';
+    if (suspend === suspended) return;
+    suspended = suspend;
+    for (const store of list) {
+      if (store.isClosed) continue;
+      if (suspend) store.suspend();
+      else store.resume();
     }
   });
-
-  const cancel = (): void => {
-    if (cancelled) return;
-    cancelled = true;
-    nativeSub.remove();
-  };
-
-  return {
-    cancel,
-    remove: cancel,
-    [DISPOSE]: cancel,
-  };
+  return createSubscription(() => nativeSubscription.remove());
 }

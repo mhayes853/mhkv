@@ -20,8 +20,13 @@ and verify `mhkv_abi_version()` on load.
 cd typescript
 npm install
 npm run build
-npm test
+npm test                               # Vitest, in every package
+npm test -- packages/node-mhkv         # One package
+npm run test:coverage
 ```
+
+The tests import the sources of the packages. Those that start a thread or a process of their own
+load the built `node-mhkv` in it, so build first.
 
 Building `node-mhkv` invokes [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh)
 (requiring Swift 6.3+, a C11 compiler, and `zlib1g-dev` on Linux). Set `MHKV_LIB_DIR` to a
@@ -52,6 +57,11 @@ const volume = store.getDouble('volume') ?? 1;
 Pass all configuration as an options object to `open({ directory, mode, ... })` or
 `openTemporary(options?)`. There is no global store configuration. `mode` is required on `open()`
 (`Mode.SINGLE_PROCESS` or `Mode.MULTI_PROCESS`).
+
+Set `readOnly: true` to reject writes and removals. The default is `false`. In one process,
+every call to `open()` or `createMMKV()` for the same directory and ID must agree on `readOnly`.
+A conflicting open throws `MMKVError` with code `'open-failed'` and leaves existing handles
+unchanged. To switch access, call `close()` first. This closes all handles to that store.
 
 Two options say what a store does while it is otherwise idle:
 

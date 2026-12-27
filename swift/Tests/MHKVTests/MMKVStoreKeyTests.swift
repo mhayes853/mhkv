@@ -11,7 +11,7 @@ import Testing
     store.set(1.0, forKey: "a")
     store.set("two", forKey: "b")
 
-    #expect(store.keys == ["a", "b"])
+    #expect(Set(store.keys) == ["a", "b"])
     #expect(store.count == 2)
     #expect(store.contains("a"))
     #expect(!store.contains("c"))
@@ -36,7 +36,7 @@ import Testing
 
     store.removeValues(forKeys: ["a", "c", "missing"])
 
-    #expect(store.keys == ["b", "d"])
+    #expect(Set(store.keys) == ["b", "d"])
   }
 
   @Test(arguments: [false, true])
@@ -123,7 +123,7 @@ import Testing
     let thread = Thread { store.set(2.0, forKey: "b") }
     thread.start()
     while !thread.isFinished { usleep(1000) }
-    #expect(store.keys == ["a", "b"])
+    #expect(Set(store.keys) == ["a", "b"])
   }
 
   @Test func `Stores Opened Over The Same Files Share Their Contents`() throws {

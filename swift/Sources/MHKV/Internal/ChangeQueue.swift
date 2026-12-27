@@ -27,12 +27,12 @@ struct ChangeQueue: Sendable {
   /// The keys of a waiting batch, each once, in the order they first changed.
   private struct Keys {
     var list = [String]()
-    var seen = Set<String>()
+    var seen = Set<StoreKeyName>()
 
     /// Adds the keys that are not here yet, and says whether these are the first.
     mutating func add(_ keys: [String]) -> Bool {
       let wasEmpty = self.list.isEmpty
-      for key in keys where self.seen.insert(key).inserted {
+      for key in keys where self.seen.insert(StoreKeyName(key)).inserted {
         self.list.append(key)
       }
       return wasEmpty && !self.list.isEmpty

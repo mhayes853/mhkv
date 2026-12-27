@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
 import { Mode, open } from 'node-mhkv';
+import { expect, test } from 'vitest';
 import * as z from 'zod';
 import { zodFields } from '../src/index.js';
 
@@ -28,11 +27,11 @@ const sample = {
 };
 
 // The other side is swift/Tests/MHKVTests/BindingInteropTests.swift.
-test('Swift and TypeScript read objects that the other spread over keys', { skip: !directory }, () => {
+test.skipIf(!directory)('Swift and TypeScript read objects that the other spread over keys', () => {
   const openInterop = (id: string) => open({ directory: directory!, mode: Mode.SINGLE_PROCESS, id });
   using fromSwift = openInterop('fields-written-by-swift');
-  assert.deepEqual(fromSwift.get(settings), sample);
+  expect(fromSwift.get(settings)).toStrictEqual(sample);
   using toSwift = openInterop('written-by-typescript-fields');
   toSwift.removeAll();
-  assert.equal(toSwift.set(settings, sample), true);
+  expect(toSwift.set(settings, sample)).toBe(true);
 });
