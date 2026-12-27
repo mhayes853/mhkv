@@ -1,0 +1,128 @@
+name: E2E
+
+# Runs the two Expo apps in E2E on a simulator and an emulator. They take long to build, so a pull
+# request only runs them when it changes something they contain. The durability suite needs no app,
+# and is in ci.yml.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/e2e.yml
+      - Package.swift
+      - swift/Sources/**
+      - Scripts/build-android-swift.sh
+      - E2E/**
+      - "!E2E/Durability/**"
+      - typescript/package.json
+      - typescript/package-lock.json
+      - typescript/tsconfig*.json
+      - typescript/packages/**
+      - "!typescript/packages/node-mhkv/**"
+      - "!**/*.md"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    name: ${{ matrix.app }} (iOS)
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [MMKVInterop, ReactNative]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            E2E/${{ matrix.app }}/package-lock.json
+            typescript/package-lock.json
+
+      # The app links the packages, and imports what they build.
+      - name: Build the TypeScript packages
+        if: matrix.app == 'ReactNative'
+        working-directory: typescript
+        run: |
+          npm ci
+          npx tsc --build
+
+      - name: Install dependencies
+        working-directory: E2E/${{ matrix.app }}
+        run: npm ci
+
+      - name: Typecheck
+        working-directory: E2E/${{ matrix.app }}
+        run: npm run typecheck
+
+      - name: Run the app
+        working-directory: E2E/${{ matrix.app }}
+        run: npm run ios
+
+  android:
+    name: ${{ matrix.app }} (Android)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [MMKVInterop, ReactNative]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            E2E/${{ matrix.app }}/package-lock.json
+            typescript/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Also lets the emulator use KVM.
+      - name: Install Swift and its SDK for Android
+        id: swift
+        uses: swift-android-sdk/swift-android-action@v2
+        with:
+          swift-version: '6.4.0'
+          # The newest, whose C++ runtime Swift 6.4 needs.
+          ndk-version: latest
+          build-package: false
+          build-tests: false
+          run-tests: false
+
+      # The app links the packages, and imports what they build.
+      - name: Build the TypeScript packages
+        if: matrix.app == 'ReactNative'
+        working-directory: typescript
+        run: |
+          npm ci
+          npx tsc --build
+
+      - name: Install dependencies
+        working-directory: E2E/${{ matrix.app }}
+        run: npm ci
+
+      - name: Run the app
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SWIFT: ${{ steps.swift.outputs.swift-install }}/bin/swift
+        with:
+          api-level: 34
+          arch: x86_64
+          working-directory: E2E/${{ matrix.app }}
+          script: npm run android
