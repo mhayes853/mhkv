@@ -80,6 +80,7 @@ func run(_ arguments: [String]) throws {
   case "counters": try chaosRound().counters()
   case "lock": try Round(root, extra).lockDeath()
   case "checkpoint": try checkpoint(root, extra)
+  case "expiry": try expiry(root, extra)
   case "validate": try validate(root)
   case "rewrite", "check-rewrite":
     let writing = operation == "rewrite"
