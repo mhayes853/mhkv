@@ -1,10 +1,9 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
 import { Effect, Fiber, Layer, Queue, Schema, Stream } from 'effect';
 import { AsyncResult, Atom, AtomRegistry, Reactivity } from 'effect/reactivity';
 import { Key, openTemporary } from 'node-mhkv';
-import { fromStore, schemaKey } from '../src/index.js';
+import { expect, test } from 'vitest';
 import { connect, stream } from '../src/Reactivity.js';
+import { fromStore, schemaKey } from '../src/index.js';
 
 const locale = Key.string('locale', { default: 'en' });
 const name = Key.string('name', { default: 'guest' });
@@ -18,8 +17,8 @@ test('one connection invalidates overlapping queries once per batch, then discon
     const cancel = service.registerUnsafe(['session', 'locale'], () => invalidations++);
     const profile = yield* Reactivity.query(store.snapshot({ locale, name }), ['session', 'locale']);
     const user = yield* Reactivity.query(store.get(name), ['session']);
-    assert.deepEqual(yield* Queue.take(profile), { locale: 'en', name: 'guest' });
-    assert.equal(yield* Queue.take(user), 'guest');
+    expect(yield* Queue.take(profile)).toStrictEqual({ locale: 'en', name: 'guest' });
+    expect(yield* Queue.take(user)).toBe('guest');
 
     yield* Effect.scoped(Effect.gen(function* () {
       yield* connect(store, { session: [name], locale: [locale] });
@@ -28,12 +27,12 @@ test('one connection invalidates overlapping queries once per batch, then discon
         s.set(name, 'blob');
         s.set(locale, 'fr');
       });
-      assert.deepEqual(yield* Queue.take(profile), { locale: 'fr', name: 'blob' });
-      assert.equal(yield* Queue.take(user), 'blob');
-      assert.equal(invalidations, 1);
+      expect(yield* Queue.take(profile)).toStrictEqual({ locale: 'fr', name: 'blob' });
+      expect(yield* Queue.take(user)).toBe('blob');
+      expect(invalidations).toBe(1);
     }));
     raw.set(locale, 'de');
-    assert.equal(invalidations, 1);
+    expect(invalidations).toBe(1);
     cancel();
   }).pipe(Effect.scoped, Effect.provide(Reactivity.layer), Effect.timeout(3000)));
 });
@@ -50,7 +49,7 @@ test('a selector can use record IDs and receives whole-store changes', async () 
     raw.setString('users.1', 'ignored');
     raw.setString('users.42', 'blob');
     raw.close();
-    assert.equal(changed, 2);
+    expect(changed).toBe(2);
     cancel();
   }).pipe(Effect.scoped, Effect.provide(Reactivity.layer)));
 });
@@ -86,19 +85,19 @@ test('a query reads consistent inputs and a new trigger interrupts unfinished wo
       Effect.provideService(Reactivity.Reactivity, counting),
       Effect.forkChild,
     );
-    assert.equal(yield* Queue.take(started), 'guest.en');
+    expect(yield* Queue.take(started)).toBe('guest.en');
     raw.setString('unrelated', 'ignore');
     raw.withExclusiveLock((s) => {
       s.set(name, 'blob');
       s.set(locale, 'fr');
     });
-    assert.equal(yield* Queue.take(started), 'blob.fr');
-    assert.equal(released[0], 'guest.en');
-    assert.equal(registrations, 1);
+    expect(yield* Queue.take(started)).toBe('blob.fr');
+    expect(released[0]).toBe('guest.en');
+    expect(registrations).toBe(1);
     yield* Reactivity.invalidate(['server']);
-    assert.deepEqual(yield* Fiber.join(fiber), ['blob.fr', 'blob.fr']);
-    assert.equal(registrations, 0);
-    assert.deepEqual(released, ['guest.en', 'blob.fr', 'blob.fr']);
+    expect(yield* Fiber.join(fiber)).toStrictEqual(['blob.fr', 'blob.fr']);
+    expect(registrations).toBe(0);
+    expect(released).toStrictEqual(['guest.en', 'blob.fr', 'blob.fr']);
   }).pipe(Effect.provide(Reactivity.layer), Effect.timeout(3000)));
 });
 
@@ -117,8 +116,8 @@ test('closing the store interrupts a running query and prevents new reads', asyn
     yield* Queue.take(started);
     raw.close();
     yield* Fiber.join(fiber);
-    assert.ok(interrupted);
-    assert.deepEqual(yield* Stream.runCollect(query), []);
+    expect(interrupted).toBe(true);
+    expect(yield* Stream.runCollect(query)).toStrictEqual([]);
   }).pipe(Effect.provide(Reactivity.layer), Effect.timeout(3000)));
 });
 
@@ -128,10 +127,10 @@ test('query and snapshot failures reach the stream error channel', async () => {
   const key = schemaKey('name', Schema.Number);
   const query = stream(store, { key }, () => Effect.fail('query failed'));
   const failure = Stream.runDrain(query).pipe(Effect.flip, Effect.provide(Reactivity.layer), Effect.timeout(3000));
-  assert.equal(await Effect.runPromise(failure), 'query failed');
+  expect(await Effect.runPromise(failure)).toBe('query failed');
   raw.setString('name', '"bad"');
   const error = await Effect.runPromise(failure);
-  assert.equal(typeof error === 'object' && error._tag, 'MhkvCodingError');
+  expect(typeof error === 'object' && error._tag).toBe('MhkvCodingError');
 });
 
 test('an atom and a stream share one connection in an Atom runtime', async () => {
@@ -155,12 +154,12 @@ test('an atom and a stream share one connection in an Atom runtime', async () =>
       registry.subscribe(updates, (result) => {
         if (AsyncResult.isSuccess(result)) Queue.offerUnsafe(seen, result.value);
       }, { immediate: true });
-      assert.equal(yield* Queue.take(seen), 'en');
-      assert.equal(yield* AtomRegistry.getResult(registry, language), 'en');
+      expect(yield* Queue.take(seen)).toBe('en');
+      expect(yield* AtomRegistry.getResult(registry, language)).toBe('en');
       raw.set(locale, 'fr');
-      assert.equal(yield* Queue.take(seen), 'fr');
-      assert.equal(yield* AtomRegistry.getResult(registry, language), 'fr');
-      assert.equal(listeners, 1);
+      expect(yield* Queue.take(seen)).toBe('fr');
+      expect(yield* AtomRegistry.getResult(registry, language)).toBe('fr');
+      expect(listeners).toBe(1);
     }).pipe(Effect.timeout(3000)));
   } finally {
     registry.dispose();

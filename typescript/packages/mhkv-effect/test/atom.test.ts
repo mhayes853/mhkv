@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
 import { Option, Result, Schema } from 'effect';
 import { type Atom, AtomRegistry } from 'effect/reactivity';
 import { Key, Mode, open, openTemporary } from 'node-mhkv';
+import { expect, test } from 'vitest';
 import * as MhkvAtom from '../src/Atom.js';
 import { fromStore, schemaFields, schemaKey, type CodingError } from '../src/index.js';
 
@@ -20,19 +19,19 @@ test('atoms update synchronously and keep decoding errors local to one value', (
   registry.mount(language);
   registry.mount(name);
   registry.mount(pair);
-  assert.equal(registry.get(language), 'en');
-  assert.deepEqual(registry.get(name), Result.succeed(Option.none()));
+  expect(registry.get(language)).toBe('en');
+  expect(registry.get(name)).toStrictEqual(Result.succeed(Option.none()));
   raw.set(locale, 'fr');
   raw.setString('user', '{');
-  assert.equal(registry.get(language), 'fr');
-  assert.equal(registry.get(pair).locale, 'fr');
-  assert.ok(Result.isFailure(registry.get(pair).user));
-  assert.ok(Result.isFailure(registry.get(name)));
+  expect(registry.get(language)).toBe('fr');
+  expect(registry.get(pair).locale).toBe('fr');
+  expect(Result.isFailure(registry.get(pair).user)).toBe(true);
+  expect(Result.isFailure(registry.get(name))).toBe(true);
   raw.set(user, 'blob');
-  assert.deepEqual(registry.get(pair).user, Result.succeed(Option.some('blob')));
-  assert.deepEqual(registry.get(name), registry.get(pair).user);
+  expect(registry.get(pair).user).toStrictEqual(Result.succeed(Option.some('blob')));
+  expect(registry.get(name)).toStrictEqual(registry.get(pair).user);
   raw.close();
-  assert.deepEqual(registry.get(pair), { locale: 'en', user: Result.succeed(Option.none()) });
+  expect(registry.get(pair)).toStrictEqual({ locale: 'en', user: Result.succeed(Option.none()) });
   registry.dispose();
 });
 
@@ -55,10 +54,10 @@ test('a second handle changes multiple keys in one snapshot and disposal release
     s.set(locale, 'fr');
     s.set(settings.fields.volume, 1);
   });
-  assert.deepEqual(seen, [
+  expect(seen).toStrictEqual([
     { locale: 'en', settings: Result.succeed(Option.none()) },
     { locale: 'fr', settings: Result.succeed(Option.some({ volume: 1 })) },
   ]);
   registry.dispose();
-  assert.equal(cancelled, 1);
+  expect(cancelled).toBe(1);
 });
