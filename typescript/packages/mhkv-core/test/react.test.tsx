@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, StrictMode } from 'react';
+import { act, StrictMode, useLayoutEffect } from 'react';
 import { expect, test } from 'vitest';
 import { rawWith } from '../../../test-support/raw.js';
 import { render } from '../../../test-support/render.js';
@@ -55,6 +55,17 @@ test.for(valueHooks)('%s follows its key, writes it, and removes it', async ([, 
   await act(() => result.current[1](undefined));
   expect(result.current[0]).toBe(missing);
   expect(store.contains('key')).toBe(false);
+});
+
+test('a hook sees a write between its first render and its subscription', async () => {
+  const { client, hooks } = setUp();
+  using store = client.openTemporary();
+  const result = await renderHook(() => {
+    // Layout effects run before the effect in which the hook subscribes.
+    useLayoutEffect(() => void store.setString('key', 'written'), []);
+    return hooks.useMMKVString('key', store);
+  });
+  expect(result.current[0]).toBe('written');
 });
 
 test('useMMKVKeys and useMMKVListener follow every key', async () => {
