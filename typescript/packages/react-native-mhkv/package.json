@@ -5,16 +5,13 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "react-native": "./src/index.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "react-native": "./src/index.ts",
       "default": "./dist/index.js"
     },
     "./raw": {
       "types": "./dist/raw.d.ts",
-      "react-native": "./src/raw.ts",
       "default": "./dist/raw.js"
     }
   },
@@ -33,6 +30,9 @@
   "peerDependencies": {
     "react": ">=18.0.0",
     "react-native": ">=0.76.0"
+  },
+  "devDependencies": {
+    "metro": "^0.87.0"
   },
   "codegenConfig": {
     "name": "RNMHKVSpec",

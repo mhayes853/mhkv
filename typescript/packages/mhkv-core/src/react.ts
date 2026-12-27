@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { MMKVConfiguration, MHKVClient } from './client.js';
-import type { MMKVKey } from './keys.js';
+import { KEY_FIELDS, type MMKVKey } from './keys.js';
 import type { MMKVStore } from './store.js';
 
 export type ValueHookResult<T> = readonly [
@@ -105,23 +105,26 @@ export function createReactHooks(client: MHKVClient): MMKVReactHooks {
     key: string,
     instance: MMKVStore | undefined,
     access: ValueAccess<T>,
+    // Only given for an object stored under several keys, so that a key made anew by each render
+    // does not subscribe anew.
+    target: string | MMKVKey<any, boolean, boolean> = key,
   ): ValueHookResult<T | undefined> {
     const store = resolveStore(instance);
     const subscribeToKey = useCallback(
       (onChange: () => void) => {
-        const sub = store.subscribeKey(key, onChange);
+        const sub = store.subscribeKey(target, onChange);
         return () => sub.cancel();
       },
-      [store, key],
+      [store, target],
     );
     const read = useCallback(() => access.read(store, key), [store, key, access]);
     const value = useCachedSnapshot(store, key, subscribeToKey, read);
     const setValue = useCallback(
       (next: T | undefined) => {
-        if (next === undefined) store.remove(key);
+        if (next === undefined) store.remove(target);
         else access.write(store, key, next);
       },
-      [store, key, access],
+      [store, key, target, access],
     );
     return [value, setValue];
   }
@@ -173,7 +176,7 @@ export function createReactHooks(client: MHKVClient): MMKVReactHooks {
       }),
       [key],
     );
-    return useKeyState(key.name, instance, access);
+    return useKeyState(key.name, instance, access, key[KEY_FIELDS] ? key : key.name);
   }
 
   return {

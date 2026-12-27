@@ -1,12 +1,17 @@
 import { expect, test } from 'vitest';
+import { codingError } from '../../../test-support/coding-error.js';
 import { rawWith } from '../../../test-support/raw.js';
 import { temporaryDirectory } from '../../../test-support/temporary.js';
 import {
   createMHKV,
+  createValueKey,
   Expiry,
   Key,
   Mode,
   MHKV_ABI_VERSION,
+  SchemaValidationError,
+  type MMKVKey,
+  type PlainKey,
   type StandardSchemaV1,
   type ChangeBatch,
   type OpenOptions,
@@ -96,13 +101,204 @@ test('typed keys, JSON convenience keys, Standard Schema, and custom coded keys'
   expect(store.getJSON('oneoff')).toStrictEqual({ a: 1, b: [2, 3] });
 
   // Custom binary codec.
-  const pairKey = Key.coded('pair', {
-    storage: 'bytes',
+  const pairKey = Key.coded(Key.bytes('pair'), {
     encode: ([a, b]: [number, number]) => new Uint8Array([a, b]),
     decode: (bytes) => [bytes[0] ?? 0, bytes[1] ?? 0] as [number, number],
   });
   store.set(pairKey, [7, 42]);
   expect(store.get(pairKey)).toStrictEqual([7, 42]);
+});
+
+/** A schema of two types, which stands in for a library's. */
+function schemaOf<Input, Output = Input>(
+  validate: (value: unknown) => Output | undefined,
+): StandardSchemaV1<Input, Output> {
+  return {
+    '~standard': {
+      version: 1,
+      vendor: 'test',
+      validate(value) {
+        const output = validate(value);
+        return output === undefined ? { issues: [{ message: 'not valid' }] } : { value: output };
+      },
+    },
+  };
+}
+
+const aboveZero = (value: unknown) =>
+  typeof value === 'number' && value > 0 ? value : undefined;
+
+test('a schema key turns an invalid value away before it is stored', () => {
+  using store = createMHKV(rawWith()).openTemporary();
+  const count = Key.json('count', {
+    schema: schemaOf<number>(aboveZero),
+  });
+
+  expect(store.set(count, 3)).toBe(true);
+  expect(() => store.set(count, -1)).toThrow(
+    codingError({ key: 'count', operation: 'encode', cause: expect.any(SchemaValidationError) }),
+  );
+  // JSON has no NaN or Infinity, so the schema is given what a read would find.
+  expect(() => store.set(count, Infinity)).toThrow(codingError());
+  expect(store.get(count)).toBe(3);
+
+  // An update that fails gives up the lock and leaves the value.
+  expect(() => store.update(count, () => -1)).toThrow(codingError());
+  expect(store.update(count, (c) => (c ?? 0) + 1)).toBe(true);
+  expect(store.get(count)).toBe(4);
+
+  store.setString('count', '-1');
+  expect(() => store.get(count)).toThrow(codingError({ operation: 'decode' }));
+  store.setString('count', '{');
+  expect(() => store.get(count)).toThrow(codingError({ cause: expect.any(SyntaxError) }));
+  expect(() => store.getJSON('count')).toThrow(codingError({ key: 'count' }));
+  expect(() => store.setJSON('count', undefined)).toThrow(codingError({ operation: 'encode' }));
+});
+
+test('listeners are given the values and the failures of a coded key', () => {
+  using store = createMHKV(rawWith()).openTemporary();
+  const count = Key.json('count', { schema: schemaOf<number>(aboveZero), default: 1 });
+  const heard: unknown[] = [];
+  using _sub = store.subscribeValue(count, (result) => heard.push(result));
+  store.set(count, 2);
+  store.setString('count', '"no"');
+  expect(heard).toStrictEqual([
+    { ok: true, value: 1 },
+    { ok: true, value: 2 },
+    { ok: false, error: codingError({ operation: 'decode' }) },
+  ]);
+});
+
+test('a schema key encodes an output that is not an input', () => {
+  using store = createMHKV(rawWith()).openTemporary();
+  const dateSchema = schemaOf<string, Date>((v) =>
+    typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v) : undefined,
+  );
+  const at = Key.json('at', { schema: dateSchema, encode: (date) => date.toISOString() });
+
+  expect(store.set(at, new Date(5))).toBe(true);
+  expect(store.getString('at')).toBe('"1970-01-01T00:00:00.005Z"');
+  expect(store.get(at)).toStrictEqual(new Date(5));
+
+  // @ts-expect-error A Date is not what the schema reads, so `encode` is required.
+  Key.json('at', { schema: dateSchema });
+  // @ts-expect-error JSON cannot hold what the schema reads.
+  Key.json('at', { schema: schemaOf<{ at: Date }>(() => undefined) });
+  // @ts-expect-error The default is an output.
+  Key.json('at', { schema: dateSchema, encode: (date) => date.toISOString(), default: 'now' });
+
+  // An interface, an optional property and an unknown one are all JSON.
+  interface Profile {
+    readonly name: string;
+    readonly nickname?: string;
+    readonly links: readonly Profile[];
+    readonly extra?: unknown;
+  }
+  const profile = Key.json('profile', {
+    schema: schemaOf<Profile>((v) => v as Profile),
+    default: { name: 'blob', links: [] },
+  });
+  expect(store.get(profile).name).toBe('blob');
+
+  const asynchronous: StandardSchemaV1<number> = {
+    '~standard': { version: 1, vendor: 'test', validate: async (v) => ({ value: v as number }) },
+  };
+  expect(() => store.set(Key.json('n', { schema: asynchronous }), 1)).toThrow(/asynchronous/);
+  expect(store.contains('n')).toBe(false);
+});
+
+test('Key.json and Key.coded turn other types into ones a store holds', () => {
+  using store = createMHKV(rawWith()).openTemporary();
+
+  const tags = Key.json('tags', {
+    encode: (set: Set<string>) => [...set],
+    decode: (json) => new Set(json as string[]),
+    default: new Set<string>(),
+  });
+  expect(store.update(tags, (set) => new Set([...set, 'a']))).toBe(true);
+  expect(store.getString('tags')).toBe('["a"]');
+  expect(store.get(tags)).toStrictEqual(new Set(['a']));
+
+  const createdAt = Key.coded(Key.double('createdAt'), {
+    encode: (date: Date) => date.getTime(),
+    decode: (ms) => new Date(ms),
+  });
+  expect(store.set(createdAt, new Date(5))).toBe(true);
+  expect(store.getDouble('createdAt')).toBe(5);
+  expect(store.get(createdAt)).toStrictEqual(new Date(5));
+
+  // A name alone stores a string as it is, without JSON's quotes.
+  const url = Key.coded('url', { encode: (u: URL) => u.href, decode: (href) => new URL(href) });
+  expect(store.set(url, new URL('https://example.com/'))).toBe(true);
+  expect(store.getString('url')).toBe('https://example.com/');
+  store.setString('url', 'nope');
+  expect(() => store.get(url)).toThrow(codingError({ operation: 'decode' }));
+
+  // @ts-expect-error A key with a default would hide a missing value from the coding.
+  Key.coded(Key.double('d', { default: 1 }), { encode: (n: number) => n, decode: (n) => n });
+});
+
+test('nothing is stored that a coding could not read again', () => {
+  using store = createMHKV(rawWith()).openTemporary();
+  const finite = (value: unknown): number => {
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new RangeError('not finite');
+    return value;
+  };
+
+  // JSON has no Infinity, so a read would be given `null`.
+  const json = Key.json('json', { encode: (n: number) => n, decode: finite });
+  const plain = Key.coded(Key.double('plain'), { encode: (n: number) => n, decode: finite });
+  for (const key of [json, plain]) {
+    expect(store.set(key, 1)).toBe(true);
+    expect(() => store.set(key, Infinity)).toThrow(
+      codingError({ key: key.name, operation: 'encode', cause: expect.any(RangeError) }),
+    );
+    expect(store.get(key)).toBe(1);
+  }
+});
+
+test('a coded key turns away an integer that its type cannot hold', () => {
+  using store = createMHKV(rawWith()).openTemporary();
+  const check = <T>(plain: PlainKey<T>, held: T, outside: readonly T[]): void => {
+    const key = Key.coded<T, T>(plain, { encode: (value) => value, decode: (stored) => stored });
+    expect(store.set(key, held)).toBe(true);
+    for (const value of outside) {
+      expect(() => store.set(key, value)).toThrow(
+        codingError({ key: plain.name, cause: expect.any(RangeError) }),
+      );
+    }
+    expect(store.get(key)).toBe(held);
+  };
+  check(Key.int32('i32'), -(2 ** 31), [2 ** 31, 1.5, NaN]);
+  check(Key.uint32('u32'), 2 ** 32 - 1, [2 ** 32, -1]);
+  check(Key.int64('i64'), -(2n ** 63n), [2n ** 63n]);
+  check(Key.uint64('u64'), 2n ** 64n - 1n, [2n ** 64n, -1n]);
+});
+
+test('createValueKey stores JSON under a name, and the type of a plain key', () => {
+  using store = createMHKV(rawWith()).openTemporary();
+  const iso = {
+    encode: (date: Date) => date.toISOString(),
+    decode: (text: string) => new Date(text),
+  };
+  const json = createValueKey('json', iso);
+  const plain = createValueKey(Key.string('plain'), { ...iso, default: new Date(0) });
+  json satisfies MMKVKey<Date, false, true>;
+  plain satisfies MMKVKey<Date, true, true>;
+
+  expect(store.get(json)).toBeUndefined();
+  expect(store.get(plain)).toStrictEqual(new Date(0));
+  store.set(json, new Date(5));
+  store.set(plain, new Date(5));
+  expect(store.getString('json')).toBe('"1970-01-01T00:00:00.005Z"');
+  expect(store.getString('plain')).toBe('1970-01-01T00:00:00.005Z');
+  expect(store.get(json)).toStrictEqual(new Date(5));
+  expect(store.get(plain)).toStrictEqual(new Date(5));
+
+  // @ts-expect-error A string cannot be stored as a number.
+  createValueKey(Key.double('n'), iso);
+  // @ts-expect-error JSON does not hold a bigint.
+  createValueKey('n', { encode: (n: string) => BigInt(n), decode: (n: bigint) => String(n) });
 });
 
 test('withExclusiveLock guards against close, suspend, async callbacks, and unlock mismatch', () => {

@@ -14,6 +14,10 @@
       "types": "./dist/raw.d.ts",
       "default": "./dist/raw.js"
     },
+    "./keys": {
+      "types": "./dist/key-protocol.d.ts",
+      "default": "./dist/key-protocol.js"
+    },
     "./react": {
       "types": "./dist/react.d.ts",
       "default": "./dist/react.js"
