@@ -76,11 +76,15 @@ export function createReactHooks(client: MHKVClient): MMKVReactHooks {
     const cacheRef = useRef<{ store: MMKVStore; cacheKey: string | null; version: number; value: T } | null>(null);
 
     const subscribe = useCallback(
-      (onStoreChange: () => void) =>
-        subscribeToStore(() => {
+      (onStoreChange: () => void) => {
+        const unsubscribe = subscribeToStore(() => {
           versionRef.current += 1;
           onStoreChange();
-        }),
+        });
+        // React reads once more after subscribing, which has to find a write made since the render.
+        versionRef.current += 1;
+        return unsubscribe;
+      },
       [subscribeToStore],
     );
 
