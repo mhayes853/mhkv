@@ -1,0 +1,145 @@
+package io.github.mhayes853.mhkv
+
+import io.github.mhayes853.mhkv.raw.MHKV_CHANGE_EXTERNAL_KEYS
+import io.github.mhayes853.mhkv.raw.MHKV_CHANGE_LOCAL_KEYS
+import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_CLOSED
+import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP
+import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_RESUMED
+import io.github.mhayes853.mhkv.raw.raw
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+
+/**
+ * One change to a store. A batch is only ever one kind of change:
+ *
+ * ```kotlin
+ * store.subscribe { batch ->
+ *   when (batch) {
+ *     is ChangeBatch.LocalKeys -> println("changed here: ${batch.keys}")
+ *     is ChangeBatch.ExternalKeys -> println("changed elsewhere: ${batch.keys}")
+ *     is ChangeBatch.WholeStore -> println("anything may have changed: ${batch.reason}")
+ *   }
+ * }
+ * ```
+ */
+public sealed class ChangeBatch(
+  /** The store that changed, to read the new values from. */
+  public val store: MMKVStore
+) {
+  /**
+   * The keys that may read differently, in the order they first changed. It is empty for a change to
+   * the whole store, which can be a change to any key: see [hasChangeCandidate].
+   */
+  public abstract val keys: Set<String>
+
+  /**
+   * Whether the change came from another process, or from another copy of MMKV in this one, rather
+   * than through this library.
+   */
+  public abstract val isExternal: Boolean
+
+  /** Whether the value of [key] may have changed. */
+  public open fun hasChangeCandidate(key: String): Boolean = key in this.keys
+
+  /** Whether the value of [key] may have changed. */
+  public fun hasChangeCandidate(key: Key<*>): Boolean = this.hasChangeCandidate(key.name)
+
+  /**
+   * Whether the value of [prefix], or of a key under it, may have changed. [MMKVStore.keysUnder]
+   * says which keys those are.
+   */
+  public open fun hasChangeCandidatesUnder(prefix: String, separator: String = "."): Boolean =
+    this.keys.any { it.isAtOrUnder(prefix, separator) }
+
+  /** One operation set or removed [keys] through this library, in this process. */
+  public class LocalKeys internal constructor(
+    store: MMKVStore, override val keys: Set<String>
+  ) : ChangeBatch(store) {
+    override val isExternal: Boolean get() = false
+
+    override fun toString(): String = "LocalKeys(${this.keys})"
+  }
+
+  /** Another process, or another copy of MMKV in this one, set or removed [keys]. */
+  public class ExternalKeys internal constructor(
+    store: MMKVStore, override val keys: Set<String>
+  ) : ChangeBatch(store) {
+    override val isExternal: Boolean get() = true
+
+    override fun toString(): String = "ExternalKeys(${this.keys})"
+  }
+
+  /** Any key may read differently, and the store cannot say which. */
+  public class WholeStore internal constructor(
+    store: MMKVStore, public val reason: Reason, override val isExternal: Boolean
+  ) : ChangeBatch(store) {
+    override val keys: Set<String> get() = emptySet()
+
+    override fun hasChangeCandidate(key: String): Boolean = true
+
+    override fun hasChangeCandidatesUnder(prefix: String, separator: String): Boolean = true
+
+    override fun toString(): String = "WholeStore(${this.reason})"
+
+    /** Why any key may read differently. */
+    public enum class Reason {
+      /** Another process, or another copy of MMKV in this one, changed keys the store couldn't identify. */
+      ExternalChange,
+
+      /** The store was resumed. It turned reads away until then, and may have been changed elsewhere. */
+      Resumed,
+
+      /** The store was overwritten with its copy in a backup. */
+      RestoredFromBackup,
+
+      /** The store was closed, so every key now reads as missing. A listener is told nothing more. */
+      Closed
+    }
+  }
+}
+
+internal fun changeBatch(
+  store: MMKVStore, kind: Int, wholeStoreReason: Int, isExternal: Boolean, keys: Set<String>
+): ChangeBatch = when (kind) {
+  MHKV_CHANGE_LOCAL_KEYS -> ChangeBatch.LocalKeys(store, keys)
+  MHKV_CHANGE_EXTERNAL_KEYS -> ChangeBatch.ExternalKeys(store, keys)
+  else -> ChangeBatch.WholeStore(store, reasonOf(wholeStoreReason), isExternal)
+}
+
+/** The header asks for a reason that is added later to be treated as an external change. */
+private fun reasonOf(code: Int): ChangeBatch.WholeStore.Reason = when (code) {
+  MHKV_WHOLE_STORE_REASON_RESUMED -> ChangeBatch.WholeStore.Reason.Resumed
+  MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP -> ChangeBatch.WholeStore.Reason.RestoredFromBackup
+  MHKV_WHOLE_STORE_REASON_CLOSED -> ChangeBatch.WholeStore.Reason.Closed
+  else -> ChangeBatch.WholeStore.Reason.ExternalChange
+}
+
+private fun String.isAtOrUnder(prefix: String, separator: String): Boolean {
+  if (this == prefix) return true
+  if (prefix.isEmpty()) return this.isNotEmpty()
+  val start = prefix + separator
+  return this.length > start.length && this.startsWith(start)
+}
+
+/**
+ * A listener that is being told about changes, until [cancel].
+ *
+ * Letting go of a subscription does not cancel it. A listener that lasts as long as its store needs
+ * nothing to hold its subscription.
+ */
+@OptIn(ExperimentalAtomicApi::class)
+public class Subscription internal constructor(handle: Long) : AutoCloseable {
+  private val handle = AtomicLong(handle)
+
+  /**
+   * Stops the listener from being called. Cancelling twice does nothing more. A call that another
+   * thread already has under way may still finish afterwards.
+   */
+  public fun cancel() {
+    // The library ignores a handle of zero.
+    raw.mhkv_subscription_cancel(this.handle.exchange(0))
+  }
+
+  /** Does what [cancel] does. */
+  override fun close(): Unit = this.cancel()
+}
