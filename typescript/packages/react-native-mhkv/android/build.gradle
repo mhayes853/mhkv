@@ -24,6 +24,14 @@ android {
         arguments "-DANDROID_STL=c++_shared"
       }
     }
+
+    // Only the ABIs the app is built for, since each needs its own build of libMHKVCDynamic.so.
+    def architectures = project.findProperty("reactNativeArchitectures")
+    if (architectures) {
+      ndk {
+        abiFilters(*architectures.split(","))
+      }
+    }
   }
 
   externalNativeBuild {
