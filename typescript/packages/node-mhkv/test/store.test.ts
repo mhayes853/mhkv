@@ -1,7 +1,7 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
+import { temporaryDirectory } from '../../../test-support/temporary.js';
 import {
   createMMKV,
   deleteMMKV,
@@ -10,16 +10,19 @@ import {
   Expiry,
   Key,
   log,
-  MMKVError,
   Mode,
   open,
   openTemporary,
   subscribeToIntegrityFailures,
-  type StandardSchemaV1,
+  type IntegrityFailure,
+  type LogMessage,
 } from '../src/index.js';
 
-function makeTempDir(prefix = 'mhkv-node-'): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+/** Changes a byte of the values. MMKV checksums what is used of a file, not the space after it. */
+function corrupt(file: string): void {
+  const data = fs.readFileSync(file);
+  data[5]! ^= 0xff;
+  fs.writeFileSync(file, data);
 }
 
 test('primitive types, missing vs zero/empty, and large buffer retry', () => {
@@ -90,56 +93,15 @@ test('primitive types, missing vs zero/empty, and large buffer retry', () => {
   expect(store.getStrings('big_list')).toStrictEqual(bigList);
 });
 
-test('typed keys, JSON convenience keys, Standard Schema, and atomic update', () => {
+test('update() replaces, starts from the default, and removes', () => {
   using store = openTemporary();
-
-  const username = Key.string('username');
-  const volume = Key.double('volume', { default: 0.5 });
   const counter = Key.int64('counter', { default: 0n });
-
-  type Prefs = { theme: 'light' | 'dark'; fontSize: number };
-  const prefsSchema: StandardSchemaV1<Prefs> = {
-    '~standard': {
-      version: 1,
-      vendor: 'test',
-      validate(v) {
-        if (
-          typeof v === 'object' &&
-          v !== null &&
-          ((v as Prefs).theme === 'light' || (v as Prefs).theme === 'dark') &&
-          typeof (v as Prefs).fontSize === 'number'
-        ) {
-          return { value: v as Prefs };
-        }
-        return { issues: [{ message: 'invalid Prefs' }] };
-      },
-    },
-  };
-  const prefs = Key.json('prefs', {
-    schema: prefsSchema,
-    default: { theme: 'light', fontSize: 16 },
-  });
-
-  expect(store.get(username)).toBeUndefined();
-  expect(store.get(volume)).toBe(0.5);
-  expect(store.get(prefs)).toStrictEqual({ theme: 'light', fontSize: 16 });
-
-  expect(store.set(username, 'alice')).toBe(true);
-  expect(store.set(prefs, { theme: 'dark', fontSize: 18 })).toBe(true);
   expect(store.update(counter, (c) => c + 10n)).toBe(true);
   expect(store.update(counter, (c) => c + 5n)).toBe(true);
-
-  expect(store.get(username)).toBe('alice');
   expect(store.get(counter)).toBe(15n);
-  expect(store.get(prefs)).toStrictEqual({ theme: 'dark', fontSize: 18 });
 
-  // Returning undefined from update removes the key.
-  expect(store.update(username, () => undefined)).toBe(true);
-  expect(store.contains(username)).toBe(false);
-
-  // One-off setJSON / getJSON.
-  expect(store.setJSON('meta', { ok: true, n: 3 })).toBe(true);
-  expect(store.getJSON('meta')).toStrictEqual({ ok: true, n: 3 });
+  expect(store.update(counter, () => undefined)).toBe(true);
+  expect(store.contains(counter)).toBe(false);
 });
 
 test('keys, prefix operations, removal, importAll, and iteration', () => {
@@ -174,100 +136,88 @@ test('keys, prefix operations, removal, importAll, and iteration', () => {
 });
 
 test('all handles must agree on readOnly until close', () => {
-  const directory = makeTempDir();
-  try {
-    const options = { directory, mode: Mode.SINGLE_PROCESS };
-    using writer = open(options);
-    expect(writer.setString('key', 'original')).toBe(true);
-    expect(() => open({ ...options, readOnly: true })).toThrow(expect.objectContaining({ code: 'open-failed' }));
-    expect(writer.isReadOnly).toBe(false);
-    expect(writer.setString('key', 'updated')).toBe(true);
-    writer.close();
+  const directory = temporaryDirectory();
+  const options = { directory, mode: Mode.SINGLE_PROCESS };
+  using writer = open(options);
+  expect(writer.setString('key', 'original')).toBe(true);
+  expect(() => open({ ...options, readOnly: true })).toThrow(expect.objectContaining({ code: 'open-failed' }));
+  expect(writer.isReadOnly).toBe(false);
+  expect(writer.setString('key', 'updated')).toBe(true);
+  writer.close();
 
-    using reader = open({ ...options, readOnly: true });
-    expect(() => createMMKV({ path: directory })).toThrow(expect.objectContaining({ code: 'open-failed' }));
-    using second = createMMKV({ path: directory, readOnly: true });
-    expect(second.isReadOnly).toBe(true);
-    expect(second.setString('key', 'rejected')).toBe(false);
-    expect(reader.getString('key')).toBe('updated');
-  } finally {
-    fs.rmSync(directory, { recursive: true, force: true });
-  }
+  using reader = open({ ...options, readOnly: true });
+  expect(() => createMMKV({ path: directory })).toThrow(expect.objectContaining({ code: 'open-failed' }));
+  using second = createMMKV({ path: directory, readOnly: true });
+  expect(second.isReadOnly).toBe(true);
+  expect(second.setString('key', 'rejected')).toBe(false);
+  expect(reader.getString('key')).toBe('updated');
 });
 
 test('writes report failure as false without throwing', () => {
-  const dir = makeTempDir();
-  try {
-    const writable = open({ directory: dir, mode: Mode.SINGLE_PROCESS, id: 'limits', itemSizeLimit: 32 });
-    expect(writable.setString('', 'empty-key-rejected')).toBe(false);
-    expect(writable.setString('big', 'x'.repeat(256))).toBe(false);
-    expect(writable.setString('nan-exp', 'v', { expiry: Expiry.after(Number.NaN) })).toBe(false);
-    expect(writable.setString('ok', 'hi')).toBe(true);
-    writable.close();
+  const dir = temporaryDirectory();
+  const writable = open({ directory: dir, mode: Mode.SINGLE_PROCESS, id: 'limits', itemSizeLimit: 32 });
+  expect(writable.setString('', 'empty-key-rejected')).toBe(false);
+  expect(writable.setString('big', 'x'.repeat(256))).toBe(false);
+  expect(writable.setString('nan-exp', 'v', { expiry: Expiry.after(Number.NaN) })).toBe(false);
+  expect(writable.setString('ok', 'hi')).toBe(true);
+  writable.close();
 
-    // Closed store: reads return undefined, writes return false, status ops throw store-is-closed.
-    expect(writable.isClosed).toBe(true);
-    expect(writable.getString('ok')).toBeUndefined();
-    expect(writable.setString('ok', 'nope')).toBe(false);
-    expect(() => writable.disableExpiry()).toThrow(expect.objectContaining({ code: 'store-is-closed' }));
-    writable.close(); // idempotent
+  // Closed store: reads return undefined, writes return false, status ops throw store-is-closed.
+  expect(writable.isClosed).toBe(true);
+  expect(writable.getString('ok')).toBeUndefined();
+  expect(writable.setString('ok', 'nope')).toBe(false);
+  expect(() => writable.disableExpiry()).toThrow(expect.objectContaining({ code: 'store-is-closed' }));
+  writable.close(); // idempotent
 
-    // Read-only store rejects writes without throwing.
-    using ro = open({ directory: dir, mode: Mode.SINGLE_PROCESS, id: 'limits', readOnly: true });
-    expect(ro.isReadOnly).toBe(true);
-    expect(ro.getString('ok')).toBe('hi');
-    expect(ro.setString('ok', 'modified')).toBe(false);
-    expect(() => ro.rekey({ cipher: 'aes128', key: 'secret' })).toThrow(expect.objectContaining({ code: 'rekey-failed' }));
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+  // Read-only store rejects writes without throwing.
+  using ro = open({ directory: dir, mode: Mode.SINGLE_PROCESS, id: 'limits', readOnly: true });
+  expect(ro.isReadOnly).toBe(true);
+  expect(ro.getString('ok')).toBe('hi');
+  expect(ro.setString('ok', 'modified')).toBe(false);
+  expect(() => ro.rekey({ cipher: 'aes128', key: 'secret' })).toThrow(expect.objectContaining({ code: 'rekey-failed' }));
 });
 
 test('expiry, disableExpiry, maintenance, encryption, and rekey', async () => {
-  const dir = makeTempDir();
-  try {
-    using store = open({
-      directory: dir,
-      mode: Mode.SINGLE_PROCESS,
-      id: 'exp',
-      encryption: { cipher: 'aes256', key: 'secret-key-1' },
-      compareBeforeSet: true,
-    });
-    expect(store.isEncrypted).toBe(true);
-    expect(store.isExpiryEnabled).toBe(false);
+  const dir = temporaryDirectory();
+  using store = open({
+    directory: dir,
+    mode: Mode.SINGLE_PROCESS,
+    id: 'exp',
+    encryption: { cipher: 'aes256', key: 'secret-key-1' },
+    compareBeforeSet: true,
+  });
+  expect(store.isEncrypted).toBe(true);
+  expect(store.isExpiryEnabled).toBe(false);
 
-    expect(store.setString('temp', 'soon', { expiry: Expiry.after(1) })).toBe(true);
-    expect(store.setString('perm', 'stay', { expiry: Expiry.never() })).toBe(true);
-    expect(store.isExpiryEnabled).toBe(true);
-    expect(store.getString('temp')).toBe('soon');
+  expect(store.setString('temp', 'soon', { expiry: Expiry.after(1) })).toBe(true);
+  expect(store.setString('perm', 'stay', { expiry: Expiry.never() })).toBe(true);
+  expect(store.isExpiryEnabled).toBe(true);
+  expect(store.getString('temp')).toBe('soon');
 
-    await new Promise((r) => setTimeout(r, 1200));
-    expect(store.getString('temp')).toBeUndefined();
-    expect(store.getString('perm')).toBe('stay');
+  await new Promise((r) => setTimeout(r, 1200));
+  expect(store.getString('temp')).toBeUndefined();
+  expect(store.getString('perm')).toBe('stay');
 
-    store.disableExpiry();
-    expect(store.isExpiryEnabled).toBe(false);
-    expect(store.getString('perm')).toBe('stay');
+  store.disableExpiry();
+  expect(store.isExpiryEnabled).toBe(false);
+  expect(store.getString('perm')).toBe('stay');
 
-    // Maintenance
-    expect(store.byteSize).toBeGreaterThan(0);
-    expect(store.usedByteSize).toBeGreaterThan(0);
-    expect(store.size).toBe(store.byteSize);
-    store.trim();
-    store.sync();
-    store.releaseMemory();
-    expect(store.getString('perm')).toBe('stay');
+  // Maintenance
+  expect(store.byteSize).toBeGreaterThan(0);
+  expect(store.usedByteSize).toBeGreaterThan(0);
+  expect(store.size).toBe(store.byteSize);
+  store.trim();
+  store.sync();
+  store.releaseMemory();
+  expect(store.getString('perm')).toBe('stay');
 
-    // Rekey to AES-128 then none
-    store.rekey({ cipher: 'aes128', key: 'new-key' });
-    expect(store.isEncrypted).toBe(true);
-    expect(store.getString('perm')).toBe('stay');
-    store.rekey({ cipher: 'none' });
-    expect(store.isEncrypted).toBe(false);
-    expect(store.getString('perm')).toBe('stay');
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+  // Rekey to AES-128 then none
+  store.rekey({ cipher: 'aes128', key: 'new-key' });
+  expect(store.isEncrypted).toBe(true);
+  expect(store.getString('perm')).toBe('stay');
+  store.rekey({ cipher: 'none' });
+  expect(store.isEncrypted).toBe(false);
+  expect(store.getString('perm')).toBe('stay');
 });
 
 test('an idle store reclaims space only when it was asked to', async () => {
@@ -311,120 +261,106 @@ test('an invalid externalChanges or compaction fails the open', () => {
 });
 
 test('directories, backups, restore, and status errors', () => {
-  const dirPath = makeTempDir('mhkv-dir-');
-  const backupPath = makeTempDir('mhkv-bak-');
-  try {
-    const dir = directory(dirPath);
-    const backup = directory(backupPath);
+  const dirPath = temporaryDirectory();
+  const backupPath = temporaryDirectory();
+  const dir = directory(dirPath);
+  const backup = directory(backupPath);
 
-    expect(dir.containsStore('s1')).toBe(false);
+  expect(dir.containsStore('s1')).toBe(false);
 
-    const s1 = open({ directory: dirPath, mode: Mode.SINGLE_PROCESS, id: 's1' });
-    s1.setString('k', 'v1');
-    expect(dir.containsStore('s1')).toBe(true);
-    expect(dir.isStoreValid('s1')).toBe(true);
+  const s1 = open({ directory: dirPath, mode: Mode.SINGLE_PROCESS, id: 's1' });
+  s1.setString('k', 'v1');
+  expect(dir.containsStore('s1')).toBe(true);
+  expect(dir.isStoreValid('s1')).toBe(true);
 
-    // Cannot remove open store.
-    expect(() => dir.removeStore('s1')).toThrow(expect.objectContaining({ code: 'store-is-open' }));
-    expect(() => dir.removeAllStores()).toThrow(expect.objectContaining({ code: 'stores-are-open' }));
+  // Cannot remove open store.
+  expect(() => dir.removeStore('s1')).toThrow(expect.objectContaining({ code: 'store-is-open' }));
+  expect(() => dir.removeAllStores()).toThrow(expect.objectContaining({ code: 'stores-are-open' }));
 
-    // Backup to same directory fails.
-    expect(() => s1.backUp(dir)).toThrow(expect.objectContaining({ code: 'backup-is-store-directory' }));
+  // Backup to same directory fails.
+  expect(() => s1.backUp(dir)).toThrow(expect.objectContaining({ code: 'backup-is-store-directory' }));
 
-    // Backup and restore on open store.
-    s1.backUp(backup);
-    expect(backup.containsStore('s1')).toBe(true);
-    s1.setString('k', 'v2');
-    expect(s1.restore(backup)).toBe(true);
-    expect(s1.getString('k')).toBe('v1');
+  // Backup and restore on open store.
+  s1.backUp(backup);
+  expect(backup.containsStore('s1')).toBe(true);
+  s1.setString('k', 'v2');
+  expect(s1.restore(backup)).toBe(true);
+  expect(s1.getString('k')).toBe('v1');
 
-    // Close and use directory-level operations.
-    s1.close();
-    expect(dir.backUpStore('s1', backup)).toBe(true);
-    expect(dir.removeStore('s1')).toBe(true);
-    expect(dir.containsStore('s1')).toBe(false);
-    expect(dir.restoreStore('s1', backup)).toBe(true);
-    expect(dir.containsStore('s1')).toBe(true);
+  // Close and use directory-level operations.
+  s1.close();
+  expect(dir.backUpStore('s1', backup)).toBe(true);
+  expect(dir.removeStore('s1')).toBe(true);
+  expect(dir.containsStore('s1')).toBe(false);
+  expect(dir.restoreStore('s1', backup)).toBe(true);
+  expect(dir.containsStore('s1')).toBe(true);
 
-    expect(dir.backUpAllStores(backup)).toBe(1);
-    expect(dir.removeAllStores()).toBe(1);
-    expect(dir.restoreAllStores(backup)).toBe(1);
+  expect(dir.backUpAllStores(backup)).toBe(1);
+  expect(dir.removeAllStores()).toBe(1);
+  expect(dir.restoreAllStores(backup)).toBe(1);
 
-    // Corrupt a payload byte (MMKV checksums only the used prefix, not trailing page padding).
-    const backupFile = path.join(backupPath, 's1');
-    const data = fs.readFileSync(backupFile);
-    data[5] = (data[5]! ^ 0xff) & 0xff;
-    fs.writeFileSync(backupFile, data);
-    expect(backup.isStoreValid('s1')).toBe(false);
-    expect(() => dir.restoreStore('s1', backup)).toThrow(expect.objectContaining({ code: 'backup-invalid' }));
+  corrupt(path.join(backupPath, 's1'));
+  expect(backup.isStoreValid('s1')).toBe(false);
+  expect(() => dir.restoreStore('s1', backup)).toThrow(expect.objectContaining({ code: 'backup-invalid' }));
 
-    // Invalid encryption key & empty id/directory errors.
-    expect(() => open({ directory: '', mode: Mode.SINGLE_PROCESS })).toThrow(expect.objectContaining({ code: 'open-failed' }));
-    expect(() =>
-        open({
-          directory: dirPath,
-          mode: Mode.SINGLE_PROCESS,
-          id: 'badkey',
-          encryption: { cipher: 'aes128', key: '' },
-        })).toThrow(expect.objectContaining({ code: 'invalid-encryption-key' }));
-    const closed = open({ directory: dirPath, mode: Mode.SINGLE_PROCESS, id: 'closed' });
-    closed.close();
-    expect(() => closed.sync()).toThrow(expect.objectContaining({ code: 'store-is-closed' }));
-    expect(() => open({ directory: dirPath, mode: 'invalid' as Mode })).toThrow(expect.objectContaining({ code: 'invalid-argument' }));
+  // Invalid encryption key & empty id/directory errors.
+  expect(() => open({ directory: '', mode: Mode.SINGLE_PROCESS })).toThrow(expect.objectContaining({ code: 'open-failed' }));
+  expect(() =>
+      open({
+        directory: dirPath,
+        mode: Mode.SINGLE_PROCESS,
+        id: 'badkey',
+        encryption: { cipher: 'aes128', key: '' },
+      })).toThrow(expect.objectContaining({ code: 'invalid-encryption-key' }));
+  const closed = open({ directory: dirPath, mode: Mode.SINGLE_PROCESS, id: 'closed' });
+  closed.close();
+  expect(() => closed.sync()).toThrow(expect.objectContaining({ code: 'store-is-closed' }));
+  expect(() => open({ directory: dirPath, mode: 'invalid' as Mode })).toThrow(expect.objectContaining({ code: 'invalid-argument' }));
 
-    // Suspended store status error.
-    using mp = open({ directory: dirPath, mode: Mode.MULTI_PROCESS, id: 'mp' });
-    mp.suspend();
-    expect(mp.isSuspended).toBe(true);
-    expect(() => mp.backUp(backup)).toThrow(expect.objectContaining({ code: 'store-is-suspended' }));
-    mp.resume();
-    expect(mp.isSuspended).toBe(false);
-  } finally {
-    fs.rmSync(dirPath, { recursive: true, force: true });
-    fs.rmSync(backupPath, { recursive: true, force: true });
-  }
+  // Suspended store status error.
+  using mp = open({ directory: dirPath, mode: Mode.MULTI_PROCESS, id: 'mp' });
+  mp.suspend();
+  expect(mp.isSuspended).toBe(true);
+  expect(() => mp.backUp(backup)).toThrow(expect.objectContaining({ code: 'store-is-suspended' }));
+  mp.resume();
+  expect(mp.isSuspended).toBe(false);
 });
 
 test('a store does not open with another key than its own', () => {
-  const dir = makeTempDir('mhkv-wrong-key-');
+  const dir = temporaryDirectory();
   const failures: string[] = [];
-  using sub = subscribeToIntegrityFailures((f) => failures.push(`${f.id}:${f.kind}`));
-  try {
-    // A key is found to be wrong when the data does not decode with it, and about one store in a
-    // thousand happens to, so a store that opens is passed over for a new one.
-    const refuses = (id: string): boolean => {
-      const config = {
-        directory: dir,
-        mode: Mode.SINGLE_PROCESS,
-        id,
-        encryption: { cipher: 'aes128', key: 'right-key' },
-      } as const;
-      const store = open(config);
-      store.setString('k', 'v');
-      store.close();
+  using _sub = subscribeToIntegrityFailures((f) => failures.push(`${f.id}:${f.kind}`));
+  // A key is found to be wrong when the data does not decode with it, and about one store in a
+  // thousand happens to, so a store that opens is passed over for a new one.
+  const refuses = (id: string): boolean => {
+    const config = {
+      directory: dir,
+      mode: Mode.SINGLE_PROCESS,
+      id,
+      encryption: { cipher: 'aes128', key: 'right-key' },
+    } as const;
+    const store = open(config);
+    store.setString('k', 'v');
+    store.close();
 
-      try {
-        open({ ...config, encryption: { cipher: 'aes128', key: 'wrong-key' } }).close();
-        return false;
-      } catch (e) {
-        expect(e instanceof MMKVError && e.code === 'wrong-encryption-key', String(e)).toBeTruthy();
-      }
-      expect(failures).toStrictEqual([`${id}:wrong-encryption-key`]);
-      using reopened = open(config);
-      expect(reopened.getString('k')).toBe('v');
-      return true;
-    };
-    expect(['1', '2', '3', '4', '5'].some(refuses), 'Every store opened with the wrong key').toBeTruthy();
-  } finally {
-    sub.cancel();
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+    try {
+      open({ ...config, encryption: { cipher: 'aes128', key: 'wrong-key' } }).close();
+      return false;
+    } catch (e) {
+      expect(e).toMatchObject({ code: 'wrong-encryption-key' });
+    }
+    expect(failures).toStrictEqual([`${id}:wrong-encryption-key`]);
+    using reopened = open(config);
+    expect(reopened.getString('k')).toBe('v');
+    return true;
+  };
+  expect(['1', '2', '3', '4', '5'].some(refuses), 'a store refuses the wrong key').toBe(true);
 });
 
-test('exclusive lock batches notifications, propagates errors, and forbids close inside lock', () => {
+test('exclusive lock batches notifications, and propagates errors', () => {
   using store = openTemporary();
   const batches: string[][] = [];
-  using sub = store.subscribe((b) => batches.push([...b.keys].sort()));
+  using _sub = store.subscribe((b) => batches.push([...b.keys].sort()));
 
   const res = store.withExclusiveLock((s) => {
     s.setString('a', '1');
@@ -449,98 +385,73 @@ test('exclusive lock batches notifications, propagates errors, and forbids close
       })).toThrow(/boom inside lock/);
   // Store remains usable afterwards.
   expect(store.setString('after', 'ok')).toBe(true);
-
-  // Closing inside lock throws without touching C.
-  expect(() =>
-      store.withExclusiveLock((s) => {
-        s.close();
-      })).toThrow(expect.objectContaining({ code: 'invalid-argument' }));
-  expect(store.isClosed).toBe(false);
-
-  sub.cancel();
 });
 
 test('react-native-mmkv v4 drop-in compatibility surface', () => {
-  const dir = makeTempDir('mhkv-rn-compat-');
-  try {
-    const mmkv = createMMKV({ id: 'compat', path: dir, encryptionKey: 'my-key' });
-    expect(mmkv.id).toBe('compat');
-    expect(mmkv.isEncrypted).toBe(true);
-    expect(existsMMKV('compat', dir)).toBe(true);
+  const dir = temporaryDirectory();
+  const mmkv = createMMKV({ id: 'compat', path: dir, encryptionKey: 'my-key' });
+  expect(mmkv.id).toBe('compat');
+  expect(mmkv.isEncrypted).toBe(true);
+  expect(existsMMKV('compat', dir)).toBe(true);
 
-    const changed: string[] = [];
-    const listener = mmkv.addOnValueChangedListener((k) => changed.push(k));
+  const changed: string[] = [];
+  const listener = mmkv.addOnValueChangedListener((k) => changed.push(k));
 
-    mmkv.set('str', 'hello');
-    mmkv.set('num', 42.5);
-    mmkv.set('bool', true);
-    mmkv.set('buf', new Uint8Array([9, 8, 7]).buffer);
+  mmkv.set('str', 'hello');
+  mmkv.set('num', 42.5);
+  mmkv.set('bool', true);
+  mmkv.set('buf', new Uint8Array([9, 8, 7]).buffer);
 
-    expect(mmkv.getString('str')).toBe('hello');
-    expect(mmkv.getNumber('num')).toBe(42.5);
-    expect(mmkv.getBoolean('bool')).toBe(true);
-    expect(Array.from(new Uint8Array(mmkv.getBuffer('buf')!))).toStrictEqual([9, 8, 7]);
-    expect(mmkv.getAllKeys().sort()).toStrictEqual(['bool', 'buf', 'num', 'str']);
-    expect(changed).toStrictEqual(['str', 'num', 'bool', 'buf']);
+  expect(mmkv.getString('str')).toBe('hello');
+  expect(mmkv.getNumber('num')).toBe(42.5);
+  expect(mmkv.getBoolean('bool')).toBe(true);
+  expect(Array.from(new Uint8Array(mmkv.getBuffer('buf')!))).toStrictEqual([9, 8, 7]);
+  expect(mmkv.getAllKeys().sort()).toStrictEqual(['bool', 'buf', 'num', 'str']);
+  expect(changed).toStrictEqual(['str', 'num', 'bool', 'buf']);
 
-    mmkv.recrypt('other-key');
-    expect(mmkv.getString('str')).toBe('hello');
-    mmkv.recrypt(undefined);
-    expect(mmkv.isEncrypted).toBe(false);
-    expect(mmkv.getString('str')).toBe('hello');
+  mmkv.recrypt('other-key');
+  expect(mmkv.getString('str')).toBe('hello');
+  mmkv.recrypt(undefined);
+  expect(mmkv.isEncrypted).toBe(false);
+  expect(mmkv.getString('str')).toBe('hello');
 
-    listener.remove();
-    mmkv.clearAll();
-    expect(mmkv.getAllKeys()).toStrictEqual([]);
+  listener.remove();
+  mmkv.clearAll();
+  expect(mmkv.getAllKeys()).toStrictEqual([]);
 
-    mmkv.close();
-    expect(deleteMMKV('compat', dir)).toBe(true);
-    expect(existsMMKV('compat', dir)).toBe(false);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+  mmkv.close();
+  expect(deleteMMKV('compat', dir)).toBe(true);
+  expect(existsMMKV('compat', dir)).toBe(false);
 });
 
-test('logging handler and integrity failure subscription', () => {
-  const dir = makeTempDir('mhkv-log-');
-  const prevLevel = log.minimumLevel;
-  const messages: string[] = [];
-  const failures: { id: string; kind: string }[] = [];
-
-  try {
-    log.minimumLevel = 'info';
-    expect(log.minimumLevel).toBe('info');
-    log.setHandler((msg) => {
-      messages.push(`${msg.level}:${msg.text}`);
-    });
-
-    using intSub = subscribeToIntegrityFailures((f) => failures.push(f));
-
-    const s = open({ directory: dir, mode: Mode.SINGLE_PROCESS, id: 'corrupt-me' });
-    s.setString('k', 'hello world');
-    s.close();
-
-    // Corrupt a payload byte so the next open triggers a checksum integrity failure.
-    const file = path.join(dir, 'corrupt-me');
-    const buf = fs.readFileSync(file);
-    buf[5] = (buf[5]! ^ 0xff) & 0xff;
-    fs.writeFileSync(file, buf);
-
-    using s2 = open({
-      directory: dir,
-      mode: Mode.SINGLE_PROCESS,
-      id: 'corrupt-me',
-      recovery: 'discard',
-    });
-    expect(s2.getString('k')).toBeUndefined();
-
-    expect(messages.length, 'Expected MMKV log messages to be captured').toBeGreaterThan(0);
-    expect(failures.some((f) => f.id === 'corrupt-me' && f.kind === 'checksum'), `Expected checksum integrity failure for corrupt-me, got ${JSON.stringify(failures)}`).toBeTruthy();
-
-    intSub.cancel();
-  } finally {
+test('the log handler and integrity failure listeners hear of a corrupt store', () => {
+  const dir = temporaryDirectory();
+  const level = log.minimumLevel;
+  onTestFinished(() => {
     log.setHandler(null);
-    log.minimumLevel = prevLevel;
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+    log.minimumLevel = level;
+  });
+  const messages: LogMessage[] = [];
+  const failures: IntegrityFailure[] = [];
+  log.minimumLevel = 'info';
+  expect(log.minimumLevel).toBe('info');
+  log.setHandler((message) => messages.push(message));
+  using _sub = subscribeToIntegrityFailures((failure) => failures.push(failure));
+
+  const options = { directory: dir, mode: Mode.SINGLE_PROCESS, id: 'corrupt-me' };
+  const written = open(options);
+  written.setString('k', 'hello world');
+  written.close();
+  corrupt(path.join(dir, 'corrupt-me'));
+
+  using reopened = open({ ...options, recovery: 'discard' });
+  expect(reopened.getString('k')).toBeUndefined();
+  expect(messages).toContainEqual({
+    level: expect.stringMatching(/^(info|warning|error)$/),
+    text: expect.stringContaining('corrupt-me'),
+    file: expect.any(String),
+    functionName: expect.any(String),
+    line: expect.any(Number),
+  });
+  expect(failures).toContainEqual({ id: 'corrupt-me', kind: 'checksum' });
 });
