@@ -1,6 +1,9 @@
 package io.github.mhayes853.mhkv
 
 import io.github.mhayes853.mhkv.raw.LogCallback
+import io.github.mhayes853.mhkv.raw.MHKV_INTEGRITY_FAILURE_CHECKSUM
+import io.github.mhayes853.mhkv.raw.MHKV_INTEGRITY_FAILURE_FILE_LENGTH
+import io.github.mhayes853.mhkv.raw.MHKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY
 import io.github.mhayes853.mhkv.raw.MHKV_LOG_ERROR
 import io.github.mhayes853.mhkv.raw.MHKV_LOG_INFO
 import io.github.mhayes853.mhkv.raw.MHKV_LOG_NONE
@@ -88,14 +91,14 @@ public class IntegrityFailure internal constructor(
   override fun toString(): String = "IntegrityFailure(${this.storeId}, ${this.kind})"
 
   /** The check a store's file failed. */
-  public enum class Kind {
+  public enum class Kind(internal val code: Int) {
     /** The file's contents do not match their checksum. */
-    Checksum,
+    Checksum(MHKV_INTEGRITY_FAILURE_CHECKSUM),
 
     /** The file is not as long as it records itself to be. */
-    FileLength,
+    FileLength(MHKV_INTEGRITY_FAILURE_FILE_LENGTH),
 
     /** The file is intact, but cannot be read with the key the store was opened with. */
-    WrongEncryptionKey
+    WrongEncryptionKey(MHKV_INTEGRITY_FAILURE_WRONG_ENCRYPTION_KEY)
   }
 }

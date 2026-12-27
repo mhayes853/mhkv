@@ -3,6 +3,7 @@ package io.github.mhayes853.mhkv
 import io.github.mhayes853.mhkv.raw.MHKV_CHANGE_EXTERNAL_KEYS
 import io.github.mhayes853.mhkv.raw.MHKV_CHANGE_LOCAL_KEYS
 import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_CLOSED
+import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_EXTERNAL_CHANGE
 import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP
 import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_RESUMED
 import io.github.mhayes853.mhkv.raw.raw
@@ -82,18 +83,18 @@ public sealed class ChangeBatch(
     override fun toString(): String = "WholeStore(${this.reason})"
 
     /** Why any key may read differently. */
-    public enum class Reason {
+    public enum class Reason(internal val code: Int) {
       /** Another process, or another copy of MMKV in this one, changed keys the store couldn't identify. */
-      ExternalChange,
+      ExternalChange(MHKV_WHOLE_STORE_REASON_EXTERNAL_CHANGE),
 
       /** The store was resumed. It turned reads away until then, and may have been changed elsewhere. */
-      Resumed,
+      Resumed(MHKV_WHOLE_STORE_REASON_RESUMED),
 
       /** The store was overwritten with its copy in a backup. */
-      RestoredFromBackup,
+      RestoredFromBackup(MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP),
 
       /** The store was closed, so every key now reads as missing. A listener is told nothing more. */
-      Closed
+      Closed(MHKV_WHOLE_STORE_REASON_CLOSED)
     }
   }
 }
@@ -107,12 +108,9 @@ internal fun changeBatch(
 }
 
 /** The header asks for a reason that is added later to be treated as an external change. */
-private fun reasonOf(code: Int): ChangeBatch.WholeStore.Reason = when (code) {
-  MHKV_WHOLE_STORE_REASON_RESUMED -> ChangeBatch.WholeStore.Reason.Resumed
-  MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP -> ChangeBatch.WholeStore.Reason.RestoredFromBackup
-  MHKV_WHOLE_STORE_REASON_CLOSED -> ChangeBatch.WholeStore.Reason.Closed
-  else -> ChangeBatch.WholeStore.Reason.ExternalChange
-}
+private fun reasonOf(code: Int): ChangeBatch.WholeStore.Reason =
+  ChangeBatch.WholeStore.Reason.entries.find { it.code == code }
+    ?: ChangeBatch.WholeStore.Reason.ExternalChange
 
 private fun String.isAtOrUnder(prefix: String, separator: String): Boolean {
   if (this == prefix) return true

@@ -1,7 +1,6 @@
 package io.github.mhayes853.mhkv
 
-import io.github.mhayes853.mhkv.raw.MHKV_OK
-import io.github.mhayes853.mhkv.raw.raw
+import io.github.mhayes853.mhkv.raw.*
 
 /**
  * An operation on a store or a directory that failed.
@@ -24,67 +23,67 @@ public class MMKVException internal constructor(
      * The store could not be opened, for example because its identifier is empty, or because it is
      * open already with another `isReadOnly`.
      */
-    OpenFailed(1),
+    OpenFailed(MHKV_OPEN_FAILED),
 
     /** The encryption key is empty, or longer than its cipher allows. */
-    InvalidEncryptionKey(2),
+    InvalidEncryptionKey(MHKV_INVALID_ENCRYPTION_KEY),
 
     /** The store could not be re-encrypted, for example because it is read-only. */
-    RekeyFailed(3),
+    RekeyFailed(MHKV_REKEY_FAILED),
 
     /** The store is open in this process, so its files cannot be removed or replaced. */
-    StoreIsOpen(4),
+    StoreIsOpen(MHKV_STORE_IS_OPEN),
 
     /** Some stores are open in this process, and were left alone while the others were dealt with. */
-    StoresAreOpen(5),
+    StoresAreOpen(MHKV_STORES_ARE_OPEN),
 
     /** The directory exists, but its contents cannot be listed. */
-    DirectoryUnreadable(6),
+    DirectoryUnreadable(MHKV_DIRECTORY_UNREADABLE),
 
     /** The store is suspended. Try again once it is resumed. */
-    StoreIsSuspended(7),
+    StoreIsSuspended(MHKV_STORE_IS_SUSPENDED),
 
     /** An option of the configuration is not one the store can have, such as an interval of zero. */
-    InvalidArgument(8),
+    InvalidArgument(MHKV_INVALID_ARGUMENT),
 
     /** The store's files could not be copied into the backup directory. */
-    BackupFailed(9),
+    BackupFailed(MHKV_BACKUP_FAILED),
 
     /** The store could not be overwritten with its copy in the backup directory. */
-    RestoreFailed(10),
+    RestoreFailed(MHKV_RESTORE_FAILED),
 
     /** Some stores could not be copied into the backup directory. The others were. */
-    StoresNotBackedUp(11),
+    StoresNotBackedUp(MHKV_STORES_NOT_BACKED_UP),
 
     /** Some stores could not be overwritten with their copies in the backup directory. The others were. */
-    StoresNotRestored(12),
+    StoresNotRestored(MHKV_STORES_NOT_RESTORED),
 
     /** The store's copy in the backup directory is damaged, so nothing was restored from it. */
-    BackupInvalid(13),
+    BackupInvalid(MHKV_BACKUP_INVALID),
 
     /** The backup directory is the directory the stores are in. */
-    BackupIsStoreDirectory(14),
+    BackupIsStoreDirectory(MHKV_BACKUP_IS_STORE_DIRECTORY),
 
     /** The store did not accept a write. */
-    WriteFailed(15),
+    WriteFailed(MHKV_WRITE_FAILED),
 
     /** The app group has no container this process can reach. */
-    AppGroupContainerUnavailable(16),
+    AppGroupContainerUnavailable(MHKV_APP_GROUP_CONTAINER_UNAVAILABLE),
 
     /** The store's file could not be rewritten without its expiries, for example because it is read-only. */
-    DisableExpiryFailed(17),
+    DisableExpiryFailed(MHKV_DISABLE_EXPIRY_FAILED),
 
     /** The operation failed in a way that has no other status. */
-    UnknownError(18),
+    UnknownError(MHKV_UNKNOWN_ERROR),
 
     /** The store is closed. Open it again to use it. */
-    StoreIsClosed(19),
+    StoreIsClosed(MHKV_STORE_IS_CLOSED),
 
     /** The store was written with another encryption key than the one it was opened with. */
-    WrongEncryptionKey(20),
+    WrongEncryptionKey(MHKV_WRONG_ENCRYPTION_KEY),
 
     /** The store could not confirm that its contents reached the disk. */
-    SyncFailed(21)
+    SyncFailed(MHKV_SYNC_FAILED)
   }
 }
 
