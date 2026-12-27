@@ -17,6 +17,7 @@ export default defineConfig({
     // Some compile C++, start processes, or wait for one to be heard of.
     testTimeout: 60_000,
     restoreMocks: true,
+    unstubGlobals: true,
     coverage: {
       include: ['packages/*/src/**/*.ts'],
     },

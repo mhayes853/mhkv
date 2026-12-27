@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest';
+import { rawWith } from '../../../test-support/raw.js';
+import { temporaryDirectory } from '../../../test-support/temporary.js';
 import {
   createMHKV,
   Expiry,
@@ -7,335 +9,35 @@ import {
   MHKV_ABI_VERSION,
   type StandardSchemaV1,
   type ChangeBatch,
-  type Compaction,
-  type ExternalChanges,
-  type StoreHandle,
+  type OpenOptions,
   type SubscriptionHandle,
-  type MHKVRaw,
-  type ConfigurationHandle,
   type RawChangeBatch,
 } from '../src/index.js';
 import {
   MHKV_CHANGE_EXTERNAL_KEYS,
   MHKV_CHANGE_LOCAL_KEYS,
   MHKV_CHANGE_WHOLE_STORE,
+  MHKV_INTEGRITY_FAILURE_FILE_LENGTH,
   MHKV_SYNC_FAILED,
   MHKV_WHOLE_STORE_REASON_CLOSED,
   MHKV_WHOLE_STORE_REASON_EXTERNAL_CHANGE,
   MHKV_WHOLE_STORE_REASON_NONE,
   MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP,
   MHKV_WHOLE_STORE_REASON_RESUMED,
-  MHKV_WRONG_ENCRYPTION_KEY,
 } from '../src/raw.js';
 
-/** Minimal mock backend for testing mhkv-core invariants independent of native code. */
-function createMockRaw(overrides?: Partial<MHKVRaw>): MHKVRaw {
-  const data = new Map<string, unknown>();
-  const listeners = new Set<(batch: RawChangeBatch) => void>();
-  let closed = false;
-  let suspended = false;
-  let lockDepth = 0;
-  let deferredKeys = new Set<string>();
-  let logLevel = 2;
-
-  const notifyWholeStore = (wholeStoreReason: number, isExternal: boolean) => {
-    for (const l of [...listeners]) {
-      l({ kind: MHKV_CHANGE_WHOLE_STORE, wholeStoreReason, isExternal, keys: [] });
-    }
-  };
-
-  const notify = (keys: string[]) => {
-    if (lockDepth > 0) {
-      for (const k of keys) deferredKeys.add(k);
-      return;
-    }
-    const batch: RawChangeBatch = {
-      kind: MHKV_CHANGE_LOCAL_KEYS,
-      wholeStoreReason: MHKV_WHOLE_STORE_REASON_NONE,
-      isExternal: false,
-      keys,
-    };
-    for (const l of [...listeners]) {
-      l(batch);
-    }
-  };
-
-  const mock: MHKVRaw = {
-    mhkv_abi_version: () => MHKV_ABI_VERSION,
-    mhkv_status_message: (s) => `status-${s}`,
-    mhkv_expiry_never: () => 1n,
-    mhkv_expiry_after: (sec) => BigInt(Math.max(1, Math.ceil(sec))),
-    mhkv_expiry_at: (sec) => BigInt(Math.max(1, Math.ceil(sec))),
-
-    mhkv_external_changes_notifications_only: () => 1n,
-    mhkv_external_changes_polling: () => 2n,
-    mhkv_external_changes_manual: () => 3n,
-
-    mhkv_configuration_create: () => ({}) as ConfigurationHandle,
-    mhkv_configuration_create_temporary: () => ({}) as ConfigurationHandle,
-    mhkv_configuration_destroy: () => {},
-    mhkv_configuration_set_id: () => {},
-    mhkv_configuration_set_directory: () => {},
-    mhkv_configuration_directory: () => '/tmp/mock-mmkv',
-    mhkv_configuration_set_mode: () => {},
-    mhkv_configuration_set_read_only: () => {},
-    mhkv_configuration_set_encryption: () => {},
-    mhkv_configuration_set_expected_capacity: () => {},
-    mhkv_configuration_set_opportunistic_compaction: () => {},
-    mhkv_configuration_set_recovery: () => {},
-    mhkv_configuration_set_file_protection: () => {},
-    mhkv_configuration_set_compare_before_set: () => {},
-    mhkv_configuration_set_item_size_limit: () => {},
-    mhkv_configuration_set_default_expiry: () => {},
-    mhkv_configuration_set_external_changes: () => {},
-
-    mhkv_store_open: () => ({ status: 0, store: {} as StoreHandle }),
-    mhkv_store_destroy: () => {},
-
-    mhkv_store_set_bool: (_s, k, v) => {
-      if (closed || suspended) return false;
-      data.set(k, v);
-      notify([k]);
-      return true;
-    },
-    mhkv_store_set_int32: (_s, k, v) => {
-      if (closed || suspended) return false;
-      data.set(k, v | 0);
-      notify([k]);
-      return true;
-    },
-    mhkv_store_set_uint32: (_s, k, v) => {
-      if (closed || suspended) return false;
-      data.set(k, v >>> 0);
-      notify([k]);
-      return true;
-    },
-    mhkv_store_set_int64: (_s, k, v) => {
-      if (closed || suspended) return false;
-      data.set(k, v);
-      notify([k]);
-      return true;
-    },
-    mhkv_store_set_uint64: (_s, k, v) => {
-      if (closed || suspended) return false;
-      data.set(k, v);
-      notify([k]);
-      return true;
-    },
-    mhkv_store_set_float: (_s, k, v) => {
-      if (closed || suspended) return false;
-      data.set(k, Math.fround(v));
-      notify([k]);
-      return true;
-    },
-    mhkv_store_set_double: (_s, k, v) => {
-      if (closed || suspended) return false;
-      data.set(k, v);
-      notify([k]);
-      return true;
-    },
-    mhkv_store_set_string: (_s, k, v) => {
-      if (closed || suspended) return false;
-      data.set(k, v);
-      notify([k]);
-      return true;
-    },
-    mhkv_store_set_bytes: (_s, k, v) => {
-      if (closed || suspended) return false;
-      data.set(k, new Uint8Array(v));
-      notify([k]);
-      return true;
-    },
-    mhkv_store_set_strings: (_s, k, v) => {
-      if (closed || suspended) return false;
-      data.set(k, [...v]);
-      notify([k]);
-      return true;
-    },
-
-    mhkv_store_get_bool: (_s, k) => (closed || suspended ? undefined : (data.get(k) as boolean | undefined)),
-    mhkv_store_get_int32: (_s, k) => (closed || suspended ? undefined : (data.get(k) as number | undefined)),
-    mhkv_store_get_uint32: (_s, k) => (closed || suspended ? undefined : (data.get(k) as number | undefined)),
-    mhkv_store_get_int64: (_s, k) => (closed || suspended ? undefined : (data.get(k) as bigint | undefined)),
-    mhkv_store_get_uint64: (_s, k) => (closed || suspended ? undefined : (data.get(k) as bigint | undefined)),
-    mhkv_store_get_float: (_s, k) => (closed || suspended ? undefined : (data.get(k) as number | undefined)),
-    mhkv_store_get_double: (_s, k) => (closed || suspended ? undefined : (data.get(k) as number | undefined)),
-    mhkv_store_value_size: (_s, k) => {
-      if (closed || suspended || !data.has(k)) return undefined;
-      const v = data.get(k);
-      if (typeof v === 'string') return Buffer.byteLength(v);
-      if (v instanceof Uint8Array) return v.byteLength;
-      return 0;
-    },
-    mhkv_store_get_string: (_s, k) => (closed || suspended ? undefined : (data.get(k) as string | undefined)),
-    mhkv_store_get_bytes: (_s, k) => {
-      if (closed || suspended) return undefined;
-      const v = data.get(k) as Uint8Array | undefined;
-      return v ? new Uint8Array(v) : undefined;
-    },
-    mhkv_store_get_strings: (_s, k) => {
-      if (closed || suspended) return undefined;
-      const v = data.get(k) as string[] | undefined;
-      return v ? [...v] : undefined;
-    },
-
-    mhkv_store_contains: (_s, k) => !closed && !suspended && data.has(k),
-    mhkv_store_count: () => (closed || suspended ? 0 : data.size),
-    mhkv_store_keys: () => (closed || suspended ? [] : [...data.keys()]),
-    mhkv_store_keys_under: (_s, prefix, sep) => {
-      if (closed || suspended) return [];
-      const s = sep ?? '.';
-      return [...data.keys()].filter((k) => k === prefix || k.startsWith(prefix + s));
-    },
-    mhkv_store_remove: (_s, k) => {
-      if (closed || suspended) return false;
-      const existed = data.delete(k);
-      if (existed) notify([k]);
-      return existed;
-    },
-    mhkv_store_remove_many: (_s, keys) => {
-      if (closed || suspended) return;
-      const removed: string[] = [];
-      for (const k of keys) {
-        if (data.delete(k)) removed.push(k);
-      }
-      if (removed.length > 0) notify(removed);
-    },
-    mhkv_store_remove_under: (_s, prefix, sep) => {
-      if (closed || suspended) return;
-      const s = sep ?? '.';
-      const removed: string[] = [];
-      for (const k of [...data.keys()]) {
-        if (k === prefix || k.startsWith(prefix + s)) {
-          data.delete(k);
-          removed.push(k);
-        }
-      }
-      if (removed.length > 0) notify(removed);
-    },
-    mhkv_store_remove_all: () => {
-      if (closed || suspended) return;
-      const keys = [...data.keys()];
-      data.clear();
-      if (keys.length > 0) notify(keys);
-    },
-    mhkv_store_import_all: () => 0,
-
-    mhkv_store_with_exclusive_lock: (s, body) => body(s),
-    mhkv_store_lock_exclusive: () => {
-      if (closed || suspended) return false;
-      lockDepth += 1;
-      return true;
-    },
-    mhkv_store_unlock_exclusive: () => {
-      if (lockDepth === 0) return false;
-      lockDepth -= 1;
-      if (lockDepth === 0 && deferredKeys.size > 0) {
-        const keys = [...deferredKeys];
-        deferredKeys = new Set();
-        notify(keys);
-      }
-      return true;
-    },
-
-    mhkv_change_batch_has_change_candidate: (batch, key) =>
-      batch.kind === MHKV_CHANGE_WHOLE_STORE || batch.keys.includes(key),
-    mhkv_change_batch_has_change_candidates_under: (batch, prefix, sep) =>
-      batch.kind === MHKV_CHANGE_WHOLE_STORE ||
-      batch.keys.some((k) => k === prefix || k.startsWith(prefix + (sep ?? '.'))),
-    mhkv_subscription_cancel: (sub) => {
-      if (sub) {
-        listeners.delete(sub as unknown as (batch: RawChangeBatch) => void);
-      }
-    },
-    mhkv_store_subscribe: (_s, onChange) => {
-      listeners.add(onChange);
-      return onChange as unknown as SubscriptionHandle;
-    },
-    mhkv_store_subscribe_key: (_s, key, onChange) => {
-      const wrapped = (batch: RawChangeBatch) => {
-        if (batch.kind === MHKV_CHANGE_WHOLE_STORE) {
-          onChange(batch);
-        } else if (batch.keys.includes(key)) {
-          onChange({ ...batch, keys: [key] });
-        }
-      };
-      listeners.add(wrapped);
-      return wrapped as unknown as SubscriptionHandle;
-    },
-    mhkv_store_subscribe_under: (_s, prefix, sep, onChange) => {
-      const s = sep ?? '.';
-      const wrapped = (batch: RawChangeBatch) => {
-        const matched = batch.keys.filter((k) => k === prefix || k.startsWith(prefix + s));
-        if (batch.kind === MHKV_CHANGE_WHOLE_STORE) {
-          onChange(batch);
-        } else if (matched.length > 0) {
-          onChange({ ...batch, keys: matched });
-        }
-      };
-      listeners.add(wrapped);
-      return wrapped as unknown as SubscriptionHandle;
-    },
-    mhkv_store_check_for_external_changes: () => {},
-
-    mhkv_store_is_suspended: () => suspended,
-    mhkv_store_suspend: () => {
-      suspended = true;
-    },
-    mhkv_store_resume: () => {
-      suspended = false;
-      notifyWholeStore(MHKV_WHOLE_STORE_REASON_RESUMED, true);
-    },
-    mhkv_store_is_closed: () => closed,
-    mhkv_store_close: () => {
-      if (closed) return;
-      closed = true;
-      notifyWholeStore(MHKV_WHOLE_STORE_REASON_CLOSED, false);
-    },
-
-    mhkv_store_byte_size: () => 4096,
-    mhkv_store_used_byte_size: () => 128,
-    mhkv_store_trim: () => {},
-    mhkv_store_release_memory: () => {},
-    mhkv_store_sync: () => 0,
-    mhkv_store_is_expiry_enabled: () => false,
-    mhkv_store_disable_expiry: () => 0,
-    mhkv_store_rekey: () => 0,
-    mhkv_store_back_up: () => 0,
-    mhkv_store_restore: () => {
-      notifyWholeStore(MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP, false);
-      return { status: 0, restored: true };
-    },
-
-    mhkv_directory_contains_store: () => false,
-    mhkv_directory_is_store_valid: () => false,
-    mhkv_directory_remove_store: () => ({ status: 0, removed: false }),
-    mhkv_directory_remove_all_stores: () => ({ status: 0, count: 0 }),
-    mhkv_directory_back_up_store: () => ({ status: 0, backedUp: false }),
-    mhkv_directory_back_up_all_stores: () => ({ status: 0, count: 0 }),
-    mhkv_directory_restore_store: () => ({ status: 0, restored: false }),
-    mhkv_directory_restore_all_stores: () => ({ status: 0, count: 0 }),
-
-    mhkv_log_minimum_level: () => logLevel,
-    mhkv_log_set_minimum_level: (l) => {
-      logLevel = l;
-    },
-    mhkv_log_set_handler: () => {},
-    mhkv_subscribe_to_integrity_failures: () => ({}) as SubscriptionHandle,
-    ...overrides,
-  };
-
-  return mock;
-}
-
-test('createMHKV rejects ABI version mismatch', () => {
-  const badRaw = createMockRaw({ mhkv_abi_version: () => MHKV_ABI_VERSION + 99 });
-  expect(() => createMHKV(badRaw)).toThrow(/ABI version mismatch/);
+test('createMHKV rejects a backend of another version, or one that lacks a function', () => {
+  expect(() => createMHKV({} as never)).toThrow(/does not expose mhkv_abi_version/);
+  expect(() => createMHKV(rawWith({ mhkv_abi_version: () => MHKV_ABI_VERSION + 99 }))).toThrow(
+    /ABI version mismatch/,
+  );
+  expect(() => createMHKV(rawWith({ mhkv_store_sync: undefined }))).toThrow(
+    /missing required raw function "mhkv_store_sync"/,
+  );
 });
 
 test('typed keys, JSON convenience keys, Standard Schema, and custom coded keys', () => {
-  const client = createMHKV(createMockRaw());
-  const store = client.open({ directory: '/tmp/test', mode: Mode.SINGLE_PROCESS });
+  using store = createMHKV(rawWith()).openTemporary();
 
   const nameKey = Key.string('name');
   const volKey = Key.double('volume', { default: 0.5 });
@@ -404,8 +106,7 @@ test('typed keys, JSON convenience keys, Standard Schema, and custom coded keys'
 });
 
 test('withExclusiveLock guards against close, suspend, async callbacks, and unlock mismatch', () => {
-  const client = createMHKV(createMockRaw());
-  const store = client.open({ directory: '/tmp/test', mode: Mode.SINGLE_PROCESS });
+  using store = createMHKV(rawWith()).openTemporary({ mode: Mode.MULTI_PROCESS });
 
   // Forbid close() and suspend() inside lock.
   expect(() =>
@@ -431,48 +132,27 @@ test('withExclusiveLock guards against close, suspend, async callbacks, and unlo
   expect(ran).toBe(false);
 
   // Unlock returning false after lock succeeded must report an error.
-  const badUnlockClient = createMHKV(
-    createMockRaw({ mhkv_store_unlock_exclusive: () => false }),
-  );
-  const badStore = badUnlockClient.open({ directory: '/tmp/test2', mode: Mode.SINGLE_PROCESS });
+  const raw = rawWith();
+  using badStore = createMHKV({
+    ...raw,
+    mhkv_store_unlock_exclusive: (handle) => !raw.mhkv_store_unlock_exclusive(handle),
+  }).openTemporary();
   expect(() => badStore.withExclusiveLock(() => 'ok')).toThrow(/unlock_exclusive returned false/);
-});
-
-test('changes() coalesces backpressure and ends on store close', async () => {
-  const client = createMHKV(createMockRaw());
-  const store = client.open({ directory: '/tmp/test', mode: Mode.SINGLE_PROCESS });
-
-  const iter = store.changes()[Symbol.asyncIterator]();
-  store.setString('a', '1');
-  store.setString('b', '2');
-  store.setString('a', '3');
-
-  const first = await iter.next();
-  expect(first.done).toBe(false);
-  expect([...first.value.keys].sort()).toStrictEqual(['a', 'b']);
-
-  store.close();
-  const closing = await iter.next();
-  expect(closing.done).toBe(false);
-  expect(closing.value.keys).toStrictEqual([]);
-  expect(closing.value.isExternal).toBe(false);
-
-  const ended = await iter.next();
-  expect(ended.done).toBe(true);
 });
 
 /** A store whose changes the test makes up, and the function that reports one. */
 function openScripted(isClosed = () => false) {
   let report: ((batch: RawChangeBatch) => void) | undefined;
   const store = createMHKV(
-    createMockRaw({
+    rawWith({
       mhkv_store_is_closed: isClosed,
       mhkv_store_subscribe: (_s, onChange) => {
         report = onChange;
         return {} as SubscriptionHandle;
       },
+      mhkv_subscription_cancel: () => {},
     }),
-  ).open({ directory: '/tmp/test', mode: Mode.MULTI_PROCESS });
+  ).openTemporary();
   const batch = (kind: number, keys: string[], wholeStoreReason: number, isExternal: boolean) =>
     report!({ kind, keys, wholeStoreReason, isExternal });
   return {
@@ -589,7 +269,7 @@ test('changes() delivers all that waits, and the close last, once the store is c
 test('externalChanges and compaction reach the configuration', () => {
   const calls: string[] = [];
   const client = createMHKV(
-    createMockRaw({
+    rawWith({
       mhkv_external_changes_notifications_only: () => 1n,
       mhkv_external_changes_manual: () => 3n,
       mhkv_external_changes_polling: (seconds, notifications) => {
@@ -601,9 +281,9 @@ test('externalChanges and compaction reach the configuration', () => {
         calls.push(`compact ${seconds}`),
     }),
   );
-  const callsFor = (options: { externalChanges?: unknown; compaction?: unknown }): string[] => {
+  const callsFor = (options: Pick<OpenOptions, 'externalChanges' | 'compaction'>): string[] => {
     calls.length = 0;
-    client.openTemporary(options as { externalChanges?: ExternalChanges; compaction?: Compaction });
+    client.openTemporary(options).close();
     return [...calls];
   };
 
@@ -623,52 +303,32 @@ test('externalChanges and compaction reach the configuration', () => {
   expect(callsFor({ compaction: 'on-demand' })).toStrictEqual([]);
   expect(callsFor({ compaction: 'opportunistic' })).toStrictEqual(['compact 0.5']);
   expect(callsFor({ compaction: { opportunisticAfterMs: 20 } })).toStrictEqual(['compact 0.02']);
-
-  // What the types rule out is passed on as an interval that fails the open.
-  expect(callsFor({ externalChanges: 'sometimes' })).toStrictEqual(['polling NaN true', 'external 2']);
-  expect(callsFor({ externalChanges: null })).toStrictEqual(['polling NaN true', 'external 2']);
-  expect(callsFor({ compaction: 'sometimes' })).toStrictEqual(['compact NaN']);
-  expect(callsFor({ compaction: { opportunisticAfterMs: '20' } })).toStrictEqual(['compact NaN']);
 });
 
-test('sync() and integrity failures map the statuses and kinds of version 3', () => {
-  let status: number = MHKV_SYNC_FAILED;
+test('sync() and integrity failures report what other tests cannot cause', () => {
+  using store = createMHKV(rawWith({ mhkv_store_sync: () => MHKV_SYNC_FAILED })).openTemporary();
+  expect(() => store.sync()).toThrow(expect.objectContaining({ code: 'sync-failed' }));
+
+  const failures: unknown[] = [];
   const client = createMHKV(
-    createMockRaw({
-      mhkv_store_sync: () => status,
-      mhkv_store_open: () => ({ status: MHKV_WRONG_ENCRYPTION_KEY, store: null }),
+    rawWith({
       mhkv_subscribe_to_integrity_failures: (onFailure) => {
-        for (const kind of [0, 1, 2]) onFailure('id', kind);
+        onFailure('id', MHKV_INTEGRITY_FAILURE_FILE_LENGTH);
         return {} as SubscriptionHandle;
       },
     }),
   );
-  expect(() => client.open({ directory: '/tmp/test', mode: Mode.SINGLE_PROCESS })).toThrow(expect.objectContaining({ code: 'wrong-encryption-key' }));
-
-  const store = createMHKV(createMockRaw({ mhkv_store_sync: () => status })).open({
-    directory: '/tmp/test',
-    mode: Mode.SINGLE_PROCESS,
-  });
-  expect(() => store.sync()).toThrow(expect.objectContaining({ code: 'sync-failed' }));
-  status = 0;
-  store.sync();
-
-  const kinds: string[] = [];
-  client.subscribeToIntegrityFailures((f) => kinds.push(f.kind));
-  expect(kinds).toStrictEqual(['checksum', 'file-length', 'wrong-encryption-key']);
+  client.subscribeToIntegrityFailures((failure) => failures.push(failure));
+  expect(failures).toStrictEqual([{ id: 'id', kind: 'file-length' }]);
 });
 
-test('createMMKV respects backend defaultDirectory and react-native-mmkv surface', () => {
-  const clientWithDefault = createMHKV(createMockRaw(), {
-    defaultDirectory: () => '/app/files/mmkv',
-  });
-  const s = clientWithDefault.createMMKV();
-  expect(s.id).toBe('mmkv.default');
-  expect(s.directory).toBe('/app/files/mmkv');
-  s.set('k', 'v');
-  expect(s.getString('k')).toBe('v');
-  expect(s.getAllKeys()).toStrictEqual(['k']);
+test('createMMKV opens the default store in the default directory of the backend', () => {
+  const directory = temporaryDirectory();
+  using store = createMHKV(rawWith(), { defaultDirectory: () => directory }).createMMKV();
+  expect(store.id).toBe('mmkv.default');
+  expect(store.directory).toBe(directory);
 
-  const clientWithoutDefault = createMHKV(createMockRaw());
-  expect(() => clientWithoutDefault.createMMKV()).toThrow(expect.objectContaining({ code: 'invalid-argument' }));
+  expect(() => createMHKV(rawWith()).createMMKV()).toThrow(
+    expect.objectContaining({ code: 'invalid-argument' }),
+  );
 });

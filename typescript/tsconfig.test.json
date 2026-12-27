@@ -8,5 +8,5 @@
     "noEmit": true,
     "rootDir": "."
   },
-  "include": ["vitest.config.ts", "packages/*/test/**/*", "packages/react-native-mhkv/dev-types/**/*"]
+  "include": ["vitest.config.ts", "test-support/**/*", "packages/*/test/**/*", "packages/react-native-mhkv/dev-types/**/*"]
 }
