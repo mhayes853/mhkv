@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 import { KeyValueStore } from 'effect/persistence';
-import { Key, type MMKVStore, type PlainKey } from 'mhkv-core';
+import { createLocalStorage, Key, type MMKVStore, type PlainKey } from 'mhkv-core';
 
 /**
  * Lets a store serve as Effect's own `KeyValueStore`, and so back what Effect builds on one.
@@ -67,9 +67,7 @@ export function toKeyValueStore(store: MMKVStore): KeyValueStore.KeyValueStore {
     clearPrefix: (prefix) =>
       attempt('clearPrefix', () => {
         requireWritable();
-        store.withExclusiveLock((locked) =>
-          locked.removeMany(locked.getAllKeys().filter((key) => key.startsWith(prefix))),
-        );
+        createLocalStorage(store, { prefix }).clear();
       }),
     size: attempt('size', () => store.count),
     keys: attempt('keys', () => store.getAllKeys()),

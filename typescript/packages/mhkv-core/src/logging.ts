@@ -110,3 +110,13 @@ export function createIntegrityFailureSubscriber(
     return createSubscription(() => raw.mhkv_subscription_cancel(handle));
   };
 }
+
+/** Report only the operation and logical key, never the rejected value. */
+export function warnRejectedWrite(
+  log: MMKVLogController,
+  source: string,
+  operation: string,
+  key: string,
+): void {
+  log.write('warning', source, `MMKV rejected ${operation} for key ${JSON.stringify(key)}`, operation);
+}

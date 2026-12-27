@@ -1,6 +1,6 @@
 import type { WritableAtom } from 'jotai/vanilla';
 import { createJSONStorage, type RESET } from 'jotai/vanilla/utils';
-import { Key, type MMKVStore } from 'mhkv-core';
+import { createLocalStorage, Key, type MMKVStore } from 'mhkv-core';
 
 declare const mmkvStorage: unique symbol;
 
@@ -35,28 +35,21 @@ declare module 'jotai/vanilla/utils' {
 export function createMMKVStorage(store: MMKVStore): MMKVStorage {
   type Listener = (value: string | null) => void;
   const listeners = new Map<string, Set<Listener>>();
-  const getItem = (key: string) => store.getString(key) ?? null;
-
-  function rejected(operation: string, key: string): void {
-    const message = `MMKV rejected ${operation} for key ${JSON.stringify(key)}`;
-    store.log.write('warning', 'mhkv-jotai', message, operation);
-    // atomWithStorage already published the optimistic value. No change batch will arrive.
-    const group = listeners.get(key);
-    if (!group) return;
-    const stored = getItem(key);
-    for (const notify of group) notify(stored);
-  }
+  const storage = createLocalStorage(store, {
+    logSource: 'mhkv-jotai',
+    onWriteRejected(key) {
+      // Jotai already published the attempted value. No change batch will arrive.
+      const group = listeners.get(key);
+      if (!group) return;
+      const stored = storage.getItem(key);
+      for (const notify of group) notify(stored);
+    },
+  });
 
   return createJSONStorage<unknown>(() => ({
-    getItem,
-    setItem(key: string, value: string) {
-      if (!store.setString(key, value)) rejected('setItem', key);
-    },
-    removeItem(key: string) {
-      // Removing a missing key is a successful RESET, even though remove returns false.
-      const result = store.withExclusiveLock(() => !store.contains(key) || store.remove(key));
-      if (!result.locked || !result.value) rejected('removeItem', key);
-    },
+    getItem: storage.getItem,
+    setItem: storage.setItem,
+    removeItem: storage.removeItem,
     subscribe(key: string, callback: Listener) {
       const sub = store.subscribeValue(Key.string(key), (value) => callback(value ?? null));
       const group = listeners.get(key) ?? new Set<Listener>();

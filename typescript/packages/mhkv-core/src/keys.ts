@@ -58,6 +58,7 @@ export interface KeyValueWriter extends KeyLocking {
 // Registered symbols, so that a key works with a store from another copy of this package.
 export const KEY_READ: unique symbol = Symbol.for('mhkv.key.read');
 export const KEY_WRITE: unique symbol = Symbol.for('mhkv.key.write');
+const KEY_PREPARE: unique symbol = Symbol.for('mhkv.key.prepare');
 /** Has whether a plain key's type can hold a value, for a type with a range of its own. */
 export const KEY_ACCEPTS: unique symbol = Symbol.for('mhkv.key.accepts');
 /** Has the names of a key that is stored under several, all of which are under its own name. */
@@ -110,11 +111,30 @@ export interface MMKVKey<
   readonly [KEY_FIELDS]?: KeyFields;
   readonly [KEY_ACCEPTS]?: (value: unknown) => boolean;
   readonly [KEY_READ]: (reader: KeyReader) => HasDefault extends true ? T : T | undefined;
+  readonly [KEY_PREPARE]?: (value: T) => PreparedWrite;
   readonly [KEY_WRITE]: (
     writer: KeyValueWriter,
     value: T,
     options?: WriteOptions,
   ) => boolean;
+}
+
+type PreparedWrite = (writer: KeyValueWriter, options?: WriteOptions) => boolean;
+type KeyWriter<T> = Pick<MMKVKey<T>, typeof KEY_WRITE | typeof KEY_PREPARE>;
+
+/** Share a coded key's encoding step between individual writes and batches. */
+export function codedWriter<T>(prepare: (value: T) => PreparedWrite): KeyWriter<T> {
+  return {
+    [KEY_PREPARE]: prepare,
+    [KEY_WRITE]: (writer, value, options) => prepare(value)(writer, options),
+  };
+}
+
+/** Encode once, so a batch can finish all its coding before writing anything. */
+export function prepareWrite<T>(key: MMKVKey<T>, value: NoInfer<T>): PreparedWrite {
+  const prepare = key[KEY_PREPARE];
+  if (prepare) return prepare(value);
+  return (writer, options) => key[KEY_WRITE](writer, value, options);
 }
 
 export function isMMKVKey(value: unknown): value is MMKVKey<unknown> {
@@ -154,7 +174,7 @@ function makeKey<T, HasDefault extends boolean, Coded extends boolean>(
   isCoded: Coded,
   defaultValue: HasDefault extends true ? T : undefined,
   read: (reader: KeyReader) => T | undefined,
-  write: (writer: KeyValueWriter, value: T, options?: WriteOptions) => boolean,
+  writer: KeyWriter<T>,
 ): MMKVKey<T, HasDefault, Coded> {
   return {
     name,
@@ -167,7 +187,7 @@ function makeKey<T, HasDefault extends boolean, Coded extends boolean>(
         ? T
         : T | undefined;
     },
-    [KEY_WRITE]: write,
+    ...writer,
   };
 }
 
@@ -201,7 +221,7 @@ function primitiveKey<T, DefaultInput extends T | Readonly<T> = T>(
       false,
       hasDef ? copyDefault(options.default) : undefined,
       (reader) => type.read(reader, name),
-      (writer, value, writeOptions) => type.write(writer, name, value, writeOptions),
+      { [KEY_WRITE]: (writer, value, options) => type.write(writer, name, value, options) },
     );
     return type.accepts ? { ...key, [KEY_ACCEPTS]: type.accepts } : key;
   }
@@ -243,8 +263,10 @@ function jsonKey<T>(name: string, options?: AnyJsonOptions<T>): MMKVKey<T, boole
       const raw = r.getString(name);
       return raw === undefined ? undefined : decodeJson(name, raw, options);
     },
-    (w, value, writeOptions) =>
-      w.setString(name, encodeJson(name, value, options), writeOptions),
+    codedWriter((value) => {
+      const raw = encodeJson(name, value, options);
+      return (writer, options) => writer.setString(name, raw, options);
+    }),
   );
 }
 
@@ -288,12 +310,12 @@ function codedKey<T, Stored>(
         ? undefined
         : coding(plain.name, 'decode', () => options.decode(stored));
     },
-    (w, value, writeOptions) => {
+    codedWriter((value) => {
       const stored = encodeFor(plain, () => options.encode(value));
       // Checks what a read would, so that nothing is stored that cannot be read.
       coding(plain.name, 'encode', () => options.decode(stored));
-      return plain[KEY_WRITE](w, stored, writeOptions);
-    },
+      return (writer, options) => plain[KEY_WRITE](writer, stored, options);
+    }),
   );
 }
 

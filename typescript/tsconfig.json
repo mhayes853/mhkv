@@ -8,6 +8,7 @@
     { "path": "packages/mhkv-zod" },
     { "path": "packages/mhkv-valibot" },
     { "path": "packages/mhkv-effect" },
-    { "path": "packages/mhkv-jotai" }
+    { "path": "packages/mhkv-jotai" },
+    { "path": "packages/mhkv-zustand" }
   ]
 }

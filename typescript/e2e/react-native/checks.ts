@@ -8,6 +8,7 @@ import * as MhkvReactivity from 'mhkv-effect/Reactivity';
 import { atomWithMMKV, atomWithMMKVSnapshot, createMMKVStorage } from 'mhkv-jotai';
 import { valibotFields, valibotKey } from 'mhkv-valibot';
 import { zodFields, zodKey } from 'mhkv-zod';
+import { createMMKVStorage as createZustandStorage, createMMKVStore } from 'mhkv-zustand';
 import {
   createMMKV,
   defaultDirectory,
@@ -25,6 +26,8 @@ import {
 } from 'react-native-mhkv';
 import * as v from 'valibot';
 import * as z from 'zod';
+import { persist } from 'zustand/middleware';
+import { createStore as createZustandStore } from 'zustand/vanilla';
 
 export type CheckResult = {
   name: string;
@@ -303,6 +306,49 @@ const checks: [name: string, run: () => void][] = [
       } finally {
         stopEnabled();
         stopPair();
+        store.close();
+      }
+    },
+  ],
+  [
+    'Zustand reads and writes live typed keys through JSI',
+    () => {
+      const store = openTemporary();
+      const count = Key.int32('count', { default: 0 });
+      const counter = createMMKVStore({ count, label: Key.string('label') }, store);
+      const changes: number[] = [];
+      const stop = counter.subscribe((s) => changes.push(s.count));
+      try {
+        store.set(count, 2);
+        expectEqual(counter.setState((s) => ({ count: s.count + 1, label: 'test' })), true, 'update');
+        expectEqual(changes, [2, 3], 'one snapshot per change');
+        expectEqual(store.get(count), 3, 'stored count');
+        counter.setState({ count: undefined, label: undefined }, true);
+        expectEqual(counter.getState().count, 0, 'default after reset');
+        expectEqual(store.contains('label'), false, 'removed label');
+      } finally {
+        stop();
+        counter.dispose();
+        store.close();
+      }
+    },
+  ],
+  [
+    'Zustand persist hydrates synchronously and saves through JSI',
+    () => {
+      const store = openTemporary();
+      try {
+        const storage = createZustandStorage<{ theme: string }>(store);
+        const openPrefs = () => createZustandStore(persist(
+          () => ({ theme: 'system' }),
+          { name: 'prefs', storage },
+        ));
+        openPrefs().setState({ theme: 'dark' });
+        const restored = openPrefs();
+        expectEqual(restored.getState().theme, 'dark', 'saved preference');
+        restored.persist.clearStorage();
+        expectEqual(store.contains('prefs'), false, 'cleared preference');
+      } finally {
         store.close();
       }
     },
