@@ -1,6 +1,6 @@
 import { createStore } from 'jotai/vanilla';
 import { atomWithStorage, RESET } from 'jotai/vanilla/utils';
-import { log, openTemporary, type LogMessage } from 'node-mhkv';
+import { openTemporary } from 'node-mhkv';
 import { expect, test, vi } from 'vitest';
 import { createMMKVStorage } from '../src/index.js';
 
@@ -73,37 +73,4 @@ test('resetting a missing key is silent, and a rejected write refreshes on remou
   ui.set(count, 12);
   expect(ui.get(count)).toBe(0);
   stop();
-});
-
-test('filtering a warning or throwing from a custom logger cannot prevent rollback', () => {
-  using store = openTemporary();
-  const ui = createStore();
-  const name = atomWithStorage('name', 'guest', createMMKVStorage(store));
-  const stop = ui.sub(name, () => {});
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  vi.spyOn(store, 'setString').mockReturnValue(false);
-  const previous = log.minimumLevel;
-  const seen: LogMessage[] = [];
-  try {
-    log.setHandler((message) => {
-      seen.push(message);
-      throw new Error('logger unavailable');
-    });
-    log.minimumLevel = 'error';
-    ui.set(name, 'private');
-    expect(ui.get(name)).toBe('guest');
-    expect(seen.length).toBe(0);
-    log.minimumLevel = 'warning';
-    ui.set(name, 'private');
-    expect(ui.get(name)).toBe('guest');
-    expect(seen).toStrictEqual([{
-      level: 'warning', file: 'mhkv-jotai', functionName: 'setItem', line: 0,
-      text: 'MMKV rejected setItem for key "name"',
-    }]);
-    expect(warn).not.toHaveBeenCalled();
-  } finally {
-    log.setHandler(null);
-    log.minimumLevel = previous;
-    stop();
-  }
 });

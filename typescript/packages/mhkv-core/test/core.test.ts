@@ -65,6 +65,12 @@ test('TypeScript diagnostics share a backend’s native handler and minimum leve
     { level: 'warning', text: 'rejected', file: 'adapter', functionName: 'save', line: 0 },
   ]);
 
+  log.minimumLevel = 'warning';
+  log.setHandler(() => {
+    throw new Error('logger unavailable');
+  });
+  expect(() => store.log.write('error', 'adapter', 'lost')).not.toThrow();
+
   const info = vi.spyOn(console, 'info').mockImplementation(() => {});
   log.setHandler(null);
   expect(setHandler).toHaveBeenLastCalledWith(null);

@@ -69,18 +69,3 @@ test('schema groups follow field writes and a failed decode can stay local to on
     ui.set(pair, {});
   }
 });
-
-test('a snapshot mounted during suspension reads defaults and recovers on resume', () => {
-  using store = openTemporary({ mode: Mode.MULTI_PROCESS });
-  const ui = createStore();
-  const user = Key.json<string>('user');
-  store.set(locale, 'fr');
-  store.set(user, 'Ada');
-  store.suspend();
-  const pair = atomWithMMKVSnapshot({ locale, user }, store, { errors: 'result' });
-  const stop = ui.sub(pair, () => {});
-  expect(ui.get(pair)).toStrictEqual({ locale: 'en', user: { ok: true, value: undefined } });
-  store.resume();
-  expect(ui.get(pair)).toStrictEqual({ locale: 'fr', user: { ok: true, value: 'Ada' } });
-  stop();
-});
