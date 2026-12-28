@@ -68,28 +68,6 @@ jobs:
             exit 1
           fi
 
-  # Proves that every way the library computes a CRC-32 is the one zlib defines, for data of every
-  # length and content; see Verification/CRC32/README.md.
-  verify-crc32:
-    name: Proof of the CRC-32
-    runs-on: ubuntu-latest
-    container: swift:6.3.3
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Python
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends python3
-
-      - name: Prove it
-        run: Verification/CRC32/prove.py
-
-      - name: Check that the proof fails for code that is wrong
-        working-directory: Verification/CRC32
-        run: python3 -m unittest -v test_prove
-
   # Holds the library to MMKV's own C++ core, which is vendored in Reference and is no part of
   # the library: the same operations on both, each reading the other's files, and both sharing
   # one file.

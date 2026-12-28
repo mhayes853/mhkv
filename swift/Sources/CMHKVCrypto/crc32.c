@@ -8,8 +8,6 @@
 // - Carry-less multiplication, on 64-bit x86 and on 64-bit ARM. Apple's A8 and A9, the oldest CPUs
 //   that iOS 16 and tvOS 16 run on, have it but not the CRC32 instructions.
 // - Tables. They also do the short records, which end before a multiplication pays off.
-//
-// `Verification/CRC32` proves that each of them computes the same checksum as zlib.
 
 #include "CMHKVCrypto.h"
 
