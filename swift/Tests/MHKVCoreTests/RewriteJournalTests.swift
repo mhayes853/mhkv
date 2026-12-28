@@ -10,8 +10,9 @@ import Testing
   private static let keys = (0..<50).map { "key-\($0)" }
   private static let removed = Array(keys.prefix(25))
 
-  // Journal, directory, active sequence, data, metadata, then final sequence.
-  @Test(arguments: 1...6)
+  // Journal, directory where there is one to flush, active sequence, data, metadata, then final
+  // sequence.
+  @Test(arguments: 1...(flushesDirectories ? 6 : 5))
   func `A Failed Flush During Rekey Keeps The Old Key Usable`(failure: Int) throws {
     let root = temporaryDirectory()
     let calls = LockedValue(0)
@@ -29,14 +30,15 @@ import Testing
     let before = try readFile(atPath: "\(root)/store")
     #expect(store.rekey(key: [1, 2, 3], isAES256: false) == false)
     #expect(calls.get() == failure)
-    if failure <= 3 {
+    let dataFlush = flushesDirectories ? 4 : 3
+    if failure < dataFlush {
       #expect(try readFile(atPath: "\(root)/store") == before)
     }
     #expect(store.int32(forKey: "original") == 42)
     #expect(makeStore(root: root).int32(forKey: "original") == 42)
   }
 
-  @Test(arguments: [4, 5, 6])
+  @Test(.needsFileLocks, arguments: [4, 5, 6])
   func `A Peer Recovers An Interrupted Restore And Sees A Subsequent Restore`(failure: Int)
     throws
   {
@@ -274,14 +276,14 @@ import Testing
       meta: rewrite.before.meta,
       hasJournal: true
     )
-    expectEveryKey(in: makeStore(root: stopped, encryptionKey: old))
+    expectEveryKey(in: makeStore(root: stopped, key: old))
 
     let ended = try rewrite.makeFiles(
       data: rewrite.after.data,
       meta: rewrite.after.meta,
       hasJournal: true
     )
-    expectEveryKey(in: makeStore(root: ended, encryptionKey: new))
+    expectEveryKey(in: makeStore(root: ended, key: new))
   }
 
   @Test func `A Stopped Turning On Of Expiry Leaves The Store Without It`() throws {
@@ -299,7 +301,7 @@ import Testing
     #expect(store.int32(forKey: "expiring") == nil)
   }
 
-  @Test func `Another Process Restores A Rewrite That Stopped`() throws {
+  @Test(.needsFileLocks) func `Another Process Restores A Rewrite That Stopped`() throws {
     let rewrite = try Rewrite(isMultiProcess: true) { _ = $0.removeValues(forKeys: Self.removed) }
     let root = try rewrite.makeFiles(
       data: rewrite.before.data,
@@ -435,8 +437,8 @@ private struct Rewrite {
     }
     let store = makeStore(
       root: root,
+      key: encryptionKey,
       isMultiProcess: isMultiProcess,
-      encryptionKey: encryptionKey,
       fileSystem: fileSystem
     )
     for index in 0..<50 {
@@ -473,24 +475,6 @@ private struct Rewrite {
     }
     return root
   }
-}
-
-private func makeStore(
-  root: String,
-  isMultiProcess: Bool = false,
-  encryptionKey: [UInt8]? = nil,
-  fileSystem: FileSystem = .live
-) -> StoreInstance {
-  StoreInstance(
-    StoreConfiguration(
-      id: "store",
-      rootDirectory: root,
-      isMultiProcess: isMultiProcess,
-      encryptionKey: encryptionKey,
-      fileSystem: fileSystem
-    ),
-    root: root
-  )
 }
 
 /// The size a journal records for what follows its header.

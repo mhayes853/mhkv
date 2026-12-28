@@ -4,7 +4,7 @@ import Testing
 @testable import MHKV
 
 // What a store keeps when another process writes at the worst moment.
-@Suite struct StoreDurabilityTests {
+@Suite(.needsFileLocks) struct StoreMultiProcessDurabilityTests {
   @Test func `Reopened Metadata Is Locked And Interrupted Locks Are Retried`() {
     let root = temporaryDirectory()
     let blocked = LockedValue(true)
@@ -161,7 +161,10 @@ import Testing
     #expect(Set(store.keys) == Set(names).subtracting(removed))
     #expect(removed.allSatisfy { !store.contains($0) })
   }
+}
 
+// What a store keeps when its process stops at the worst moment.
+@Suite struct StoreDurabilityTests {
   @Test func `Overwriting A Store's Only Key Keeps Its Old Value Until The Metadata Changes`()
     throws
   {
@@ -298,7 +301,7 @@ import Testing
     #expect(reopened.int32(forKey: "third") == nil)
   }
 
-  @Test(arguments: [false, true])
+  @Test(.needsFileLocks, arguments: [false, true])
   func `Syncing Gives The Drive The Data Before The Metadata That Confirms It`(
     isMultiProcess: Bool
   ) throws {
@@ -334,7 +337,7 @@ import Testing
     }
   }
 
-  @Test(arguments: [1, 2])
+  @Test(.needsFileLocks, arguments: [1, 2])
   func `Sync Reports A Failed Data Or Metadata Flush And Can Retry`(failure: Int) {
     let calls = LockedValue(0)
     var fs = FileSystem.live
@@ -413,22 +416,6 @@ import Testing
     #expect(store.totalSize == pageSize)
     #expect(recordedSizes.get() == [0])
   }
-}
-
-private func makeStore(
-  root: String,
-  isMultiProcess: Bool,
-  fileSystem: FileSystem = .live
-) -> StoreInstance {
-  StoreInstance(
-    StoreConfiguration(
-      id: "store",
-      rootDirectory: root,
-      isMultiProcess: isMultiProcess,
-      fileSystem: fileSystem
-    ),
-    root: root
-  )
 }
 
 /// A file system whose `flock` lets a test act as another process at the moments a store's file

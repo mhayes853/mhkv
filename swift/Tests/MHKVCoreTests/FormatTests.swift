@@ -371,7 +371,11 @@ import Testing
     #expect(StorePaths.normalizedRoot(root + "/missing/deeper") == canonical + "/missing/deeper")
 
     let link = temporaryDirectory() + "/link"
-    try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: root)
+    // WASI hosts turn down a link to an absolute path.
+    try FileManager.default.createSymbolicLink(
+      atPath: link,
+      withDestinationPath: "../" + (root as NSString).lastPathComponent
+    )
     #expect(StorePaths.normalizedRoot(link + "/inside") == canonical + "/inside")
 
     let previous = FileManager.default.currentDirectoryPath

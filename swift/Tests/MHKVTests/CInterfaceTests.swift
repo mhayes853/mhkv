@@ -134,8 +134,9 @@ import Testing
     mhkv_store_close(reopened)
   }
 
-  @Test func `An Unknown Mode Fails The Open Until It Is Replaced`() {
-    let configuration = mhkv_configuration_create(temporaryRootDirectory(), 99)
+  @Test(arguments: [99] + mhkv_mode.unavailable)
+  func `An Unknown Mode Fails The Open Until It Is Replaced`(mode: mhkv_mode) {
+    let configuration = mhkv_configuration_create(temporaryRootDirectory(), mode)
     defer { mhkv_configuration_destroy(configuration) }
     var handle: OpaquePointer?
     defer { mhkv_store_destroy(handle) }
@@ -143,7 +144,7 @@ import Testing
     #expect(mhkv_store_open(configuration, &handle) == MHKV_INVALID_ARGUMENT)
     #expect(handle == nil)
 
-    mhkv_configuration_set_mode(configuration, MHKV_MODE_MULTI_PROCESS)
+    mhkv_configuration_set_mode(configuration, MHKV_MODE_SINGLE_PROCESS)
     #expect(mhkv_store_open(configuration, &handle) == MHKV_OK)
     #expect(handle != nil)
   }
@@ -193,14 +194,14 @@ import Testing
     ]
     for option in invalid {
       #expect(throws: CStatusError(status: MHKV_INVALID_ARGUMENT)) {
-        try CStore(mode: MHKV_MODE_MULTI_PROCESS) {
+        try CStore {
           mhkv_configuration_set_external_changes($0, option)
         }
       }
     }
   }
 
-  @Test func `An Idle Store Reclaims Space Only When It Was Asked To`() throws {
+  @Test(.needsThreads) func `An Idle Store Reclaims Space Only When It Was Asked To`() throws {
     let idle = try CStore { mhkv_configuration_set_opportunistic_compaction($0, 0.01) }
     defer { idle.destroy() }
     let onDemand = try CStore()
@@ -1214,7 +1215,7 @@ import Testing
     #expect(recorder.events == ["inner unlocked", "key:a,key:b,key:c"])
   }
 
-  @Test func `Another Thread Waits For The Lock To Be Given Up`() throws {
+  @Test(.needsThreads) func `Another Thread Waits For The Lock To Be Given Up`() throws {
     let store = try CStore()
     defer { store.destroy() }
     let recorder = CCallbackRecorder()
@@ -1249,7 +1250,7 @@ import Testing
     #expect(mhkv_store_contains(store.handle, "flag") == true)
   }
 
-  @Test func `An Unlock Gives Up Nothing That A Locked Body Holds`() throws {
+  @Test(.needsThreads) func `An Unlock Gives Up Nothing That A Locked Body Holds`() throws {
     let store = try CStore()
     defer { store.destroy() }
     let recorder = CCallbackRecorder()
@@ -1276,7 +1277,7 @@ import Testing
     #expect(recorder.events == ["unlocked:false", "body done", "wrote"])
   }
 
-  @Test func `An Unlock Gives Up Nothing That Another Thread Took`() throws {
+  @Test(.needsThreads) func `An Unlock Gives Up Nothing That Another Thread Took`() throws {
     let store = try CStore()
     defer { store.destroy() }
     let recorder = CCallbackRecorder()
@@ -1725,7 +1726,7 @@ import Testing
     #expect(reopened.string(forKey: "name") == "blob")
   }
 
-  @Test func `Closing A Locked Store Closes It Once The Lock Is Given Up`() throws {
+  @Test(.needsThreads) func `Closing A Locked Store Closes It Once The Lock Is Given Up`() throws {
     let directory = temporaryRootDirectory()
     let store = try CStore(id: "settings", directory: directory)
     defer { store.destroy() }

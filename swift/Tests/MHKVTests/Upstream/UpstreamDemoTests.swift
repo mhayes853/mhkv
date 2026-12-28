@@ -35,14 +35,8 @@ import Testing
     #expect(FunctionalTest.write(to: store).allSatisfy { $0 })
     #expect(FunctionalTest.remove(from: store).allSatisfy { $0 })
     let files = try copyFiles(of: store, in: rootDirectory, to: "testReadOnly")
-    for path in [files.dataPath, files.metadataPath] {
-      try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: path)
-    }
-    defer {
-      for path in [files.dataPath, files.metadataPath] {
-        try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path)
-      }
-    }
+    try files.setPermissions(0o444)
+    defer { try? files.setPermissions(0o644) }
 
     let readOnly = try makeStore(
       id: "testReadOnly",

@@ -26,7 +26,7 @@ private struct Session: Codable, Equatable {
 
   private func makeStore(
     rootDirectory: String = temporaryRootDirectory(),
-    mode: MMKVConfiguration.Mode = .singleProcess,
+    mode: StoreMode = .singleProcess,
     encryption: MMKVConfiguration.Encryption? = nil,
     isReadOnly: Bool = false,
     defaultExpiry: MMKVExpiry? = nil
@@ -34,7 +34,7 @@ private struct Session: Codable, Equatable {
     var configuration = MMKVConfiguration(
       id: "cache",
       directory: MMKVDirectory(path: rootDirectory),
-      mode: mode,
+      mode: try mode.configured(),
       isReadOnly: isReadOnly,
       encryption: encryption
     )

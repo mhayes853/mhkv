@@ -3,13 +3,13 @@ import MHKV
 import Testing
 
 @Suite struct MMKVStoreAccessTests {
-  @Test(arguments: [MMKVConfiguration.Mode.singleProcess, .multiProcess], [false, true])
+  @Test(arguments: [StoreMode.singleProcess, .multiProcess], [false, true])
   func `Handles Must Agree On Read Only Access Until Close`(
-    mode: MMKVConfiguration.Mode,
+    mode: StoreMode,
     isReadOnly: Bool
   ) throws {
     var configuration = MMKVConfiguration.temporary()
-    configuration.mode = mode
+    configuration.mode = try mode.configured()
     let seed = try MMKVStore(configuration)
     seed.set("original", forKey: "key")
     seed.close()
