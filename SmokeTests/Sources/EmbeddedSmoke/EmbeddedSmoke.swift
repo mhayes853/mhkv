@@ -11,7 +11,6 @@ struct EmbeddedSmoke {
       try smokeTestValues()
       try smokeTestSeveralKeys()
       try smokeTestTypedKeys()
-      try smokeTestRekeying()
       try smokeTestExpiry()
       try smokeTestBackup()
     } catch {

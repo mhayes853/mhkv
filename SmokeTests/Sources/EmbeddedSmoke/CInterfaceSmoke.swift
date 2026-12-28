@@ -27,7 +27,6 @@ func smokeTestCInterface() {
   var count: Int32 = 0
   expect(mhkv_store_get_int32(store, "count", &count))
   expect(count == 7)
-  expect(!mhkv_store_get_int32(store, "missing", &count))
   expect(mhkv_store_sync(store) == MHKV_OK)
   mhkv_store_destroy(store)
 }

@@ -5,7 +5,7 @@ final class Counter: @unchecked Sendable {
   var value = 0
 }
 
-/// Writes enough to grow and compact a store, then reads it back from its files.
+/// Writes enough to grow and compact a store, reads it back from its files, then changes its key.
 func smokeTestStore(encryption: MMKVConfiguration.Encryption?) throws(MMKVError) {
   var configuration = MMKVConfiguration.temporary()
   configuration.encryption = encryption
@@ -18,6 +18,11 @@ func smokeTestStore(encryption: MMKVConfiguration.Encryption?) throws(MMKVError)
   expect(store.value(forKey: "tags") == ["a", "b"])
   expect(!store.contains("size"))
   expect(store.count == 302)
+
+  try store.rekey(.aes256(key: "0123456789abcdef0123456789abcdef"))
+  expect(store.value(forKey: "key.299") == 1_799)
+  try store.rekey(nil)
+  expect(store.value(forKey: "key.299") == 1_799)
 }
 
 private func write(to configuration: MMKVConfiguration) throws(MMKVError) {
@@ -91,15 +96,6 @@ func smokeTestSeveralKeys() throws(MMKVError) {
   expect(other.keys.isEmpty)
   store.removeAll(where: { $0.hasPrefix("size.") })
   expect(store.count == 1)
-}
-
-func smokeTestRekeying() throws(MMKVError) {
-  let store = try MMKVStore.temporary()
-  store.set("secret", forKey: "value")
-  try store.rekey(.aes256(key: "0123456789abcdef0123456789abcdef"))
-  expect(store.value(forKey: "value") == "secret")
-  try store.rekey(nil)
-  expect(store.value(forKey: "value") == "secret")
 }
 
 extension MMKVStore.Key<String> {
