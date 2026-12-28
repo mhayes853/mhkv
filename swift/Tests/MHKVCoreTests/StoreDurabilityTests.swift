@@ -4,8 +4,8 @@ import Testing
 @testable import MHKV
 
 // What a store keeps when another process writes at the worst moment.
-@Suite struct StoreDurabilityTests {
-  @Test(.needsFileLocks) func `Reopened Metadata Is Locked And Interrupted Locks Are Retried`() {
+@Suite(.needsFileLocks) struct StoreMultiProcessDurabilityTests {
+  @Test func `Reopened Metadata Is Locked And Interrupted Locks Are Retried`() {
     let root = temporaryDirectory()
     let blocked = LockedValue(true)
     let metadata = LockedValue(Int32(-1))
@@ -37,7 +37,7 @@ import Testing
     #expect(attempts.get() >= 2)
   }
 
-  @Test(.needsFileLocks) func `A Failed Process Lock Refuses Writes For The Whole Scope`() {
+  @Test func `A Failed Process Lock Refuses Writes For The Whole Scope`() {
     let root = temporaryDirectory()
     let fail = LockedValue(false)
     var fs = FileSystem.live
@@ -61,8 +61,7 @@ import Testing
     #expect(store.set(.int32(4), forKey: "key", expiresInSeconds: 0))
   }
 
-  @Test(.needsFileLocks)
-  func `Loading An Empty Store Keeps What Another Process Wrote While It Waited`() {
+  @Test func `Loading An Empty Store Keeps What Another Process Wrote While It Waited`() {
     let root = temporaryDirectory()
     let other = makeStore(root: root, isMultiProcess: true)
     let interruption = LockInterruption()
@@ -77,9 +76,7 @@ import Testing
     #expect(makeStore(root: root, isMultiProcess: true).int32(forKey: "key") == 42)
   }
 
-  @Test(.needsFileLocks) func `Checking A Journal Keeps Data Written While Waiting For The Lock`()
-    throws
-  {
+  @Test func `Checking A Journal Keeps Data Written While Waiting For The Lock`() throws {
     let root = temporaryDirectory()
     let other = makeStore(root: root, isMultiProcess: true)
     #expect(other.set(.int32(1), forKey: "first", expiresInSeconds: 0))
@@ -101,8 +98,7 @@ import Testing
     #expect(makeStore(root: root, isMultiProcess: true).contains("large"))
   }
 
-  @Test(.needsFileLocks)
-  func `Reading An Expired Key Keeps A Value Another Process Wrote While It Waited`()
+  @Test func `Reading An Expired Key Keeps A Value Another Process Wrote While It Waited`()
     async throws
   {
     let root = temporaryDirectory()
@@ -125,8 +121,7 @@ import Testing
     #expect(other.int32(forKey: "key") == 99)
   }
 
-  @Test(.needsFileLocks)
-  func `Counting Keys Keeps What Another Process Wrote Before Expired Keys Are Dropped`()
+  @Test func `Counting Keys Keeps What Another Process Wrote Before Expired Keys Are Dropped`()
     async throws
   {
     let root = temporaryDirectory()
@@ -148,7 +143,7 @@ import Testing
     #expect(other.int32(forKey: "fresh") == 7)
   }
 
-  @Test(.needsFileLocks) func `Listing Keys Reads Them While Another Process Cannot Move Them`() {
+  @Test func `Listing Keys Reads Them While Another Process Cannot Move Them`() {
     let root = temporaryDirectory()
     let other = makeStore(root: root, isMultiProcess: true)
     let names = (0..<2_000).map { "key-\($0)" }
@@ -166,7 +161,10 @@ import Testing
     #expect(Set(store.keys) == Set(names).subtracting(removed))
     #expect(removed.allSatisfy { !store.contains($0) })
   }
+}
 
+// What a store keeps when its process stops at the worst moment.
+@Suite struct StoreDurabilityTests {
   @Test func `Overwriting A Store's Only Key Keeps Its Old Value Until The Metadata Changes`()
     throws
   {
