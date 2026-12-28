@@ -138,23 +138,4 @@
       return fileSystem
     }
   }
-
-  private func makeStore(
-    root: String,
-    key: [UInt8]?,
-    isAES256: Bool = false,
-    fileSystem: FileSystem = .live
-  ) -> StoreInstance {
-    StoreInstance(
-      StoreConfiguration(
-        id: "store",
-        rootDirectory: root,
-        isMultiProcess: false,
-        encryptionKey: key,
-        isAES256: isAES256,
-        fileSystem: fileSystem
-      ),
-      root: root
-    )
-  }
 #endif

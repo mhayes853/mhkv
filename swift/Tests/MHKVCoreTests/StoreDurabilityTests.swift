@@ -420,22 +420,6 @@ import Testing
   }
 }
 
-private func makeStore(
-  root: String,
-  isMultiProcess: Bool,
-  fileSystem: FileSystem = .live
-) -> StoreInstance {
-  StoreInstance(
-    StoreConfiguration(
-      id: "store",
-      rootDirectory: root,
-      isMultiProcess: isMultiProcess,
-      fileSystem: fileSystem
-    ),
-    root: root
-  )
-}
-
 /// A file system whose `flock` lets a test act as another process at the moments a store's file
 /// lock is not held.
 private final class LockInterruption: Sendable {
