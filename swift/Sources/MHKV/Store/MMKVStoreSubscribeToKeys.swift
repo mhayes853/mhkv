@@ -89,90 +89,97 @@ extension MMKVStore {
   #endif
 }
 
-// MARK: - Several Typed Keys
+// Embedded Swift cannot specialize a function over a parameter pack.
+#if !hasFeature(Embedded)
+  // MARK: - Several Typed Keys
 
-extension MMKVStore {
-  /// Calls `onChange` with the values of two or more keys, once before this function returns
-  /// and then once for each operation that may have changed any of them, until the returned
-  /// subscription is cancelled or released.
-  ///
-  /// ```swift
-  /// let subscription = store.subscribe(for: .username, .avatarURL) { username, avatarURL in
-  ///   header.show(username: username, avatarURL: avatarURL)
-  /// }
-  /// ```
-  ///
-  /// The values are read together, so they are never those of an operation that is half done.
-  /// An operation that changes several of the keys, such as ``set(_:expiry:)-(_,MMKVExpiry?)``
-  /// or the body of a ``withExclusiveLock(_:)``, runs `onChange` once, after all of them are
-  /// written.
-  ///
-  /// The keys are all of one kind. To follow keys of different kinds together, read them from
-  /// the batch that ``subscribe(_:)`` gives. In other respects this behaves like
-  /// ``subscribe(for:_:)-(Key<V>,_)``, including running with values it was already given.
-  ///
-  /// - Parameters:
-  ///   - first: The first key to observe.
-  ///   - second: The second key to observe.
-  ///   - others: Any further keys to observe.
-  ///   - onChange: Runs with the current values, in the order of the keys, and again after
-  ///     each such operation.
-  public func subscribe<V1: SendableMetatype, V2: SendableMetatype, each V: SendableMetatype>(
-    for first: Key<V1>,
-    _ second: Key<V2>,
-    _ others: repeat Key<each V>,
-    onChange: @escaping @Sendable (V1?, V2?, repeat (each V)?) -> Void
-  ) -> MMKVSubscription {
-    var names = [first.name, second.name]
-    for key in repeat each others {
-      names.append(key.name)
-    }
-    return self.subscribe(toAnyOf: names) {
-      let values = self.withExclusiveLock { store in
-        (store.value(for: first), store.value(for: second), (repeat store.value(for: each others)))
+  extension MMKVStore {
+    /// Calls `onChange` with the values of two or more keys, once before this function returns
+    /// and then once for each operation that may have changed any of them, until the returned
+    /// subscription is cancelled or released.
+    ///
+    /// ```swift
+    /// let subscription = store.subscribe(for: .username, .avatarURL) { username, avatarURL in
+    ///   header.show(username: username, avatarURL: avatarURL)
+    /// }
+    /// ```
+    ///
+    /// The values are read together, so they are never those of an operation that is half done.
+    /// An operation that changes several of the keys, such as ``set(_:expiry:)-(_,MMKVExpiry?)``
+    /// or the body of a ``withExclusiveLock(_:)``, runs `onChange` once, after all of them are
+    /// written.
+    ///
+    /// The keys are all of one kind. To follow keys of different kinds together, read them from
+    /// the batch that ``subscribe(_:)`` gives. In other respects this behaves like
+    /// ``subscribe(for:_:)-(Key<V>,_)``, including running with values it was already given.
+    ///
+    /// - Parameters:
+    ///   - first: The first key to observe.
+    ///   - second: The second key to observe.
+    ///   - others: Any further keys to observe.
+    ///   - onChange: Runs with the current values, in the order of the keys, and again after
+    ///     each such operation.
+    public func subscribe<V1: SendableMetatype, V2: SendableMetatype, each V: SendableMetatype>(
+      for first: Key<V1>,
+      _ second: Key<V2>,
+      _ others: repeat Key<each V>,
+      onChange: @escaping @Sendable (V1?, V2?, repeat (each V)?) -> Void
+    ) -> MMKVSubscription {
+      var names = [first.name, second.name]
+      for key in repeat each others {
+        names.append(key.name)
       }
-      onChange(values.0, values.1, repeat each values.2)
-    }
-  }
-
-  /// Calls `onChange` with the values of several keys, or their defaults, once before this
-  /// function returns and then once for each operation that may have changed any of them,
-  /// until the returned subscription is cancelled or released.
-  ///
-  /// ```swift
-  /// let subscription = store.subscribe(for: .volume, .brightness) { volume, brightness in
-  ///   apply(volume: volume, brightness: brightness)
-  /// }
-  /// ```
-  ///
-  /// A value is its key's default whenever the store has no value for the key. In other
-  /// respects this behaves like ``subscribe(for:_:)-(Key<V>,_)`` over several keys.
-  ///
-  /// - Parameters:
-  ///   - first: The first key to observe.
-  ///   - second: The second key to observe.
-  ///   - others: Any further keys to observe.
-  ///   - onChange: Runs with the current values, in the order of the keys, and again after
-  ///     each such operation.
-  public func subscribe<V1: SendableMetatype, V2: SendableMetatype, each V: SendableMetatype>(
-    for first: DefaultedKey<V1>,
-    _ second: DefaultedKey<V2>,
-    _ others: repeat DefaultedKey<each V>,
-    onChange: @escaping @Sendable (V1, V2, repeat each V) -> Void
-  ) -> MMKVSubscription {
-    var names = [first.key.name, second.key.name]
-    for key in repeat each others {
-      names.append(key.key.name)
-    }
-    return self.subscribe(toAnyOf: names) {
-      let values = self.withExclusiveLock { store in
-        (store.value(for: first), store.value(for: second), (repeat store.value(for: each others)))
+      return self.subscribe(toAnyOf: names) {
+        let values = self.withExclusiveLock { store in
+          (
+            store.value(for: first), store.value(for: second),
+            (repeat store.value(for: each others))
+          )
+        }
+        onChange(values.0, values.1, repeat each values.2)
       }
-      onChange(values.0, values.1, repeat each values.2)
     }
-  }
 
-  #if !hasFeature(Embedded)
+    /// Calls `onChange` with the values of several keys, or their defaults, once before this
+    /// function returns and then once for each operation that may have changed any of them,
+    /// until the returned subscription is cancelled or released.
+    ///
+    /// ```swift
+    /// let subscription = store.subscribe(for: .volume, .brightness) { volume, brightness in
+    ///   apply(volume: volume, brightness: brightness)
+    /// }
+    /// ```
+    ///
+    /// A value is its key's default whenever the store has no value for the key. In other
+    /// respects this behaves like ``subscribe(for:_:)-(Key<V>,_)`` over several keys.
+    ///
+    /// - Parameters:
+    ///   - first: The first key to observe.
+    ///   - second: The second key to observe.
+    ///   - others: Any further keys to observe.
+    ///   - onChange: Runs with the current values, in the order of the keys, and again after
+    ///     each such operation.
+    public func subscribe<V1: SendableMetatype, V2: SendableMetatype, each V: SendableMetatype>(
+      for first: DefaultedKey<V1>,
+      _ second: DefaultedKey<V2>,
+      _ others: repeat DefaultedKey<each V>,
+      onChange: @escaping @Sendable (V1, V2, repeat each V) -> Void
+    ) -> MMKVSubscription {
+      var names = [first.key.name, second.key.name]
+      for key in repeat each others {
+        names.append(key.key.name)
+      }
+      return self.subscribe(toAnyOf: names) {
+        let values = self.withExclusiveLock { store in
+          (
+            store.value(for: first), store.value(for: second),
+            (repeat store.value(for: each others))
+          )
+        }
+        onChange(values.0, values.1, repeat each values.2)
+      }
+    }
+
     /// Calls `onChange` with the decoded values of several keys, once before this function
     /// returns and then once for each operation that may have changed any of them, until the
     /// returned subscription is cancelled or released.
@@ -260,8 +267,8 @@ extension MMKVStore {
         onChange(results.0, results.1, repeat each results.2)
       }
     }
-  #endif
-}
+  }
+#endif
 
 // MARK: - Helpers
 
