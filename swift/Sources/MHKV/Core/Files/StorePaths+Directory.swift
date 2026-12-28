@@ -28,7 +28,7 @@ extension StorePaths {
 
     init(root: String, sources: [StorePaths]) throws(MMKVError) {
       self.root = root
-      guard sources.contains(where: \.isHashed) else { return }
+      guard sources.contains(where: { $0.isHashed }) else { return }
       guard let names = StorePaths.storeNames(in: root) else {
         throw MMKVErrors.directoryUnreadable(MMKVDirectory(path: root))
       }
