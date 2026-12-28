@@ -737,7 +737,7 @@ extension MMKVStore {
   /// It is the only property the framework tracks. Use a subscription or ``changes`` for the
   /// store's values.
   public var isSuspended: Bool {
-    self.instance.observationRegistrar.access(self, keyPath: \.isSuspended)
+    self.instance.observationRegistrar.access(self, .isSuspended)
     return self.instance.isSuspended
   }
 
@@ -774,7 +774,7 @@ extension MMKVStore {
       self.instance.waitForSuspension()
       return
     }
-    self.instance.observationRegistrar.withMutation(of: self, keyPath: \.isSuspended) {
+    self.instance.observationRegistrar.withMutation(of: self, .isSuspended) {
       self.instance.suspend()
     }
   }
@@ -788,7 +788,7 @@ extension MMKVStore {
   public func resume() {
     guard self.instance.isSuspended else { return }
     let didResume = self.instance.observationRegistrar
-      .withMutation(of: self, keyPath: \.isSuspended) { self.instance.resume() }
+      .withMutation(of: self, .isSuspended) { self.instance.resume() }
     if didResume {
       self.instance.listeners.notifyWholeStore(.resumed)
     }
@@ -832,7 +832,7 @@ extension MMKVStore {
   /// view that reads it is drawn again when the store is closed. Observers are told on the
   /// thread that closes the store.
   public var isClosed: Bool {
-    self.instance.observationRegistrar.access(self, keyPath: \.isClosed)
+    self.instance.observationRegistrar.access(self, .isClosed)
     return self.instance.isClosed
   }
 
@@ -879,9 +879,9 @@ extension MMKVStore {
     }
     let registrar = self.instance.observationRegistrar
     let wasSuspended = self.instance.isSuspended
-    let didClose = registrar.withMutation(of: self, keyPath: \.isClosed) {
+    let didClose = registrar.withMutation(of: self, .isClosed) {
       guard wasSuspended else { return self.instance.close() }
-      return registrar.withMutation(of: self, keyPath: \.isSuspended) { self.instance.close() }
+      return registrar.withMutation(of: self, .isSuspended) { self.instance.close() }
     }
     if didClose {
       self.instance.listeners.finishListeners()
