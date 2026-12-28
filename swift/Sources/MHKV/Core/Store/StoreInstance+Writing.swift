@@ -682,9 +682,7 @@ extension StoreState {
   /// The data goes first, and the metadata only once the file has the data. A process that stops
   /// in between leaves metadata that describes the records before the last one, which are intact.
   mutating func writeBackChanges() {
-    #if os(WASI)
-      if self.file.writeBack() { _ = self.metaFile.writeBack() }
-    #endif
+    if self.file.writeBack() { _ = self.metaFile.writeBack() }
   }
 
   /// Writes the size into the data file's header, where versions before 3 keep it.

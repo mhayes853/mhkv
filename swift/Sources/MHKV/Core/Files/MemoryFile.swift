@@ -44,9 +44,14 @@ struct MemoryFile: ~Copyable {
   /// The size of the mapping, which is the file's size when it was last mapped.
   private(set) var size = 0
 
+  /// The bytes that hold every change the file does not have yet. A mapped file has them all.
   #if os(WASI)
-    /// The bytes that hold every change the file does not have yet.
     private var changedBytes: Range<Int>?
+  #else
+    private var changedBytes: Range<Int>? {
+      get { nil }
+      set {}
+    }
   #endif
 
   init(
@@ -147,9 +152,7 @@ struct MemoryFile: ~Copyable {
     if self.isReadOnly {
       return false
     }
-    #if os(WASI)
-      guard self.writeBack() else { return false }
-    #endif
+    guard self.writeBack() else { return false }
     let oldSize = self.size
     let size = max(pageSize, roundUp(newSize, toMultipleOf: pageSize))
     self.size = size
@@ -183,47 +186,40 @@ struct MemoryFile: ~Copyable {
     }
   }
 
-  /// Records that `bytes` of the memory changed. A mapping needs no telling.
+  /// Records that `bytes` of the memory changed.
   @inline(__always)
   mutating func didChange(_ bytes: Range<Int>) {
-    #if os(WASI)
-      let changed = self.changedBytes ?? bytes
-      self.changedBytes =
-        min(changed.lowerBound, bytes.lowerBound)..<max(changed.upperBound, bytes.upperBound)
-    #endif
+    let changed = self.changedBytes ?? bytes
+    self.changedBytes =
+      min(changed.lowerBound, bytes.lowerBound)..<max(changed.upperBound, bytes.upperBound)
   }
 
-  #if os(WASI)
-    /// Writes what changed in the memory to the file.
-    ///
-    /// - Returns: Whether the file has every change. What could not be written stays recorded, so
-    ///   the next call tries again.
-    mutating func writeBack() -> Bool {
-      guard let changedBytes = self.changedBytes else { return true }
-      guard let memory = self.memory else { return false }
-      let bytes = UnsafeRawBufferPointer(
-        start: memory + changedBytes.lowerBound,
-        count: changedBytes.count
-      )
-      let position = off_t(changedBytes.lowerBound)
-      guard self.fileSystem.writeAll(self.descriptor, bytes, at: position) else {
-        Log.error("fail to write [\(self.path)], errno: \(errno)")
-        return false
-      }
-      self.changedBytes = nil
-      return true
+  /// Writes what changed in the memory to the file.
+  ///
+  /// - Returns: Whether the file has every change. What could not be written stays recorded, so
+  ///   the next call tries again.
+  mutating func writeBack() -> Bool {
+    guard let changedBytes = self.changedBytes else { return true }
+    guard let memory = self.memory else { return false }
+    let bytes = UnsafeRawBufferPointer(
+      start: memory + changedBytes.lowerBound,
+      count: changedBytes.count
+    )
+    let position = off_t(changedBytes.lowerBound)
+    guard self.fileSystem.writeAll(self.descriptor, bytes, at: position) else {
+      Log.error("fail to write [\(self.path)], errno: \(errno)")
+      return false
     }
-  #endif
+    self.changedBytes = nil
+    return true
+  }
 
   @discardableResult
   mutating func msync(synchronously: Bool) -> Bool {
     if self.isReadOnly {
       return true
     }
-    guard let memory = self.memory else { return false }
-    #if os(WASI)
-      guard self.writeBack() else { return false }
-    #endif
+    guard let memory = self.memory, self.writeBack() else { return false }
     return self.fileSystem.msync(memory, self.size, synchronously ? MS_SYNC : MS_ASYNC) == 0
   }
 
@@ -330,9 +326,7 @@ struct MemoryFile: ~Copyable {
       self.clearMemoryCache()
       return false
     }
-    #if os(WASI)
-      guard self.writeBack() else { return false }
-    #endif
+    guard self.writeBack() else { return false }
     if let memory = self.memory {
       _ = self.fileSystem.munmap(memory, self.size)
     }
@@ -342,10 +336,8 @@ struct MemoryFile: ~Copyable {
 
   /// Unmaps the file and closes its descriptor (`clearMemoryCache` and `doCleanMemoryCache`).
   mutating func clearMemoryCache() {
-    #if os(WASI)
-      _ = self.writeBack()
-      self.changedBytes = nil
-    #endif
+    _ = self.writeBack()
+    self.changedBytes = nil
     if let memory = self.memory {
       _ = self.fileSystem.munmap(memory, self.size)
     }
