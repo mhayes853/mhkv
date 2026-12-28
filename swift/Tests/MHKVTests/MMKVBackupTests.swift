@@ -153,7 +153,7 @@ import Testing
     #expect(store.value(forKey: "key", as: String.self) == "value")
   }
 
-  @Test(.needsFileLocks) func `A Suspended Store Is Not Backed Up Or Restored`() throws {
+  @Test func `A Suspended Store Is Not Backed Up Or Restored`() throws {
     let rootDirectory = temporaryRootDirectory()
     let directory = MMKVDirectory(path: rootDirectory)
     let backup = MMKVDirectory(path: temporaryRootDirectory())
@@ -264,9 +264,7 @@ import Testing
     #expect(store.value(forKey: "token", as: String.self) == "token")
   }
 
-  @Test(.needsFileLocks) func `A Multi Process Store Is Backed Up And Restored While It Is Locked`()
-    throws
-  {
+  @Test func `A Multi Process Store Is Backed Up And Restored While It Is Locked`() throws {
     let backup = MMKVDirectory(path: temporaryRootDirectory())
     let store = try makeStore(id: "settings", mode: .multiProcess)
     store.set("dark", forKey: "theme")

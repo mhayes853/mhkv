@@ -196,6 +196,9 @@ jobs:
       - name: Test
         run: Scripts/test-wasm.sh "$SWIFT_SDK"
 
+      - name: Check WebAssembly and Linux read each other's stores
+        run: Scripts/test-wasm-interop.sh "$SWIFT_SDK"
+
       - name: Test without traits
         run: Scripts/test-wasm.sh "$SWIFT_SDK" --disable-default-traits
 
@@ -204,9 +207,6 @@ jobs:
         run: |
           Scripts/test-wasm.sh "$SWIFT_SDK" --traits Sharing,Foundation,Logging,UUIDV7,Tagged \
             -Xcc -D_WASI_EMULATED_SIGNAL -Xcc -D_WASI_EMULATED_MMAN
-
-      - name: Check WebAssembly and Linux read each other's stores
-        run: Scripts/test-wasm-interop.sh "$SWIFT_SDK"
 
   test-browser:
     name: WebAssembly (in a browser)

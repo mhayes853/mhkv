@@ -247,6 +247,15 @@ struct MetaInfo: Equatable, Sendable {
   }
 }
 
+extension MemoryFile {
+  /// Has `write` change the ``MetaInfo`` that a store's metadata file holds. The file must be mapped.
+  @inline(__always)
+  mutating func updateMetaInfo(_ write: (UnsafeMutableRawPointer) -> Void) {
+    write(self.memory!)
+    self.didChange(0..<MetaInfo.size)
+  }
+}
+
 /// The little-endian 32-bit word at `offset` bytes into `memory`.
 private func loadWord(_ memory: UnsafeRawPointer, _ offset: Int) -> UInt32 {
   UInt32(littleEndian: memory.loadUnaligned(fromByteOffset: offset, as: UInt32.self))

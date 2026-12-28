@@ -97,7 +97,7 @@ import Testing
     #expect(try makeStore(id: "shared", rootDirectory: directory)["username"] == "blob")
   }
 
-  @Test(arguments: mhkv_mode.available, [false, true])
+  @Test(arguments: [MHKV_MODE_SINGLE_PROCESS, MHKV_MODE_MULTI_PROCESS], [false, true])
   func `Conflicting Access Fails Even After The Last Handle Is Destroyed`(
     mode: mhkv_mode,
     isReadOnly: Bool
@@ -134,8 +134,9 @@ import Testing
     mhkv_store_close(reopened)
   }
 
-  @Test func `An Unknown Mode Fails The Open Until It Is Replaced`() {
-    let configuration = mhkv_configuration_create(temporaryRootDirectory(), 99)
+  @Test(arguments: [99] + mhkv_mode.unavailable)
+  func `An Unknown Mode Fails The Open Until It Is Replaced`(mode: mhkv_mode) {
+    let configuration = mhkv_configuration_create(temporaryRootDirectory(), mode)
     defer { mhkv_configuration_destroy(configuration) }
     var handle: OpaquePointer?
     defer { mhkv_store_destroy(handle) }
@@ -147,14 +148,6 @@ import Testing
     #expect(mhkv_store_open(configuration, &handle) == MHKV_OK)
     #expect(handle != nil)
   }
-
-  #if os(WASI)
-    @Test func `Multi-Process Mode Fails The Open`() {
-      #expect(throws: CStatusError(status: MHKV_INVALID_ARGUMENT)) {
-        try CStore(mode: MHKV_MODE_MULTI_PROCESS) { _ in }
-      }
-    }
-  #endif
 
   @Test func `An Unknown Cipher, Recovery, Or File Protection Fails The Open`() {
     #expect(throws: CStatusError(status: MHKV_INVALID_ARGUMENT)) {
@@ -168,7 +161,7 @@ import Testing
     }
   }
 
-  @Test(.needsFileLocks) func `A Store Opens With Each External Changes Configuration`() throws {
+  @Test func `A Store Opens With Each External Changes Configuration`() throws {
     let valid: [mhkv_external_changes] = [
       MHKV_EXTERNAL_CHANGES_DEFAULT,
       mhkv_external_changes_notifications_only(),
@@ -189,7 +182,7 @@ import Testing
     }
   }
 
-  @Test(.needsFileLocks) func `An Invalid External Changes Configuration Fails The Open`() {
+  @Test func `An Invalid External Changes Configuration Fails The Open`() {
     let invalid: [mhkv_external_changes] = [
       99,
       .max,
@@ -201,7 +194,7 @@ import Testing
     ]
     for option in invalid {
       #expect(throws: CStatusError(status: MHKV_INVALID_ARGUMENT)) {
-        try CStore(mode: MHKV_MODE_MULTI_PROCESS) {
+        try CStore {
           mhkv_configuration_set_external_changes($0, option)
         }
       }
@@ -1025,11 +1018,7 @@ import Testing
     let subscriptions = [
       mhkv_store_subscribe(store.handle, recorder.context, CCallbackRecorder.onChange, nil),
       mhkv_store_subscribe_key(
-        store.handle,
-        composed,
-        keyRecorder.context,
-        CCallbackRecorder.onChange,
-        nil
+        store.handle, composed, keyRecorder.context, CCallbackRecorder.onChange, nil
       )
     ]
     defer { subscriptions.forEach(mhkv_subscription_cancel) }
@@ -1308,7 +1297,7 @@ import Testing
     #expect(mhkv_store_unlock_exclusive(store.handle) == false)
   }
 
-  @Test(.needsFileLocks) func `A Lock On A Suspended Or Closed Store Takes Nothing`() throws {
+  @Test func `A Lock On A Suspended Or Closed Store Takes Nothing`() throws {
     let store = try CStore(
       id: "lock-\(UUID().uuidString)",
       mode: MHKV_MODE_MULTI_PROCESS
@@ -1503,9 +1492,7 @@ import Testing
     mhkv_subscription_cancel(subscription)
   }
 
-  @Test(.needsFileLocks) func `A Change From Outside Reaches The Subscriptions Its Keys Are Under`()
-    throws
-  {
+  @Test func `A Change From Outside Reaches The Subscriptions Its Keys Are Under`() throws {
     let (first, second) = try makeLinkedStores(mode: .multiProcess)
     let configuration = first.configuration
     let store = try CStore(
@@ -1578,7 +1565,7 @@ import Testing
     mhkv_subscription_cancel(subscription)
   }
 
-  @Test(.needsFileLocks) func `Subscriptions Hear Of Changes From Outside`() throws {
+  @Test func `Subscriptions Hear Of Changes From Outside`() throws {
     let (first, second) = try makeLinkedStores(mode: .multiProcess)
     let configuration = first.configuration
     let store = try CStore(
@@ -1620,8 +1607,7 @@ import Testing
 
   // MARK: - Suspension
 
-  @Test(.needsFileLocks) func `A Suspended Store Turns Operations Away Until It Is Resumed`() throws
-  {
+  @Test func `A Suspended Store Turns Operations Away Until It Is Resumed`() throws {
     let store = try CStore(
       id: "suspension-\(UUID().uuidString)",
       mode: MHKV_MODE_MULTI_PROCESS

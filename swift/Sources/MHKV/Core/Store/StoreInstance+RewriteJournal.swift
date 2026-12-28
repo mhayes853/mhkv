@@ -1,14 +1,4 @@
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#elseif canImport(WASILibc)
-  import WASILibc
-#endif
+import _MHKVLibC
 
 // Keeping a store whose process stops while its file is being rewritten. The C++ core has nothing
 // like it.
@@ -110,8 +100,7 @@ extension StoreState {
       return nil
     }
     self.metaInfo.moveToSequence(original.sequence)
-    self.metaInfo.writeSequence(to: meta)
-    self.metaFile.didChange(0..<MetaInfo.size)
+    self.metaFile.updateMetaInfo(self.metaInfo.writeSequence)
     guard self.metaFile.syncToDrive() else { return nil }
     return RewriteJournal(original: original, size: Self.journalHeaderSize + dataSize)
   }
@@ -119,10 +108,9 @@ extension StoreState {
   /// The caller has flushed the data and written metadata with the journal still active.
   /// Keep the journal until both the metadata and its final sequence change have flushed.
   mutating func commitRewrite() -> Bool {
-    guard self.metaFile.syncToDrive(), let meta = self.metaFile.memory else { return false }
+    guard self.metaFile.syncToDrive(), self.metaFile.memory != nil else { return false }
     self.metaInfo.moveToSequence(self.metaInfo.sequence &+ 1)
-    self.metaInfo.writeSequence(to: meta)
-    self.metaFile.didChange(0..<MetaInfo.size)
+    self.metaFile.updateMetaInfo(self.metaInfo.writeSequence)
     return self.metaFile.syncToDrive()
   }
 
@@ -130,8 +118,7 @@ extension StoreState {
   /// data under the active sequence, even when the new checksum had already been written.
   mutating func finishRewrite(_ journal: RewriteJournal) -> Bool {
     guard self.commitRewrite() else {
-      journal.original.write(to: self.metaFile.memory!)
-      self.metaFile.didChange(0..<MetaInfo.size)
+      self.metaFile.updateMetaInfo(journal.original.write)
       self.writeBackChanges()
       self.invalidateLoad()
       return false
@@ -193,7 +180,7 @@ extension StoreState {
   /// metadata matches the recovered file. On failure, the caller must stop before applying
   /// the corruption policy to data that the journal may still recover.
   mutating func recoverInterruptedRewrite() -> RewriteRecovery {
-    guard let journal = self.readJournal(), let meta = self.metaFile.memory else { return .failed }
+    guard let journal = self.readJournal(), self.metaFile.memory != nil else { return .failed }
     var journalMeta = MetaInfo()
     var dataSize = 0
     var isWhole = false
@@ -236,8 +223,7 @@ extension StoreState {
     }
     self.file.didChange(0..<dataSize)
     guard self.file.syncToDrive() else { return .failed }
-    journalMeta.write(to: meta)
-    self.metaFile.didChange(0..<MetaInfo.size)
+    self.metaFile.updateMetaInfo(journalMeta.write)
     self.metaInfo = journalMeta
     guard self.commitRewrite() else { return .failed }
     return .recovered
@@ -249,19 +235,11 @@ extension StoreState {
     defer { _ = self.fileSystem.close(descriptor) }
     guard let size = self.fileSystem.fileSize(descriptor) else { return nil }
     var bytes = [UInt8](repeating: 0, count: size)
-    var count = 0
-    while count < size {
-      let read = bytes.withUnsafeMutableBytes {
-        self.fileSystem.pread(descriptor, $0.baseAddress! + count, size - count, off_t(count))
-      }
-      if read < 0 && errno == EINTR {
-        continue
-      }
-      // A short file read in full can be an unfinished journal. A short read of a larger
-      // file leaves us unable to decide whether that journal is needed.
-      guard read > 0 else { return nil }
-      count += read
+    let count = bytes.withUnsafeMutableBytes {
+      self.fileSystem.readAll(descriptor, into: $0, at: 0)
     }
-    return bytes
+    // A short file read in full can be an unfinished journal. A short read of a larger
+    // file leaves us unable to decide whether that journal is needed.
+    return count == size ? bytes : nil
   }
 }

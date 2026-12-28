@@ -1,16 +1,5 @@
 import CMHKVCrypto
-
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#elseif canImport(WASILibc)
-  import WASILibc
-#endif
+import _MHKVLibC
 
 /// The system calls the library makes on files, gathered so that tests can make any of them
 /// fail. ``live`` makes the real calls.
@@ -52,6 +41,32 @@ struct FileSystem: Sendable {
       defer { _ = self.close(fd) }
       return self.flushToDrive(fd) == 0
     #endif
+  }
+
+  /// Reads until `buffer` is full or the file ends.
+  ///
+  /// - Returns: The number of bytes read, or `nil` if a read failed.
+  func readAll(
+    _ descriptor: Int32,
+    into buffer: UnsafeMutableRawBufferPointer,
+    at offset: off_t
+  ) -> Int? {
+    var count = 0
+    while count < buffer.count {
+      let read = self.pread(
+        descriptor,
+        buffer.baseAddress! + count,
+        buffer.count - count,
+        offset + off_t(count)
+      )
+      if read < 0 && errno == EINTR {
+        continue
+      }
+      guard read >= 0 else { return nil }
+      if read == 0 { break }
+      count += read
+    }
+    return count
   }
 
   func writeAll(_ descriptor: Int32, _ bytes: UnsafeRawBufferPointer, at offset: off_t) -> Bool {
@@ -204,14 +219,7 @@ func fileNames(inDirectoryAtPath path: String) -> [String]? {
   defer { closedir(stream) }
   var names = [String]()
   while let entry = readdir(stream) {
-    #if os(WASI)
-      names.append(String(cString: mhkv_dirent_name(entry)))
-    #else
-      let name = withUnsafeBytes(of: entry.pointee.d_name) { bytes in
-        String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
-      }
-      names.append(name)
-    #endif
+    names.append(String(cString: mhkv_dirent_name(entry)))
   }
   return names
 }

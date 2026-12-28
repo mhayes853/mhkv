@@ -178,24 +178,6 @@ extension StoreInstance {
   fileprivate var hasWrongKey: Bool { self.loadAndCheckForWrongEncryptionKey() }
 }
 
-private func makeStore(
-  root: String,
-  key: [UInt8]?,
-  isAES256: Bool = false,
-  isMultiProcess: Bool = false
-) -> StoreInstance {
-  StoreInstance(
-    StoreConfiguration(
-      id: "store",
-      rootDirectory: root,
-      isMultiProcess: isMultiProcess,
-      encryptionKey: key,
-      isAES256: isAES256
-    ),
-    root: root
-  )
-}
-
 /// Whether `data` decrypted with `key` reads as records from its start to its end.
 private func canDecode(_ data: [UInt8], key: [UInt8], iv: InlineBytes16) -> Bool {
   var crypter = AESCryptor(key: key, isAES256: false)

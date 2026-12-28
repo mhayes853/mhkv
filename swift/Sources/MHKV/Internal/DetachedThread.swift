@@ -1,16 +1,5 @@
 import CMHKVCrypto
-
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#elseif canImport(WASILibc)
-  import WASILibc
-#endif
+import _MHKVLibC
 
 private final class DetachedThreadBox: Sendable {
   let body: @Sendable () -> Void

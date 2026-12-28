@@ -21,6 +21,7 @@ let libraryTarget: Target = .target(
   name: "MHKV",
   dependencies: [
     "CMHKVCrypto",
+    "_MHKVLibC",
     .target(name: "_MHKVFoundation", condition: .when(traits: ["Foundation"])),
     .product(name: "Sharing", package: "swift-sharing", condition: .when(traits: ["Sharing"])),
     .product(
@@ -48,6 +49,12 @@ let libraryTarget: Target = .target(
 let foundationTarget: Target = .target(
   name: "_MHKVFoundation",
   path: "swift/Sources/_MHKVFoundation"
+)
+
+// Imports the C library of whichever platform this is.
+let libCTarget: Target = .target(
+  name: "_MHKVLibC",
+  path: "swift/Sources/_MHKVLibC"
 )
 
 // The header of the package's C interface, which other languages bind to. It is a target of its
@@ -165,6 +172,7 @@ let package = Package(
   targets: [
     cryptoTarget,
     foundationTarget,
+    libCTarget,
     libraryTarget,
     cInterfaceHeaderTarget,
     cInterfaceTarget,

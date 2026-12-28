@@ -276,14 +276,14 @@ import Testing
       meta: rewrite.before.meta,
       hasJournal: true
     )
-    expectEveryKey(in: makeStore(root: stopped, encryptionKey: old))
+    expectEveryKey(in: makeStore(root: stopped, key: old))
 
     let ended = try rewrite.makeFiles(
       data: rewrite.after.data,
       meta: rewrite.after.meta,
       hasJournal: true
     )
-    expectEveryKey(in: makeStore(root: ended, encryptionKey: new))
+    expectEveryKey(in: makeStore(root: ended, key: new))
   }
 
   @Test func `A Stopped Turning On Of Expiry Leaves The Store Without It`() throws {
@@ -437,8 +437,8 @@ private struct Rewrite {
     }
     let store = makeStore(
       root: root,
+      key: encryptionKey,
       isMultiProcess: isMultiProcess,
-      encryptionKey: encryptionKey,
       fileSystem: fileSystem
     )
     for index in 0..<50 {
@@ -475,24 +475,6 @@ private struct Rewrite {
     }
     return root
   }
-}
-
-private func makeStore(
-  root: String,
-  isMultiProcess: Bool = false,
-  encryptionKey: [UInt8]? = nil,
-  fileSystem: FileSystem = .live
-) -> StoreInstance {
-  StoreInstance(
-    StoreConfiguration(
-      id: "store",
-      rootDirectory: root,
-      isMultiProcess: isMultiProcess,
-      encryptionKey: encryptionKey,
-      fileSystem: fileSystem
-    ),
-    root: root
-  )
 }
 
 /// The size a journal records for what follows its header.
