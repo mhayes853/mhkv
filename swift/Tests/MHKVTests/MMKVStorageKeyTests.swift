@@ -111,7 +111,7 @@
       #expect(second == 3)
     }
 
-    @Test(.needsFileLocks)
+    @Test
     func `Follows A Change Made Outside The Store Once It Is Noticed`() throws {
       let (other, store) = try makeLinkedStores(mode: .multiProcess)
       @Shared(.mmkv("username", store: store)) var username = "blob"
@@ -123,9 +123,7 @@
       #expect(username == "blob jr")
     }
 
-    @Test(.needsFileLocks) func `Keeps Its Value And Reports Errors While The Store Is Suspended`()
-      throws
-    {
+    @Test func `Keeps Its Value And Reports Errors While The Store Is Suspended`() throws {
       let store = try makeStore(mode: .multiProcess)
       store.set("blob", forKey: "username")
       @Shared(.mmkv("username", store: store)) var username = "default"

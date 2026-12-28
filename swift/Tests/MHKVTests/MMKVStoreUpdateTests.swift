@@ -173,9 +173,7 @@ extension MMKVStore.DefaultedCodedKey where Value == Int {
     #expect(store.value(forKey: "count", as: Int.self) == 2000)
   }
 
-  @Test(.needsFileLocks) func `Updates From Two Copies Of A Multi Process Store Lose Nothing`()
-    async throws
-  {
+  @Test func `Updates From Two Copies Of A Multi Process Store Lose Nothing`() async throws {
     let (first, second) = try makeLinkedStores(mode: .multiProcess)
 
     await withTaskGroup(of: Void.self) { group in
@@ -215,8 +213,7 @@ extension MMKVStore.DefaultedCodedKey where Value == Int {
     #expect(store.value(forKey: "count", as: Int.self) == 1)
   }
 
-  @Test(.needsFileLocks) func `A Suspended Store Accepts Nothing And Does Not Run The Body`() throws
-  {
+  @Test func `A Suspended Store Accepts Nothing And Does Not Run The Body`() throws {
     let store = try makeStore(id: "update-suspended", mode: .multiProcess)
     store.set(1, forKey: "count")
     store.suspend()

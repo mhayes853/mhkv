@@ -387,7 +387,7 @@ private struct Session: Codable, Equatable {
     #expect(store.keys == ["first"])
   }
 
-  @Test(.needsFileLocks) func `Whether Expiry Is Enabled Is Remembered By The File`() throws {
+  @Test func `Whether Expiry Is Enabled Is Remembered By The File`() throws {
     let rootDirectory = temporaryRootDirectory()
     let store = try self.makeStore(rootDirectory: rootDirectory, mode: .multiProcess)
     store.set("123456", forKey: "otp", expiry: .after(.seconds(3_600)))
@@ -421,7 +421,7 @@ private struct Session: Codable, Equatable {
     #expect(store.isExpiryEnabled)
   }
 
-  @Test(.needsFileLocks) func `A Suspended Store's Expiry Cannot Be Disabled`() throws {
+  @Test func `A Suspended Store's Expiry Cannot Be Disabled`() throws {
     let store = try self.makeStore(mode: .multiProcess)
     store.set("123456", forKey: "otp", expiry: .after(.seconds(3_600)))
     store.suspend()
@@ -435,9 +435,7 @@ private struct Session: Codable, Equatable {
     #expect(store.isExpiryEnabled)
   }
 
-  @Test(.needsFileLocks) func `Disabling Expiry Shows In Another Instance Over The Same Files`()
-    throws
-  {
+  @Test func `Disabling Expiry Shows In Another Instance Over The Same Files`() throws {
     let (first, second) = try makeLinkedStores(mode: .multiProcess)
     first.set("123456", forKey: "otp", expiry: .after(.seconds(3_600)))
     #expect(second.isExpiryEnabled)

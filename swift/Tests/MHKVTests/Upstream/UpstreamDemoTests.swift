@@ -56,7 +56,7 @@ import Testing
     #expect(files.isValid())
   }
 
-  @Test(.needsFileLocks)
+  @Test
   func `A Read Only Store Without Files Reads Nothing`() throws {
     // Upstream: demo.cpp testReadonlyCrash
     let rootDirectory = temporaryRootDirectory() + "/mmkv_readonly"
@@ -128,7 +128,7 @@ import Testing
 
   // MARK: - File sizes
 
-  @Test(.needsFileLocks)
+  @Test
   func `A Value That Exactly Fills The First Page Survives A Trim`() throws {
     // Upstream: demo.cpp cornetSizeTest
     let rootDirectory = temporaryRootDirectory()
@@ -159,7 +159,7 @@ import Testing
     #expect(reopened.value(forKey: "key", as: [UInt8].self) == value)
   }
 
-  @Test(.needsFileLocks)
+  @Test
   func `Setting And Removing A Sixteenth Of A Page Keeps The File Valid`() throws {
     // Upstream: demo.cpp fastRemoveCornetSizeTest
     let rootDirectory = temporaryRootDirectory()

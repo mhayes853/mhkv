@@ -1,4 +1,3 @@
-import CMHKV
 import MHKV
 import Testing
 
@@ -6,14 +5,11 @@ import Testing
 // where it is missing.
 
 extension Trait where Self == ConditionTrait {
-  /// For a test that opens a store in multi-process mode, or takes a file lock.
-  static var needsFileLocks: Self { .disabled(if: isWASI, "WASI has no file locks.") }
-
   /// For a test that starts a thread, or waits for one.
   static var needsThreads: Self { .disabled(if: isWASI, "WASI has no threads.") }
 }
 
-private var isWASI: Bool {
+var isWASI: Bool {
   #if os(WASI)
     true
   #else
@@ -27,43 +23,17 @@ enum StoreMode {
   case singleProcess
   case multiProcess
 
-  struct Unavailable: Error, CustomStringConvertible {
-    let description = "Mark the test as '.needsFileLocks'."
-  }
-
-  /// - Throws: ``Unavailable`` for a mode the platform does not have.
+  /// The mode, skipping the test where the platform does not have it.
   func configured() throws -> MMKVConfiguration.Mode {
     switch self {
     case .singleProcess: return .singleProcess
     case .multiProcess:
       #if os(WASI)
-        throw Unavailable()
+        try Test.cancel("WASI has no file locks.")
       #else
         return .multiProcess
       #endif
     }
-  }
-}
-
-extension MMKVConfiguration.Mode {
-  /// Every mode the platform has.
-  static var available: [Self] {
-    #if os(WASI)
-      [.singleProcess]
-    #else
-      [.singleProcess, .multiProcess]
-    #endif
-  }
-}
-
-extension mhkv_mode {
-  /// Every mode the platform has.
-  static var available: [Self] {
-    #if os(WASI)
-      [MHKV_MODE_SINGLE_PROCESS]
-    #else
-      [MHKV_MODE_SINGLE_PROCESS, MHKV_MODE_MULTI_PROCESS]
-    #endif
   }
 }
 
