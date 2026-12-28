@@ -126,19 +126,21 @@ extension MMKVStore {
     self.subscribe(forKey: key.name, as: V.self, onChange)
   }
 
-  /// The values of `key` over time, starting with the value the store holds when iteration
-  /// begins.
-  ///
-  /// ```swift
-  /// for await username in store.values(for: .username) {
-  ///   label.text = username ?? "Signed out"
-  /// }
-  /// ```
-  ///
-  /// This behaves like ``values(forKey:as:)``.
-  public func values<V: Sendable>(for key: Key<V>) -> MMKVValues<V?> {
-    self.values(forKey: key.name, as: V.self)
-  }
+  #if !hasFeature(Embedded)
+    /// The values of `key` over time, starting with the value the store holds when iteration
+    /// begins.
+    ///
+    /// ```swift
+    /// for await username in store.values(for: .username) {
+    ///   label.text = username ?? "Signed out"
+    /// }
+    /// ```
+    ///
+    /// This behaves like ``values(forKey:as:)``.
+    public func values<V: Sendable>(for key: Key<V>) -> MMKVValues<V?> {
+      self.values(forKey: key.name, as: V.self)
+    }
+  #endif
 }
 
 // MARK: - Batches
