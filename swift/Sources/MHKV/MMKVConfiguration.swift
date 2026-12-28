@@ -166,13 +166,8 @@ extension MMKVConfiguration {
     #endif
     case multiProcess
 
-    var isMultiProcess: Bool {
-      #if os(WASI)
-        false
-      #else
-        self == .multiProcess
-      #endif
-    }
+    // Named by the other mode, because WASI cannot name `multiProcess`.
+    var isMultiProcess: Bool { self != .singleProcess }
   }
 
   /// How the store grows when a write runs out of room. The first open selects the policy.

@@ -1,14 +1,4 @@
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#elseif canImport(WASILibc)
-  import WASILibc
-#endif
+import _MHKVLibC
 
 // Operations on a store's files that do not open it, from MMKV::checkExist, MMKV::removeStorage,
 // and getStorage in MMKV_IO.cpp, and Android's tryMigrateLegacyMMKVFile in MMKV_Android.cpp.
