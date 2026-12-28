@@ -70,9 +70,11 @@ final class StoreInstance: Sendable {
     if !self.isMultiProcess {
       return self.state.withLock { state in
         let result = body(&state)
-        if let interval = self.compactionIdleNanos {
-          self.recordActivity(in: &state, intervalNanos: interval)
-        }
+        #if !hasFeature(Embedded)
+          if let interval = self.compactionIdleNanos {
+            self.recordActivity(in: &state, intervalNanos: interval)
+          }
+        #endif
         return result
       }
     }
