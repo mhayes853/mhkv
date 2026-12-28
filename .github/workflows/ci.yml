@@ -184,12 +184,14 @@ jobs:
             --checksum cabfa08b73bb8ac783927ecd15fa386e99d0c139c5f232445067bcf58379cae7
 
       # The next step unpacks an xz archive.
-      - name: Install xz
+      - &install-xz
+        name: Install xz
         run: |
           apt-get update
           apt-get install -y --no-install-recommends xz-utils
 
-      - name: Install Wasmtime
+      - &install-wasmtime
+        name: Install Wasmtime
         uses: bytecodealliance/actions/wasmtime/setup@v1
         with:
           version: "47.0.3"
@@ -224,16 +226,9 @@ jobs:
             "https://download.swift.org/swift-6.3.2-release/wasm-sdk/swift-6.3.2-RELEASE/swift-6.3.2-RELEASE_wasm.artifactbundle.tar.gz" \
             --checksum a61f0584c93283589f8b2f42db05c1f9a182b506c2957271402992655591dd7c
 
-      # The next step unpacks an xz archive.
-      - name: Install xz
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends xz-utils
+      - *install-xz
 
-      - name: Install Wasmtime
-        uses: bytecodealliance/actions/wasmtime/setup@v1
-        with:
-          version: "47.0.3"
+      - *install-wasmtime
 
       - name: Test
         run: Scripts/test-embedded-wasm.sh swift-6.3.2-RELEASE_wasm-embedded
