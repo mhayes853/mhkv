@@ -1337,6 +1337,7 @@ to:
 
 ```sh
 swift test --package-path Reference          # the library against the C++ core
+Verification/CRC32/prove.py                  # a proof of the CRC-32, for all data
 cd Benchmarks && swift package benchmark     # and timed against it
 ```
 

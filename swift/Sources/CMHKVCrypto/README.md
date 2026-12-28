@@ -28,6 +28,8 @@ Every global symbol starts with `mhkv_`; `Scripts/check-symbols.sh` checks this.
 tested against the NIST SP 800-38A CFB-128 vectors and the RFC 1321 MD5 vectors in
 `swift/Tests/MHKVCoreTests`, and on 64-bit ARM the assembly is checked against the portable code.
 The CRC-32 is checked against its definition, a bit at a time, however it is computed.
+[`Verification/CRC32`](../../../Verification/CRC32/README.md) also proves that they are the same for
+data of every length and content.
 
 These files are not re-vendored when MMKV is updated. AES, CFB, MD5, and CRC-32 do not change; if
 upstream's copies ever do, port the change by hand.
