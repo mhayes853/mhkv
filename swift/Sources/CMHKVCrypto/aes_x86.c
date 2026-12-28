@@ -5,6 +5,8 @@
 
 #include "aes_internal.h"
 
+// Xcode builds this with modules, where wmmintrin.h does not pass on the SSE2 it includes.
+#include <emmintrin.h>
 #include <wmmintrin.h>
 
 #define TARGET_AES __attribute__((target("aes,sse2")))

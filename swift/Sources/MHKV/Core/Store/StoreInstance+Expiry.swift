@@ -195,8 +195,9 @@ extension StoreState {
     guard self.lockProcess(.shared) else { return 0 }
     defer { self.unlockProcess(.shared) }
     let now = Self.currentTimeInSeconds()
+    let count: Int
     if let crypter = self.crypter {
-      return self.dicCrypt.removeAll { entry in
+      count = self.dicCrypt.removeAll { entry in
         guard entry.realValueSize >= fixed32Size else {
           Log.warning("key has invalid value size \(entry.realValueSize)")
           return false
@@ -205,15 +206,21 @@ extension StoreState {
           .withBytes { Self.expirationTime(of: $0) }
         return time != 0 && time <= now
       }
-    }
-    let base = UnsafeRawPointer(memory + fixed32Size)
-    return self.dic.removeAll { location in
-      guard location.valueSize >= UInt32(fixed32Size) else {
-        Log.warning("key has invalid value size \(location.valueSize)")
-        return false
+    } else {
+      let base = UnsafeRawPointer(memory + fixed32Size)
+      count = self.dic.removeAll { location in
+        guard location.valueSize >= UInt32(fixed32Size) else {
+          Log.warning("key has invalid value size \(location.valueSize)")
+          return false
+        }
+        let time = Self.expirationTime(of: RecordIndex.value(at: location, in: base))
+        return time != 0 && time <= now
       }
-      let time = Self.expirationTime(of: RecordIndex.value(at: location, in: base))
-      return time != 0 && time <= now
     }
+    if count > 0 {
+      // The file still has their records.
+      self.hasFullWriteback = false
+    }
+    return count
   }
 }
