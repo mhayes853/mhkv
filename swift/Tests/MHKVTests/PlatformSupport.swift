@@ -1,3 +1,4 @@
+import CMHKV
 import MHKV
 import Testing
 
@@ -34,6 +35,13 @@ enum StoreMode {
         return .multiProcess
       #endif
     }
+  }
+}
+
+extension mhkv_mode {
+  /// The modes the platform does not have.
+  static var unavailable: [Self] {
+    isWASI ? [MHKV_MODE_MULTI_PROCESS] : []
   }
 }
 

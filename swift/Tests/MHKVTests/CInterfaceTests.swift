@@ -134,8 +134,9 @@ import Testing
     mhkv_store_close(reopened)
   }
 
-  @Test func `An Unknown Mode Fails The Open Until It Is Replaced`() {
-    let configuration = mhkv_configuration_create(temporaryRootDirectory(), 99)
+  @Test(arguments: [99] + mhkv_mode.unavailable)
+  func `An Unknown Mode Fails The Open Until It Is Replaced`(mode: mhkv_mode) {
+    let configuration = mhkv_configuration_create(temporaryRootDirectory(), mode)
     defer { mhkv_configuration_destroy(configuration) }
     var handle: OpaquePointer?
     defer { mhkv_store_destroy(handle) }
@@ -147,18 +148,6 @@ import Testing
     #expect(mhkv_store_open(configuration, &handle) == MHKV_OK)
     #expect(handle != nil)
   }
-
-  #if os(WASI)
-    @Test func `Multi-Process Mode Fails The Open`() {
-      let configuration = mhkv_configuration_create(
-        temporaryRootDirectory(),
-        MHKV_MODE_MULTI_PROCESS
-      )
-      defer { mhkv_configuration_destroy(configuration) }
-      var handle: OpaquePointer?
-      #expect(mhkv_store_open(configuration, &handle) == MHKV_INVALID_ARGUMENT)
-    }
-  #endif
 
   @Test func `An Unknown Cipher, Recovery, Or File Protection Fails The Open`() {
     #expect(throws: CStatusError(status: MHKV_INVALID_ARGUMENT)) {
