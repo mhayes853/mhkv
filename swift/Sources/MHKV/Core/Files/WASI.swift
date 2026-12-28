@@ -53,16 +53,10 @@
   ) -> UnsafeMutableRawPointer? {
     let failed = UnsafeMutableRawPointer(bitPattern: -1)
     guard let address = malloc(size) else { return failed }
-    var count = 0
-    while count < size {
-      let read = pread(descriptor, address + count, size - count, offset + off_t(count))
-      if read < 0 && errno == EINTR { continue }
-      guard read >= 0 else {
-        free(address)
-        return failed
-      }
-      if read == 0 { break }
-      count += read
+    let copy = UnsafeMutableRawBufferPointer(start: address, count: size)
+    guard let count = FileSystem.live.readAll(descriptor, into: copy, at: offset) else {
+      free(address)
+      return failed
     }
     // A mapping reads as zeros past the end of its file.
     memset(address + count, 0, size - count)

@@ -235,19 +235,11 @@ extension StoreState {
     defer { _ = self.fileSystem.close(descriptor) }
     guard let size = self.fileSystem.fileSize(descriptor) else { return nil }
     var bytes = [UInt8](repeating: 0, count: size)
-    var count = 0
-    while count < size {
-      let read = bytes.withUnsafeMutableBytes {
-        self.fileSystem.pread(descriptor, $0.baseAddress! + count, size - count, off_t(count))
-      }
-      if read < 0 && errno == EINTR {
-        continue
-      }
-      // A short file read in full can be an unfinished journal. A short read of a larger
-      // file leaves us unable to decide whether that journal is needed.
-      guard read > 0 else { return nil }
-      count += read
+    let count = bytes.withUnsafeMutableBytes {
+      self.fileSystem.readAll(descriptor, into: $0, at: 0)
     }
-    return bytes
+    // A short file read in full can be an unfinished journal. A short read of a larger
+    // file leaves us unable to decide whether that journal is needed.
+    return count == size ? bytes : nil
   }
 }

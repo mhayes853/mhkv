@@ -43,6 +43,32 @@ struct FileSystem: Sendable {
     #endif
   }
 
+  /// Reads until `buffer` is full or the file ends.
+  ///
+  /// - Returns: The number of bytes read, or `nil` if a read failed.
+  func readAll(
+    _ descriptor: Int32,
+    into buffer: UnsafeMutableRawBufferPointer,
+    at offset: off_t
+  ) -> Int? {
+    var count = 0
+    while count < buffer.count {
+      let read = self.pread(
+        descriptor,
+        buffer.baseAddress! + count,
+        buffer.count - count,
+        offset + off_t(count)
+      )
+      if read < 0 && errno == EINTR {
+        continue
+      }
+      guard read >= 0 else { return nil }
+      if read == 0 { break }
+      count += read
+    }
+    return count
+  }
+
   func writeAll(_ descriptor: Int32, _ bytes: UnsafeRawBufferPointer, at offset: off_t) -> Bool {
     var written = 0
     while written < bytes.count {
