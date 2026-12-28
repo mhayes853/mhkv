@@ -150,9 +150,8 @@ class PooledFile extends Inode {
   }
 }
 
+// A store reads and writes at positions it gives, so there is no current one.
 class PooledFileDescriptor extends Fd {
-  #position = 0;
-
   constructor(file) {
     super();
     this.file = file;
@@ -182,38 +181,12 @@ class PooledFileDescriptor extends Fd {
     return attempt(() => this.file.handle.flush());
   }
 
-  fd_seek(offset, whence) {
-    let start = 0;
-    if (whence === wasi.WHENCE_CUR) start = this.#position;
-    if (whence === wasi.WHENCE_END) start = this.file.size;
-    const position = start + Number(offset);
-    if (position < 0) return { ret: wasi.ERRNO_INVAL, offset: 0n };
-    this.#position = position;
-    return this.fd_tell();
-  }
-
-  fd_tell() {
-    return { ret: wasi.ERRNO_SUCCESS, offset: BigInt(this.#position) };
-  }
-
-  fd_read(size) {
-    const result = this.fd_pread(size, this.#position);
-    this.#position += result.data.length;
-    return result;
-  }
-
   fd_pread(size, offset) {
     let data = new Uint8Array();
     const ret = attempt(() => {
       data = this.file.read(size, Number(offset));
     });
     return { ret, data };
-  }
-
-  fd_write(data) {
-    const result = this.fd_pwrite(data, this.#position);
-    this.#position += result.nwritten;
-    return result;
   }
 
   fd_pwrite(data, offset) {
