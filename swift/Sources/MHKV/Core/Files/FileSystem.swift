@@ -205,7 +205,7 @@ struct FileIdentity: Hashable, Sendable {
 func isRegularFile(atPath path: String) -> Bool {
   var status = stat()
   guard stat(path, &status) == 0 else { return false }
-  return mode_t(status.st_mode) & mode_t(S_IFMT) == mode_t(S_IFREG)
+  return status.st_mode & S_IFMT == S_IFREG
 }
 
 /// The names of everything in the directory at `path`. A directory that does not exist has
