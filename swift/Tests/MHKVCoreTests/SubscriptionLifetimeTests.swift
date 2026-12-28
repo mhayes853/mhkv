@@ -2,7 +2,8 @@ import Testing
 
 @testable import MHKV
 
-// A subscription holds on to a store's `StoreListeners`, which must not keep the store with them.
+// A subscription holds on to a store's `StoreListeners`, and a pending compaction to the store
+// itself. Neither must keep a store that is closed.
 @Suite struct SubscriptionLifetimeTests {
   @Test func `A Subscription Does Not Keep A Closed Store`() throws {
     weak var instance: StoreInstance?
@@ -52,6 +53,23 @@ import Testing
     }
     #expect(instance == nil)
     #expect(holder == nil)
+  }
+
+  @Test func `A Pending Compaction Does Not Keep A Closed Store`() throws {
+    weak var instance: StoreInstance?
+    do {
+      var configuration = MMKVConfiguration.temporary()
+      configuration.compaction = .opportunistic(after: .seconds(3_600))
+      let store = try MMKVStore(configuration)
+      let opened = try StoreRegistry.open(configuration)
+      let value = [UInt8](repeating: 1, count: pageSize / 6)
+      while opened.state.withLock({ $0.pendingCompaction == nil }) {
+        #expect(store.set(value, forKey: "key"))
+      }
+      instance = opened
+      store.close()
+    }
+    #expect(instance == nil)
   }
 }
 

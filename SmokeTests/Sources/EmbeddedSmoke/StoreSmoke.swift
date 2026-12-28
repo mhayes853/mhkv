@@ -9,6 +9,7 @@ final class Counter: @unchecked Sendable {
 func smokeTestStore(encryption: MMKVConfiguration.Encryption?) throws(MMKVError) {
   var configuration = MMKVConfiguration.temporary()
   configuration.encryption = encryption
+  configuration.compaction = .opportunistic
   try write(to: configuration)
 
   let store = try MMKVStore(configuration)
