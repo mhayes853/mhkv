@@ -450,16 +450,21 @@ extension StoreState {
     encryption: WriteBackEncryption = .current,
     onlyWhileExpire: Bool = false
   ) -> Bool {
-    if self.hasFullWriteback || self.needLoadFromFile {
+    if self.needLoadFromFile {
       return true
     }
-    guard self.checkFileValid(), self.checkWritable(), self.checkDecodable() else { return false }
+    // Keys go on expiring after a rewrite, so look for them before trusting the last one. The C++
+    // core does not, and lists keys that expire after a rewrite until something is written.
     if self.enableKeyExpire {
       let expiredCount = self.filterExpiredKeys()
       if onlyWhileExpire && expiredCount == 0 {
         return true
       }
     }
+    if self.hasFullWriteback {
+      return true
+    }
+    guard self.checkFileValid(), self.checkWritable(), self.checkDecodable() else { return false }
     if self.indexCount == 0 {
       self.clearAll()
       return true
