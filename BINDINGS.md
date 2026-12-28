@@ -157,6 +157,8 @@ A binding **must** have tests for each of these.
 - A binding in this repository lives in a directory named after its language at the root,
   such as `python/`, with its own README, tests, and CI job. Its version is the package's
   version.
+- An end-to-end test app, such as one that runs on a phone, goes in a directory of its own in
+  [`E2E`](E2E/README.md) instead.
 - Its README **must** cover installation, a first example, each row of the table above, and
   every place it departs from a **should** in this document.
 

@@ -225,8 +225,9 @@ extension MMKVDirectory {
   /// ```
   ///
   /// This validates a snapshot under the source lock and keeps encrypted records encrypted.
-  /// The first copy uses a hard link to publish its staged data file. Replacing a copy saves
-  /// the prior records to its journal before writing in place.
+  /// The first copy uses a hard link to publish its staged data file, or a rename where hard
+  /// links are refused, as they are to Android apps. Replacing a copy saves the prior records to
+  /// its journal before writing in place.
   ///
   /// - Returns: Whether there was a store to back up.
   /// - Throws: ``MMKVError/Code/backupFailed`` if the files could not be

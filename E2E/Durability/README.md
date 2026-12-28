@@ -8,7 +8,7 @@ independently of the Expo app.
 From this directory, use the parent script or run a single case directly.
 
 ```sh
-./run.sh                          # The 16 cases run in CI
+./run.sh                          # The 17 cases run in CI
 ./run.sh --list                   # Show case names without building
 ./run.sh lost-append release-sync stale-journal
 ./run.sh compact-on-write interrupted-recovery partial-rewrite
@@ -83,6 +83,13 @@ the exclusive lock before it mutates anything. Every peer first confirms that it
 nonblocking lock attempt on the metadata file is denied. After the kill, each peer
 must increment the generation's counter once on the original store. Both readers
 check every generation's counter.
+
+## Expired keys
+
+[Expiry](expiry.sh) lets a value expire in an open multi-process store that has not been written
+to since its file was last rewritten. The process that wrote it then lists the keys, or turns
+expiry off. Neither may bring the expired value back: fresh Swift and C++ processes must each
+read exactly the two keys that never expire.
 
 ## Interrupted writes
 
