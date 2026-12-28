@@ -37,67 +37,11 @@ struct _ObservationRegistrar: Sendable {
   }
 }
 
-#if !hasFeature(Embedded)
-  extension _ObservationRegistrar {
-    func access<Subject, Member>(_ subject: Subject, keyPath: KeyPath<Subject, Member>) {
-      #if canImport(Observation) && !hasFeature(Embedded)
-        guard #available(macOS 14.0, iOS 17.0, tvOS 17.0, watchOS 10.0, *) else { return }
-        func open<S: _Observable>(_ subject: S) {
-          (self.registrar as! ObservationRegistrar)
-            .access(subject, keyPath: unsafeDowncast(keyPath, to: KeyPath<S, Member>.self))
-        }
-        guard let subject = subject as? any _Observable else { return }
-        open(subject)
-      #endif
-    }
-
-    func withMutation<Subject, Member, T>(
-      of subject: Subject,
-      keyPath: KeyPath<Subject, Member>,
-      _ mutation: () throws -> T
-    ) rethrows -> T {
-      #if canImport(Observation) && !hasFeature(Embedded)
-        guard #available(macOS 14.0, iOS 17.0, tvOS 17.0, watchOS 10.0, *) else {
-          return try mutation()
-        }
-        func open<S: _Observable>(_ subject: S, _ mutation: () throws -> T) rethrows -> T {
-          try (self.registrar as! ObservationRegistrar)
-            .withMutation(
-              of: subject,
-              keyPath: unsafeDowncast(keyPath, to: KeyPath<S, Member>.self),
-              mutation
-            )
-        }
-        guard let subject = subject as? any _Observable else { return try mutation() }
-        return try open(subject, mutation)
-      #else
-        return try mutation()
-      #endif
-    }
-  }
-#endif
-
-// MARK: - ObservedStoreProperty
-
-/// The properties of an ``MMKVStore`` that Observation tracks.
-enum ObservedStoreProperty {
-  case isSuspended
-  case isClosed
-
-  #if !hasFeature(Embedded)
-    fileprivate var keyPath: KeyPath<MMKVStore, Bool> {
-      switch self {
-      case .isSuspended: \.isSuspended
-      case .isClosed: \.isClosed
-      }
-    }
-  #endif
-}
-
 extension _ObservationRegistrar {
   func access(_ store: MMKVStore, _ property: ObservedStoreProperty) {
-    #if !hasFeature(Embedded)
-      self.access(store, keyPath: property.keyPath)
+    #if canImport(Observation) && !hasFeature(Embedded)
+      guard #available(macOS 14.0, iOS 17.0, tvOS 17.0, watchOS 10.0, *) else { return }
+      (self.registrar as! ObservationRegistrar).access(store, keyPath: property.keyPath)
     #endif
   }
 
@@ -106,10 +50,27 @@ extension _ObservationRegistrar {
     _ property: ObservedStoreProperty,
     _ mutation: () -> T
   ) -> T {
-    #if hasFeature(Embedded)
-      return mutation()
-    #else
-      return self.withMutation(of: store, keyPath: property.keyPath, mutation)
+    #if canImport(Observation) && !hasFeature(Embedded)
+      if #available(macOS 14.0, iOS 17.0, tvOS 17.0, watchOS 10.0, *) {
+        return (self.registrar as! ObservationRegistrar)
+          .withMutation(of: store, keyPath: property.keyPath, mutation)
+      }
     #endif
+    return mutation()
   }
+}
+
+/// The properties of an ``MMKVStore`` that Observation tracks.
+enum ObservedStoreProperty {
+  case isSuspended
+  case isClosed
+
+  #if canImport(Observation) && !hasFeature(Embedded)
+    fileprivate var keyPath: KeyPath<MMKVStore, Bool> {
+      switch self {
+      case .isSuspended: \.isSuspended
+      case .isClosed: \.isClosed
+      }
+    }
+  #endif
 }
