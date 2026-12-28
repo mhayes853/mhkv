@@ -77,6 +77,9 @@ struct MemoryFile: ~Copyable {
     self.reloadFromFile(expectedCapacity: expectedCapacity)
   }
 
+  // Not inlined, because Swift 6.3 otherwise fails to optimize an embedded build: another module's
+  // copy of this type's owner would need a `deinit` that only this module has.
+  @inline(never)
   deinit {
     if let memory = self.memory {
       _ = self.fileSystem.munmap(memory, self.size)
