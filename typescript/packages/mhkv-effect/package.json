@@ -1,0 +1,41 @@
+{
+  "name": "mhkv-effect",
+  "version": "0.1.0",
+  "description": "Effect schemas as typed keys, and stores as Effect services, for mhkv on any backend.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./Reactivity": {
+      "types": "./dist/Reactivity.d.ts",
+      "default": "./dist/Reactivity.js"
+    },
+    "./Atom": {
+      "types": "./dist/Atom.d.ts",
+      "default": "./dist/Atom.js"
+    },
+    "./KeyValueStore": {
+      "types": "./dist/KeyValueStore.d.ts",
+      "default": "./dist/KeyValueStore.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "dependencies": {
+    "mhkv-schema": "0.1.0"
+  },
+  "peerDependencies": {
+    "mhkv-core": "0.1.0",
+    "effect": "^4.1.0"
+  },
+  "devDependencies": {
+    "effect": "^4.2.2",
+    "node-mhkv": "0.1.0"
+  }
+}

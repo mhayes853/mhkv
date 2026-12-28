@@ -354,6 +354,39 @@ import Testing
     #expect(calls.get() == failure + 2)
   }
 
+  @Test func `Expired Keys Stay Expired When Dropping Them Fails While Expiry Is Turned Off`()
+    async throws
+  {
+    let failsNextFlush = LockedValue(false)
+    var fileSystem = FileSystem.live
+    fileSystem.flushToDrive = { descriptor in
+      if failsNextFlush.get() {
+        failsNextFlush.set(false)
+        errno = EIO
+        return -1
+      }
+      return FileSystem.live.flushToDrive(descriptor)
+    }
+    let store = makeStore(
+      root: temporaryDirectory(),
+      isMultiProcess: false,
+      fileSystem: fileSystem
+    )
+    #expect(store.set(.int32(1), forKey: "kept", expiresInSeconds: 0))
+    #expect(store.set(.int32(2), forKey: "expired", expiresInSeconds: 1))
+    try await Task.sleep(for: .seconds(1.1))
+
+    failsNextFlush.set(true)
+    #expect(store.disableExpiry() == false)
+    #expect(!failsNextFlush.get())
+    #expect(store.isExpiryEnabled)
+    #expect(store.int32(forKey: "expired") == nil)
+
+    #expect(store.disableExpiry() == true)
+    #expect(store.keys == ["kept"])
+    #expect(store.int32(forKey: "kept") == 1)
+  }
+
   @Test func `Clearing Records The Empty Store Before The File Shrinks`() throws {
     let root = temporaryDirectory()
     // The size of the data that the metadata recorded each time the data file was resized.

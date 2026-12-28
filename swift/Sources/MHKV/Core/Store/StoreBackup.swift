@@ -417,9 +417,23 @@ extension StoreSnapshot {
     guard fileSystem.fileSizeAtPath(paths.data) == nil, errno == ENOENT,
       self.metadataBytes.withUnsafeBytes({ fileSystem.writeAll(meta, $0, at: 0) }),
       fileSystem.flushToDrive(meta) == 0, fileSystem.syncDirectory(paths.directory),
-      link(temporary, paths.data) == 0
+      Self.publishData(at: temporary, to: paths.data, fileSystem: fileSystem)
     else { return false }
     return fileSystem.syncDirectory(paths.directory)
+  }
+
+  /// Gives the staged data its name, which must not exist. Android refuses hard links to apps,
+  /// and some file systems have none. A rename is as atomic, but replaces a file that another
+  /// process creates between the check and the call.
+  private static func publishData(
+    at temporary: String,
+    to path: String,
+    fileSystem: FileSystem
+  ) -> Bool {
+    if fileSystem.link(temporary, path) == 0 { return true }
+    guard [EACCES, EPERM, ENOTSUP, EOPNOTSUPP, ENOSYS].contains(errno) else { return false }
+    guard fileSystem.fileSizeAtPath(path) == nil, errno == ENOENT else { return false }
+    return rename(temporary, path) == 0
   }
 }
 

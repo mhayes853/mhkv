@@ -1,0 +1,25 @@
+{
+  "name": "mhkv-workspace",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build:native --workspace=node-mhkv && tsc --build",
+    "typecheck": "tsc --build && tsc -p tsconfig.test.json",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "jsdom": "^26.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.8.3",
+    "vitest": "^5.1.2"
+  }
+}
