@@ -10,8 +10,7 @@
   let O_CREAT = mhkv_o_creat
   let O_DIRECTORY = mhkv_o_directory
   let O_EXCL = mhkv_o_excl
-  let O_CLOEXEC = mhkv_o_cloexec
-  let S_IFREG = mhkv_s_ifreg
+  let S_IFREG = WASILibc.S_IFREG
 
   /// Creates and opens a file with a name no other file has, replacing the `X`s that `template`
   /// ends in.
@@ -80,29 +79,6 @@
 
   // MARK: - Clocks
 
-  enum Clock {
-    case monotonic
-    case realtime
-  }
-  let CLOCK_MONOTONIC = Clock.monotonic
-  let CLOCK_REALTIME = Clock.realtime
-
-  @discardableResult
-  func clock_gettime(_ clock: Clock, _ time: UnsafeMutablePointer<timespec>) -> Int32 {
-    switch clock {
-    case .monotonic: mhkv_clock_monotonic(time)
-    case .realtime: mhkv_clock_realtime(time)
-    }
-  }
-
-  @discardableResult
-  func pthread_condattr_setclock(
-    _ attributes: UnsafeMutablePointer<pthread_condattr_t>,
-    _ clock: Clock
-  ) -> Int32 {
-    switch clock {
-    case .monotonic: mhkv_condattr_set_monotonic(attributes)
-    case .realtime: 0
-    }
-  }
+  var CLOCK_MONOTONIC: clockid_t { mhkv_clock_monotonic() }
+  var CLOCK_REALTIME: clockid_t { mhkv_clock_realtime() }
 #endif

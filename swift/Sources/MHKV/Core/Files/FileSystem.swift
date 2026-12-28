@@ -193,14 +193,7 @@ func fileNames(inDirectoryAtPath path: String) -> [String]? {
   defer { closedir(stream) }
   var names = [String]()
   while let entry = readdir(stream) {
-    #if os(WASI)
-      names.append(String(cString: mhkv_dirent_name(entry)))
-    #else
-      let name = withUnsafeBytes(of: entry.pointee.d_name) { bytes in
-        String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
-      }
-      names.append(name)
-    #endif
+    names.append(String(cString: mhkv_dirent_name(entry)))
   }
   return names
 }
