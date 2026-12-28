@@ -40,6 +40,7 @@ struct FileSystem: Sendable {
   var flushToDrive: @Sendable (_ descriptor: Int32) -> Int32
   var flock: @Sendable (_ descriptor: Int32, _ operation: Int32) -> Int32
   var unlink: @Sendable (_ path: String) -> Int32
+  var link: @Sendable (_ path: String, _ newPath: String) -> Int32
 
   func syncDirectory(_ path: String) -> Bool {
     #if os(WASI)
@@ -97,7 +98,8 @@ struct FileSystem: Sendable {
       return fsync(descriptor)
     },
     flock: systemFlock,
-    unlink: systemUnlink
+    unlink: systemUnlink,
+    link: systemLink
   )
 }
 
@@ -158,6 +160,9 @@ private func sizeOfFile(_ status: stat) -> Int? {
   flock(descriptor, operation)
 }
 @Sendable private func systemUnlink(_ path: String) -> Int32 { unlink(path) }
+@Sendable private func systemLink(_ path: String, _ newPath: String) -> Int32 {
+  link(path, newPath)
+}
 
 /// The memory page size, which MMKV calls `DEFAULT_MMAP_SIZE`: every file is a multiple of it.
 let pageSize = Int(getpagesize())
