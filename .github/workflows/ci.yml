@@ -233,7 +233,7 @@ jobs:
       - name: Install Chromium
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps --only-shell chromium
 
       - name: Test
         run: npm test
