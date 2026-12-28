@@ -12,8 +12,6 @@ let cryptoTarget: Target = .target(
   path: "swift/Sources/CMHKVCrypto",
   exclude: ["LICENSE.TXT", "README.md"],
   linkerSettings: [
-    // For `crc32`, where the CPU has no instructions for it.
-    .linkedLibrary("z"),
     // For the system log, where messages without a handler go.
     .linkedLibrary("log", .when(platforms: [.android]))
   ]

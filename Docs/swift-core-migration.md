@@ -331,7 +331,8 @@ time with package-benchmark and memory with `MemoryReport` (see its README).
    for 10,000 keys, where byte digits took 42 µs and the comparison sort 650 µs. An encrypted
    store sorts once per rewrite rather than twice. CRC-32 is computed in C
    (`CMHKVCrypto/crc32.c`), with the ARMv8 CRC32 instructions on 64-bit ARM, Apple
-   platforms included, and zlib elsewhere, instead of with a table in Swift.
+   platforms included, carry-less multiplication on 64-bit x86 and on ARM without those
+   instructions, and larger tables elsewhere, instead of with a table in Swift.
 4. **State owned by the store's lock.** Checking every access to the store's mutable properties
    at run time took about a third of a write. They now live in a noncopyable `StoreState`, which
    `StoreLock` owns and hands out as one `inout` per operation, so the compiler checks

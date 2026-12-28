@@ -103,11 +103,14 @@ import Testing
   {
     let root = temporaryDirectory()
     let other = makeStore(root: root, isMultiProcess: true)
-    _ = other.set(.int32(1), forKey: "other", expiresInSeconds: 0)
-    _ = other.set(.int32(1), forKey: "key", expiresInSeconds: 1)
     let interruption = LockInterruption()
     let store = makeStore(root: root, isMultiProcess: true, fileSystem: interruption.fileSystem)
-    #expect(store.count == 2)
+    let count = withinOneSecond {
+      _ = other.set(.int32(1), forKey: "other", expiresInSeconds: 0)
+      _ = other.set(.int32(1), forKey: "key", expiresInSeconds: 1)
+      return store.count
+    }
+    #expect(count == 2)
     try await Task.sleep(for: .seconds(2))
 
     // Reading the expired key upgrades the lock to remove it.
@@ -123,10 +126,13 @@ import Testing
   {
     let root = temporaryDirectory()
     let other = makeStore(root: root, isMultiProcess: true)
-    _ = other.set(.int32(1), forKey: "expiring", expiresInSeconds: 1)
     let interruption = LockInterruption()
     let store = makeStore(root: root, isMultiProcess: true, fileSystem: interruption.fileSystem)
-    #expect(store.count == 1)
+    let count = withinOneSecond {
+      _ = other.set(.int32(1), forKey: "expiring", expiresInSeconds: 1)
+      return store.count
+    }
+    #expect(count == 1)
     try await Task.sleep(for: .seconds(2))
 
     interruption.whenTheLockIsNextReleased {
@@ -236,6 +242,36 @@ import Testing
     #expect(!store.set(.int32(1), forKey: "other", expiresInSeconds: 0))
     #expect(try readFile(atPath: "\(root)/store") == before)
     #expect(makeStore(root: root, isMultiProcess: false).int32(forKey: "original") == 42)
+  }
+
+  // Before version 3 of the metadata, the size of the data is the data file's first four bytes, and
+  // a load still tries it when the metadata's does not match the data.
+  @Test(arguments: [MetaInfo.Version.randomIV, MetaInfo.Version.flag])
+  func `Sizes That No File Can Hold Are Turned Down`(version: UInt32) throws {
+    let root = temporaryDirectory()
+    let original = makeStore(root: root, isMultiProcess: false)
+    #expect(original.set(.int32(42), forKey: "original", expiresInSeconds: 0))
+    original.sync()
+
+    var data = try readFile(atPath: "\(root)/store")
+    data.replaceSubrange(0..<4, with: [255, 255, 255, 255])
+    var meta = try readFile(atPath: "\(root)/store.crc")
+    meta.withUnsafeMutableBytes { bytes in
+      var info = MetaInfo(reading: bytes.baseAddress!)
+      info.version = version
+      info.actualSize = .max
+      info.lastActualSize = .max
+      info.write(to: bytes.baseAddress!)
+    }
+    let damaged = temporaryDirectory()
+    try writeFile(data, atPath: "\(damaged)/store")
+    try writeFile(meta, atPath: "\(damaged)/store.crc")
+
+    #expect(StoreSnapshot(paths: StorePaths(id: "store", root: damaged)) == nil)
+    let store = makeStore(root: damaged, isMultiProcess: false)
+    #expect(store.count == 0)
+    #expect(store.set(.int32(1), forKey: "new", expiresInSeconds: 0))
+    #expect(makeStore(root: damaged, isMultiProcess: false).int32(forKey: "new") == 1)
   }
 
   @Test(arguments: [false, true])
