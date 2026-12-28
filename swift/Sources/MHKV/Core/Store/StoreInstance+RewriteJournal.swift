@@ -100,8 +100,7 @@ extension StoreState {
       return nil
     }
     self.metaInfo.moveToSequence(original.sequence)
-    self.metaInfo.writeSequence(to: meta)
-    self.metaFile.didChange(0..<MetaInfo.size)
+    self.metaFile.updateMetaInfo(self.metaInfo.writeSequence)
     guard self.metaFile.syncToDrive() else { return nil }
     return RewriteJournal(original: original, size: Self.journalHeaderSize + dataSize)
   }
@@ -109,10 +108,9 @@ extension StoreState {
   /// The caller has flushed the data and written metadata with the journal still active.
   /// Keep the journal until both the metadata and its final sequence change have flushed.
   mutating func commitRewrite() -> Bool {
-    guard self.metaFile.syncToDrive(), let meta = self.metaFile.memory else { return false }
+    guard self.metaFile.syncToDrive(), self.metaFile.memory != nil else { return false }
     self.metaInfo.moveToSequence(self.metaInfo.sequence &+ 1)
-    self.metaInfo.writeSequence(to: meta)
-    self.metaFile.didChange(0..<MetaInfo.size)
+    self.metaFile.updateMetaInfo(self.metaInfo.writeSequence)
     return self.metaFile.syncToDrive()
   }
 
@@ -120,8 +118,7 @@ extension StoreState {
   /// data under the active sequence, even when the new checksum had already been written.
   mutating func finishRewrite(_ journal: RewriteJournal) -> Bool {
     guard self.commitRewrite() else {
-      journal.original.write(to: self.metaFile.memory!)
-      self.metaFile.didChange(0..<MetaInfo.size)
+      self.metaFile.updateMetaInfo(journal.original.write)
       self.writeBackChanges()
       self.invalidateLoad()
       return false
@@ -183,7 +180,7 @@ extension StoreState {
   /// metadata matches the recovered file. On failure, the caller must stop before applying
   /// the corruption policy to data that the journal may still recover.
   mutating func recoverInterruptedRewrite() -> RewriteRecovery {
-    guard let journal = self.readJournal(), let meta = self.metaFile.memory else { return .failed }
+    guard let journal = self.readJournal(), self.metaFile.memory != nil else { return .failed }
     var journalMeta = MetaInfo()
     var dataSize = 0
     var isWhole = false
@@ -226,8 +223,7 @@ extension StoreState {
     }
     self.file.didChange(0..<dataSize)
     guard self.file.syncToDrive() else { return .failed }
-    journalMeta.write(to: meta)
-    self.metaFile.didChange(0..<MetaInfo.size)
+    self.metaFile.updateMetaInfo(journalMeta.write)
     self.metaInfo = journalMeta
     guard self.commitRewrite() else { return .failed }
     return .recovered

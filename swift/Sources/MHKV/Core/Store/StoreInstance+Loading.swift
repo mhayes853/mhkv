@@ -321,8 +321,7 @@ extension StoreState {
       // MMKVVersionActualSize is the last version that does not check the metadata.
       self.metaInfo.version = MetaInfo.Version.actualSize
       self.metaInfo.flags = 0
-      self.metaInfo.write(to: self.metaFile.memory!)
-      self.metaFile.didChange(0..<MetaInfo.size)
+      self.metaFile.updateMetaInfo(self.metaInfo.write)
       self.writeBackChanges()
     }
     if self.metaInfo.version >= MetaInfo.Version.flag {
@@ -332,8 +331,7 @@ extension StoreState {
       }
     } else if self.metaInfo.flags != 0 {
       self.metaInfo.flags = 0
-      self.metaInfo.write(to: self.metaFile.memory!)
-      self.metaFile.didChange(0..<MetaInfo.size)
+      self.metaFile.updateMetaInfo(self.metaInfo.write)
       self.writeBackChanges()
     }
   }

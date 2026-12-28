@@ -670,11 +670,10 @@ extension StoreState {
       needsFullWrite = true
     }
     if needsFullWrite {
-      self.metaInfo.write(to: self.metaFile.memory!)
+      self.metaFile.updateMetaInfo(self.metaInfo.write)
     } else {
-      self.metaInfo.writeCRCAndActualSize(to: self.metaFile.memory!)
+      self.metaFile.updateMetaInfo(self.metaInfo.writeCRCAndActualSize)
     }
-    self.metaFile.didChange(0..<MetaInfo.size)
     self.writeBackChanges()
   }
 
