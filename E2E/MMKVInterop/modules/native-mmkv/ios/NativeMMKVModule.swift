@@ -107,20 +107,23 @@ private final class Stores: @unchecked Sendable {
         return entry
       }
       // React Native links its own copy of MMKV into this process, so the store is opened in
-      // multi-process mode on both sides.
+      // multi-process mode on both sides. The checks say when to look for JavaScript's changes,
+      // so that nothing else reports them first.
       let store = try MMKVStore(
         MMKVConfiguration(
           id: MMKVStore.ID(rawValue: options.id),
           directory: .reactNative(),
           mode: .multiProcess,
-          encryption: options.encryptionKey.map { .aes128(key: $0) }
+          encryption: options.encryptionKey.map { .aes128(key: $0) },
+          externalChanges: .manual
         )
       )
       let changes = ChangeLog()
-      let subscription = store.subscribe { change in
-        switch change {
-        case .key(let key): changes.append("key:\(key)")
-        case .external: changes.append("external")
+      let subscription = store.subscribe { batch in
+        switch batch.kind {
+        case .localKeys(let keys): changes.append("local:\(keys.joined(separator: ","))")
+        case .externalKeys(let keys): changes.append("external:\(keys.joined(separator: ","))")
+        case .wholeStore(let reason): changes.append("whole-store:\(reason.rawValue)")
         }
       }
       let entry = Entry(store: store, subscription: subscription, changes: changes)

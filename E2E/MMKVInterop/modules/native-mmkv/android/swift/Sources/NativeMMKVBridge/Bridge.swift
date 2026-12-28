@@ -39,19 +39,22 @@ public func open(
   encryptionKey: jbyteArray?
 ) -> jlong {
   // React Native links its own copy of MMKV into this process, so the store is opened in
-  // multi-process mode on both sides.
+  // multi-process mode on both sides. The checks say when to look for JavaScript's changes, so
+  // that nothing else reports them first.
   let configuration = MMKVConfiguration(
     id: MMKVStore.ID(rawValue: env.string(id)),
     directory: MMKVDirectory(path: env.string(rootDirectory)),
     mode: .multiProcess,
-    encryption: encryptionKey.map { .aes128(key: env.bytes($0)) }
+    encryption: encryptionKey.map { .aes128(key: env.bytes($0)) },
+    externalChanges: .manual
   )
   guard let store = try? MMKVStore(configuration) else { return -1 }
   let changes = ChangeLog()
-  let subscription = store.subscribe { change in
-    switch change {
-    case .key(let key): changes.append("key:\(key)")
-    case .external: changes.append("external")
+  let subscription = store.subscribe { batch in
+    switch batch.kind {
+    case .localKeys(let keys): changes.append("local:\(keys.joined(separator: ","))")
+    case .externalKeys(let keys): changes.append("external:\(keys.joined(separator: ","))")
+    case .wholeStore(let reason): changes.append("whole-store:\(reason.rawValue)")
     }
   }
   return entries.withLock { entries in

@@ -683,7 +683,9 @@ try directory.restoreAllStores(from: backups)
   destination. This needs memory for one store's files at a time. Encrypted records keep their key.
 - For the first backup, the writer flushes the staged data and metadata before publishing the
   data filename with a hard link. An interrupted first copy without that name stays out of
-  directory listings and can be retried. The backup filesystem must support hard links.
+  directory listings and can be retried. Where hard links are refused, as they are to Android
+  apps, the writer renames the file instead. Another process must not create the same store in
+  the backup at that moment, because the rename would replace it.
 - Replacing a backup and restoring a store both use the rewrite journal. The writer saves the
   previous records before copying in place so other processes can keep their mappings.
   Each store has its own journal. A bulk operation can complete for only some stores.
@@ -859,8 +861,9 @@ Things to know while both sides are live:
 - Avoid expiring values on a shared store. The first write that expires changes the file's
   format, and react-native-mmkv has no option for it. `store.disableExpiry()` changes it back.
 
-The [`E2E`](E2E) directory holds an Expo app that links react-native-mmkv beside a native module
-built on this package, and checks on iOS and Android that both sides agree about the same files.
+[`E2E/MMKVInterop`](E2E/MMKVInterop) is an Expo app that links react-native-mmkv beside a native
+module built on this package, and checks on iOS and Android that both sides agree about the same
+files.
 
 ## App groups
 

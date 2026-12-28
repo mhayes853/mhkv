@@ -10,7 +10,7 @@ shared zero-dependency core and pluggable runtime backends:
 - [`packages/mhkv-schema`](packages/mhkv-schema) — what those three share, for writing a package that supports another schema library.
 - [`packages/mhkv-jotai`](packages/mhkv-jotai) — optional JSON storage for Jotai, writable typed atoms and consistent multi-key snapshots, with or without React.
 - [`packages/mhkv-zustand`](packages/mhkv-zustand) — optional live stores over typed MMKV keys and synchronous storage for Zustand’s `persist` middleware, with or without React.
-- [`e2e/react-native`](e2e/react-native) — dedicated Expo/React Native E2E test app.
+- [`E2E/ReactNative`](../E2E/ReactNative) — Expo app that tests `react-native-mhkv` and the packages above end to end.
 
 All backends reach MMKV solely through [`mhkv.h`](../swift/Sources/CMHKV/include/mhkv.h)
 and verify `mhkv_abi_version()` on load.

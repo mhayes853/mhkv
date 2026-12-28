@@ -1,4 +1,4 @@
-# Built by scripts/build-android-swift.sh.
+# Built by Scripts/build-android-swift.sh.
 src/main/jniLibs/
 
 # Gradle output.

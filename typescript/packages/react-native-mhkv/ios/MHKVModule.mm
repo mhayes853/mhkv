@@ -1,21 +1,16 @@
 #import "MHKVModule.h"
 
-#import <React/RCTBridge+Private.h>
-#import <React/RCTCallInvokerModule.h>
 #import <ReactCommon/RCTTurboModule.h>
 #import <ReactCommon/RCTTurboModuleWithJSIBindings.h>
 
 #include "MHKVHostObject.h"
 
-@interface MHKVModule () <RCTCallInvokerModule, RCTTurboModuleWithJSIBindings>
+@interface MHKVModule () <RCTTurboModuleWithJSIBindings>
 @end
 
 @implementation MHKVModule {
   BOOL _installed;
 }
-
-@synthesize bridge = _bridge;
-@synthesize callInvoker = _callInvoker;
 
 RCT_EXPORT_MODULE(MHKV)
 
@@ -23,6 +18,7 @@ RCT_EXPORT_MODULE(MHKV)
   return NO;
 }
 
+// React Native calls this when it creates the module, before JavaScript can call `install`.
 - (void)installJSIBindingsWithRuntime:(facebook::jsi::Runtime &)runtime
                           callInvoker:(const std::shared_ptr<facebook::react::CallInvoker> &)callInvoker {
   if (!_installed) {
@@ -32,20 +28,7 @@ RCT_EXPORT_MODULE(MHKV)
 }
 
 - (NSNumber *)install {
-  if (_installed) {
-    return @YES;
-  }
-  RCTCxxBridge *cxxBridge = (RCTCxxBridge *)_bridge;
-  if (cxxBridge != nil && cxxBridge.runtime != nullptr) {
-    auto *runtime = static_cast<facebook::jsi::Runtime *>(cxxBridge.runtime);
-    auto invoker = _callInvoker ? _callInvoker.callInvoker : cxxBridge.jsCallInvoker;
-    if (runtime != nullptr && invoker != nullptr) {
-      mhkv::rn::installMHKVBindings(*runtime, invoker);
-      _installed = YES;
-      return @YES;
-    }
-  }
-  return @NO;
+  return @(_installed);
 }
 
 - (NSString *)defaultDirectory {

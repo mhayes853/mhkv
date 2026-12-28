@@ -300,7 +300,7 @@ differential tests and the benchmarks, so they keep running in CI. The README is
 | 4. Single-process core | Done: every test for unencrypted stores passes against it, and each core reads what the other writes |
 | 5. Multi-process | Done in one process: both cores share files, report each other's changes, and exclude each other under concurrent writers. Android's migration lock and legacy file names are ported but only built, not run, on Android. A test across real processes is still to do |
 | 6. Encryption | Done: every encryption test passes against the Swift core, and each core reads what the other encrypts, appends, and re-encrypts |
-| 7. Cutover | Done: the Swift core is the only core, backup and restore are ported (`StoreBackup.swift`), and the C++ core is in `Reference/` with the differential tests. The E2E app has not been run against it on a device yet |
+| 7. Cutover | Done: the Swift core is the only core, backup and restore are ported (`StoreBackup.swift`), and the C++ core is in `Reference/` with the differential tests. The interop app in `E2E/MMKVInterop` has not been run against it on a device yet |
 
 ## Optimization
 

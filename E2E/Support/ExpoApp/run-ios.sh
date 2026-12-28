@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Builds the react-native-mhkv E2E app for the iOS simulator, runs it, and reports results.
+# Builds a test app for the iOS simulator, runs it, and reports the checks it ran.
 #
-# Usage: scripts/run-ios.sh [simulator-name]
+# Usage, from the directory of an app: ../Support/ExpoApp/run-ios.sh [simulator-name]
+#
+# The app is built in the Release configuration so that its JavaScript is bundled and no Metro
+# server is needed.
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
-bundle_id="dev.mhkv.rn.e2e"
+support=$(cd "$(dirname "$0")" && pwd)
+bundle_id=$(node -p 'require("./app.json").expo.ios.bundleIdentifier')
 
 [ -d node_modules ] || npm install
 npx expo prebuild --platform ios
@@ -19,6 +22,8 @@ fi
 
 workspace=$(ls -d ios/*.xcworkspace | head -1)
 scheme=$(basename "$workspace" .xcworkspace)
+log=ios/build.log
+echo "Building the app. The whole log is in $log."
 xcodebuild \
   -workspace "$workspace" \
   -scheme "$scheme" \
@@ -27,7 +32,11 @@ xcodebuild \
   -destination "id=$udid" \
   -derivedDataPath ios/build \
   CODE_SIGNING_ALLOWED=NO \
-  build | tail -n 3
+  build > "$log" 2>&1 || {
+    tail -n 50 "$log"
+    grep -E '(^|: )(fatal )?error: ' "$log" | sort -u | head -n 50
+    exit 1
+  } >&2
 
 xcrun simctl bootstatus "$udid" -b > /dev/null
 xcrun simctl uninstall "$udid" "$bundle_id" 2> /dev/null || true
@@ -39,5 +48,10 @@ for _ in $(seq 1 60); do
   [ -f "$results" ] && break
   sleep 1
 done
-[ -f "$results" ] || { echo "The app did not report any results." >&2; exit 1; }
-node scripts/report.js "$results"
+if [ ! -f "$results" ]; then
+  echo "The app did not report any results. The last of its log:" >&2
+  xcrun simctl spawn "$udid" log show --last 2m --style compact \
+    --predicate "process == \"$scheme\"" | tail -n 100 >&2
+  exit 1
+fi
+node "$support/report.js" "$results"

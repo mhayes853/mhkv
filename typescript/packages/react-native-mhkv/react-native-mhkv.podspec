@@ -21,10 +21,13 @@ Pod::Spec.new do |s|
     "CLANG_CXX_LANGUAGE_STANDARD" => "c++20",
     "HEADER_SEARCH_PATHS" => "\"$(PODS_TARGET_SRCROOT)/cpp\" \"#{repo_root}/swift/Sources/CMHKV/include\""
   }
+  # What the package links. Its objects go into the pod's static library, but not this setting.
+  s.libraries = "z"
 
   install_modules_dependencies(s)
 
-  if respond_to?(:spm_dependency) && File.exist?(File.join(repo_root, "Package.swift"))
+  # React Native defines `spm_dependency` at the top level, which makes it private.
+  if respond_to?(:spm_dependency, true) && File.exist?(File.join(repo_root, "Package.swift"))
     spm_dependency(
       s,
       url: repo_root,

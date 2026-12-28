@@ -1,10 +1,13 @@
 package dev.mhkv.rn
 
 import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.common.annotations.FrameworkAPI
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.turbomodule.core.CallInvokerHolderImpl
 import java.io.File
 
+// React Native offers no other way to get at the call invoker from C++.
+@OptIn(FrameworkAPI::class)
 @ReactModule(name = MHKVModule.NAME)
 class MHKVModule(reactContext: ReactApplicationContext) :
   NativeMHKVSpec(reactContext) {

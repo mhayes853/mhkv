@@ -56,4 +56,5 @@ store.update(counterKey, (n) => n + 1n);
   CocoaPods SwiftPM integration (`spm_dependency`).
 - **Android API 28+**: run `android/scripts/build-android-swift.sh <abi>` with the Swift Android
   SDK before running Gradle to build and package `libMHKVCDynamic.so` and its Swift runtime
-  libraries into `android/src/main/jniLibs/<abi>`.
+  libraries into `android/src/main/jniLibs/<abi>`. Do so for each ABI in the app's
+  `reactNativeArchitectures` Gradle property, which can only name `arm64-v8a` and `x86_64`.

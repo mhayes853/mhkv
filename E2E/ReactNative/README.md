@@ -1,7 +1,7 @@
 # react-native-mhkv E2E
 
-End-to-end Expo / React Native test app exercising [`react-native-mhkv`](../../packages/react-native-mhkv)
-on iOS and Android (alongside the Swift↔`react-native-mmkv` interop app in [`E2E/`](../../../E2E)).
+End-to-end Expo / React Native test app exercising [`react-native-mhkv`](../../typescript/packages/react-native-mhkv)
+on iOS and Android (alongside the Swift↔`react-native-mmkv` interop app in [`MMKVInterop`](../MMKVInterop)).
 
 ## Checks covered
 
@@ -18,15 +18,18 @@ on iOS and Android (alongside the Swift↔`react-native-mmkv` interop app in [`E
 
 ## Running
 
-The app and the linked `mhkv-jotai` package use the workspace copy of Jotai so that
-both see the same `RESET` symbol.
+The app links the packages of the TypeScript workspace, so build them first. `metro.config.js`
+has them use the app's own copies of React, Jotai and their other dependencies, so that there is
+one of each.
 
 ```sh
 cd typescript
 npm ci
 npm run build
-cd e2e/react-native
+cd ../E2E/ReactNative
 npm install
-npm run ios       # iOS Simulator (macOS + Xcode)
-npm run android   # Connected Android device or emulator (requires Swift SDK for Android + NDK)
+npm run ios
+npm run android
 ```
+
+See [the parent README](../README.md#the-expo-apps) for what these need and do.

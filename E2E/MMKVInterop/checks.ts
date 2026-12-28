@@ -128,10 +128,14 @@ const checks: [name: string, run: () => void][] = [
     () => {
       const { js, native } = openPair('e2e.listeners');
       Native.setString(native, 'key', 'from Swift');
-      expectEqual(Native.changes(native), ['key:key'], 'after the Swift write');
+      expectEqual(Native.changes(native), ['local:key'], 'after the Swift write');
       js.set('key', 'from JavaScript');
       Native.checkForExternalChanges(native);
-      expectEqual(Native.changes(native), ['key:key', 'external'], 'after the JavaScript write');
+      expectEqual(
+        Native.changes(native),
+        ['local:key', 'external:key'],
+        'after the JavaScript write',
+      );
     },
   ],
 ];

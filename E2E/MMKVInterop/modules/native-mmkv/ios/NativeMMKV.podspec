@@ -17,8 +17,10 @@ Pod::Spec.new do |s|
   # The package under test, straight from this repository's root.
   spm_dependency(
     s,
-    url: File.expand_path('../../../..', __dir__),
+    url: File.expand_path('../../../../..', __dir__),
     requirement: { :kind => 'upToNextMajorVersion', :minimumVersion => '0.0.0' },
     products: ['MHKV']
   )
+  # What the package links. Its objects go into the pod's static library, but not this setting.
+  s.libraries = 'z'
 end
