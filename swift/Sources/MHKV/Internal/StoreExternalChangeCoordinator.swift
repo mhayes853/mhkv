@@ -1,4 +1,4 @@
-#if !hasFeature(Embedded)
+#if !os(WASI)
   /// Coordinates automatic external-change detection (push notifications and metadata polling)
   /// and outgoing cross-process write notifications for one open multi-process store.
   final class StoreExternalChangeCoordinator: Sendable {
