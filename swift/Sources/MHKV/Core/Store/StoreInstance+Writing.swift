@@ -1,12 +1,4 @@
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#endif
+import _MHKVLibC
 
 // Writing records, growing and compacting the file, and keeping the metadata in step, from
 // MMKV_IO.cpp.
@@ -246,6 +238,8 @@ extension StoreState {
       )
     }
     self.crypter?.encrypt(pointer, pointer, count: entry.totalSize)
+    let recordStart = fixed32Size + outputState.position
+    self.file.didChange(recordStart..<recordStart + entry.totalSize)
     self.actualSize = offset + entry.totalSize
     self.didAppend = true
     self.updateCRCDigest(UnsafeRawBufferPointer(start: pointer, count: entry.totalSize))
@@ -526,6 +520,7 @@ extension StoreState {
       // The store goes on appending to the stream the rewrite ended.
       self.crypter = encrypter
     }
+    self.file.didChange(fixed32Size..<fixed32Size + totalSize)
     self.actualSize = totalSize
     if journal != nil && !self.file.syncToDrive() {
       self.invalidateLoad()
@@ -675,16 +670,26 @@ extension StoreState {
       needsFullWrite = true
     }
     if needsFullWrite {
-      self.metaInfo.write(to: self.metaFile.memory!)
+      self.metaFile.updateMetaInfo(self.metaInfo.write)
     } else {
-      self.metaInfo.writeCRCAndActualSize(to: self.metaFile.memory!)
+      self.metaFile.updateMetaInfo(self.metaInfo.writeCRCAndActualSize)
     }
+    self.writeBackChanges()
+  }
+
+  /// Writes what changed in memory to the files, where they are not mapped.
+  ///
+  /// The data goes first, and the metadata only once the file has the data. A process that stops
+  /// in between leaves metadata that describes the records before the last one, which are intact.
+  mutating func writeBackChanges() {
+    if self.file.writeBack() { _ = self.metaFile.writeBack() }
   }
 
   /// Writes the size into the data file's header, where versions before 3 keep it.
   mutating func oldStyleWriteActualSize(_ size: Int) {
     self.actualSize = size
     self.file.memory!.storeBytes(of: UInt32(truncatingIfNeeded: size).littleEndian, as: UInt32.self)
+    self.file.didChange(0..<fixed32Size)
   }
 
   /// Computes the checksum of the whole data, then records it with the size.

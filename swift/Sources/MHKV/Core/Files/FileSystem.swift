@@ -1,12 +1,5 @@
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#endif
+import CMHKVCrypto
+import _MHKVLibC
 
 /// The system calls the library makes on files, gathered so that tests can make any of them
 /// fail. ``live`` makes the real calls.
@@ -39,10 +32,41 @@ struct FileSystem: Sendable {
   var link: @Sendable (_ path: String, _ newPath: String) -> Int32
 
   func syncDirectory(_ path: String) -> Bool {
-    let fd = self.open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0)
-    guard fd >= 0 else { return false }
-    defer { _ = self.close(fd) }
-    return self.flushToDrive(fd) == 0
+    #if os(WASI)
+      // WASI cannot flush a directory: hosts refuse to, or have nothing that corresponds to it.
+      return true
+    #else
+      let fd = self.open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0)
+      guard fd >= 0 else { return false }
+      defer { _ = self.close(fd) }
+      return self.flushToDrive(fd) == 0
+    #endif
+  }
+
+  /// Reads until `buffer` is full or the file ends.
+  ///
+  /// - Returns: The number of bytes read, or `nil` if a read failed.
+  func readAll(
+    _ descriptor: Int32,
+    into buffer: UnsafeMutableRawBufferPointer,
+    at offset: off_t
+  ) -> Int? {
+    var count = 0
+    while count < buffer.count {
+      let read = self.pread(
+        descriptor,
+        buffer.baseAddress! + count,
+        buffer.count - count,
+        offset + off_t(count)
+      )
+      if read < 0 && errno == EINTR {
+        continue
+      }
+      guard read >= 0 else { return nil }
+      if read == 0 { break }
+      count += read
+    }
+    return count
   }
 
   func writeAll(_ descriptor: Int32, _ bytes: UnsafeRawBufferPointer, at offset: off_t) -> Bool {
@@ -181,7 +205,7 @@ struct FileIdentity: Hashable, Sendable {
 func isRegularFile(atPath path: String) -> Bool {
   var status = stat()
   guard stat(path, &status) == 0 else { return false }
-  return mode_t(status.st_mode) & mode_t(S_IFMT) == mode_t(S_IFREG)
+  return status.st_mode & S_IFMT == S_IFREG
 }
 
 /// The names of everything in the directory at `path`. A directory that does not exist has
@@ -195,10 +219,7 @@ func fileNames(inDirectoryAtPath path: String) -> [String]? {
   defer { closedir(stream) }
   var names = [String]()
   while let entry = readdir(stream) {
-    let name = withUnsafeBytes(of: entry.pointee.d_name) { bytes in
-      String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
-    }
-    names.append(name)
+    names.append(String(cString: mhkv_dirent_name(entry)))
   }
   return names
 }

@@ -1,12 +1,4 @@
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#endif
+import _MHKVLibC
 
 // The hash table under both kinds of store's index: open addressing with linear probing, over
 // slots that each hold a key's hash and whatever the index records about the key. The table keeps

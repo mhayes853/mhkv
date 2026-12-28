@@ -1,12 +1,5 @@
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#endif
+import CMHKVCrypto
+import _MHKVLibC
 
 /// Keeps the process running while stores hold their file locks, with one expiring activity for
 /// every operation that overlaps another or follows it closely.
@@ -167,7 +160,7 @@ package final class ExpiringActivity: @unchecked Sendable {
     let (seconds, attoseconds) = duration.components
     let nanoseconds = Int(now.tv_nsec) + Int(attoseconds / 1_000_000_000)
     return timespec(
-      tv_sec: now.tv_sec + Int(seconds) + nanoseconds / 1_000_000_000,
+      tv_sec: now.tv_sec + time_t(seconds) + time_t(nanoseconds / 1_000_000_000),
       tv_nsec: nanoseconds % 1_000_000_000
     )
   }

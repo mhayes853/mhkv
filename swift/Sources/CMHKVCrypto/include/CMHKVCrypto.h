@@ -8,6 +8,7 @@
 #ifndef CMHKVCRYPTO_H
 #define CMHKVCRYPTO_H
 
+#include <dirent.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -15,6 +16,11 @@
 
 #if defined(__APPLE__)
 #  include <os/lock.h>
+#endif
+
+#if defined(__wasi__)
+#  include <fcntl.h>
+#  include <time.h>
 #endif
 
 #ifdef __cplusplus
@@ -248,6 +254,25 @@ static inline int64_t mhkv_atomic_load(const int64_t *_Nonnull value) {
 static inline void mhkv_atomic_store(int64_t *_Nonnull value, int64_t new_value) {
   __atomic_store_n(value, new_value, __ATOMIC_SEQ_CST);
 }
+
+/// The name of a directory entry, which Swift imports as a tuple, or on WASI not at all.
+static inline const char *_Nonnull mhkv_dirent_name(const struct dirent *_Nonnull entry) {
+  return entry->d_name;
+}
+
+#if defined(__wasi__)
+
+// What wasi-libc declares in a way Swift cannot import: macros over casts and shifts, and clocks
+// that are the addresses of incomplete structures.
+
+static const int mhkv_o_creat = O_CREAT;
+static const int mhkv_o_directory = O_DIRECTORY;
+static const int mhkv_o_excl = O_EXCL;
+
+static inline clockid_t _Nonnull mhkv_clock_monotonic(void) { return CLOCK_MONOTONIC; }
+static inline clockid_t _Nonnull mhkv_clock_realtime(void) { return CLOCK_REALTIME; }
+
+#endif
 
 #ifdef __cplusplus
 }

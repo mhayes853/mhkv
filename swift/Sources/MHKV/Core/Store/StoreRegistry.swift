@@ -1,12 +1,4 @@
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#endif
+import _MHKVLibC
 
 /// Opens stores, handing back the instance already open for the same files, as MMKV's
 /// `getMMKVWithID` does. An instance stays open until it is closed.
@@ -85,7 +77,7 @@ extension StoreConfiguration {
     self.init(
       id: configuration.id.rawValue,
       rootDirectory: configuration.directory.path,
-      isMultiProcess: configuration.mode == .multiProcess,
+      isMultiProcess: configuration.mode.isMultiProcess,
       isReadOnly: configuration.isReadOnly,
       expectedCapacity: max(configuration.expectedCapacity, 0),
       growth: configuration.growth,

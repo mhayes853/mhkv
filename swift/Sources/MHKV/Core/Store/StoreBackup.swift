@@ -1,12 +1,4 @@
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#endif
+import _MHKVLibC
 
 // A backup is an ordinary store. Capture the source under its own lock, then release it
 // before locking the destination, so copies in opposite directions cannot deadlock.
@@ -360,14 +352,15 @@ extension StoreState {
     if self.file.size < snapshot.data.count {
       guard self.file.truncate(to: snapshot.data.count) else { return false }
     }
-    guard let data = self.file.memory, let meta = self.metaFile.memory else { return false }
+    guard let data = self.file.memory, self.metaFile.memory != nil else { return false }
     snapshot.data.withUnsafeBytes {
       data.copyMemory(from: $0.baseAddress!, byteCount: $0.count)
     }
+    self.file.didChange(0..<snapshot.data.count)
     guard self.file.syncToDrive() else { return false }
     var replacement = snapshot.metadata
     replacement.moveToSequence(journal.original.sequence)
-    replacement.write(to: meta)
+    self.metaFile.updateMetaInfo(replacement.write)
     self.metaInfo = replacement
     return self.finishRewrite(journal)
   }

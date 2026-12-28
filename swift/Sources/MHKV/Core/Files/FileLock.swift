@@ -1,14 +1,5 @@
 import CMHKVCrypto
-
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#endif
+import _MHKVLibC
 
 // MMKV's inter-process locks, from InterProcessLock.h, InterProcessLock.cpp, and
 // InterProcessLock_Android.cpp.
