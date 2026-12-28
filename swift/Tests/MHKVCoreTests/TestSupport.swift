@@ -1,5 +1,7 @@
 import Foundation
 
+@testable import MHKV
+
 /// A directory that is unique to one test.
 func temporaryDirectory() -> String {
   let directory = FileManager.default.temporaryDirectory
@@ -9,12 +11,25 @@ func temporaryDirectory() -> String {
   return directory.path
 }
 
-/// Links to `directory`, another of the test's temporary directories, by a relative path. WASI
-/// hosts turn down a link to an absolute one.
-func createSymbolicLink(at path: String, toDirectory directory: String) throws {
-  try FileManager.default.createSymbolicLink(
-    atPath: path,
-    withDestinationPath: "../" + (directory as NSString).lastPathComponent
+/// A store with the identifier "store" in `root`. Each call makes an instance of its own, as another
+/// process would, rather than sharing the one that is open.
+func makeStore(
+  root: String,
+  key: [UInt8]? = nil,
+  isAES256: Bool = false,
+  isMultiProcess: Bool = false,
+  fileSystem: FileSystem = .live
+) -> StoreInstance {
+  StoreInstance(
+    StoreConfiguration(
+      id: "store",
+      rootDirectory: root,
+      isMultiProcess: isMultiProcess,
+      encryptionKey: key,
+      isAES256: isAES256,
+      fileSystem: fileSystem
+    ),
+    root: root
   )
 }
 

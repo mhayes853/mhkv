@@ -1,14 +1,4 @@
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#elseif canImport(WASILibc)
-  import WASILibc
-#endif
+import _MHKVLibC
 
 // Writing records, growing and compacting the file, and keeping the metadata in step, from
 // MMKV_IO.cpp.
@@ -680,11 +670,10 @@ extension StoreState {
       needsFullWrite = true
     }
     if needsFullWrite {
-      self.metaInfo.write(to: self.metaFile.memory!)
+      self.metaFile.updateMetaInfo(self.metaInfo.write)
     } else {
-      self.metaInfo.writeCRCAndActualSize(to: self.metaFile.memory!)
+      self.metaFile.updateMetaInfo(self.metaInfo.writeCRCAndActualSize)
     }
-    self.metaFile.didChange(0..<MetaInfo.size)
     self.writeBackChanges()
   }
 
@@ -693,9 +682,7 @@ extension StoreState {
   /// The data goes first, and the metadata only once the file has the data. A process that stops
   /// in between leaves metadata that describes the records before the last one, which are intact.
   mutating func writeBackChanges() {
-    #if os(WASI)
-      if self.file.writeBack() { _ = self.metaFile.writeBack() }
-    #endif
+    if self.file.writeBack() { _ = self.metaFile.writeBack() }
   }
 
   /// Writes the size into the data file's header, where versions before 3 keep it.

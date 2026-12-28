@@ -131,8 +131,7 @@ extension MMKVStore.DefaultedCodedKey where Value == Bool {
     }
   }
 
-  @Test(.needsFileLocks) func `A Suspended Store Reads No Values And Throws For Coded Keys`() throws
-  {
+  @Test func `A Suspended Store Reads No Values And Throws For Coded Keys`() throws {
     let store = try makeStore(mode: .multiProcess)
     store[.username] = "blob"
     store.suspend()
@@ -259,8 +258,7 @@ extension MMKVStore.DefaultedCodedKey where Value == Bool {
     #expect(try store.value(for: .isMuted))
   }
 
-  @Test(.needsFileLocks) func `A Suspended Store Stores Nothing And Throws For Coded Keys`() throws
-  {
+  @Test func `A Suspended Store Stores Nothing And Throws For Coded Keys`() throws {
     let store = try makeStore(mode: .multiProcess)
     store.suspend()
 

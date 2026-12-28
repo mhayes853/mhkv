@@ -14,6 +14,7 @@ into this directory.
 | [`Sources/MHKV`](Sources/MHKV) | The Swift library and core (`StoreInstance`, format, locking, change tracking, traits) |
 | [`Sources/CMHKVCrypto`](Sources/CMHKVCrypto) | Prefixed C primitives for AES, CFB-128, MD5, CRC-32, recursive lock, and atomics |
 | [`Sources/_MHKVFoundation`](Sources/_MHKVFoundation) | Thin shim importing `FoundationEssentials` where available |
+| [`Sources/_MHKVLibC`](Sources/_MHKVLibC) | Thin shim importing the platform's C library |
 | [`Sources/CMHKV`](Sources/CMHKV) | The public C header ([`mhkv.h`](Sources/CMHKV/include/mhkv.h)) |
 | [`Sources/MHKVC`](Sources/MHKVC) | `@c @implementation` bridge implementing `mhkv.h` |
 | [`Tests/MHKVTests`](Tests/MHKVTests) | Public API, trait, C interface, and upstream compatibility tests |

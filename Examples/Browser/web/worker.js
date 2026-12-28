@@ -2,6 +2,10 @@ import { ConsoleStdout, WASI } from "../node_modules/@bjorn3/browser_wasi_shim/d
 import { openPool } from "./pool.js";
 
 async function start() {
+  const [pool, module] = await Promise.all([
+    openPool("mhkv-example", "/mmkv", 8),
+    WebAssembly.compileStreaming(fetch(new URL("BrowserExample.wasm", import.meta.url))),
+  ]);
   const wasi = new WASI(
     [],
     [],
@@ -9,14 +13,13 @@ async function start() {
       ConsoleStdout.lineBuffered(() => {}),
       ConsoleStdout.lineBuffered(console.log),
       ConsoleStdout.lineBuffered(console.error),
-      await openPool("mhkv-example", "/mmkv", 8),
+      pool,
     ],
     { debug: false },
   );
-  const { instance } = await WebAssembly.instantiateStreaming(
-    fetch(new URL("BrowserExample.wasm", import.meta.url)),
-    { wasi_snapshot_preview1: wasi.wasiImport },
-  );
+  const instance = await WebAssembly.instantiate(module, {
+    wasi_snapshot_preview1: wasi.wasiImport,
+  });
   wasi.initialize(instance);
   if (!instance.exports.open()) throw new Error("The store could not be opened.");
   return instance.exports;

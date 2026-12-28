@@ -1339,9 +1339,7 @@ swift build --swift-sdk swift-6.3.3-RELEASE_wasm --target MHKV
 - `.opportunistic` compaction needs a background thread. Without one, which is how the Swift SDK
   builds, the store compacts when a write runs out of room, as `.onDemand` does.
 - Every call is synchronous, so the host's file system has to be as well. In a browser that means
-  a worker: see [`Examples/Browser`](Examples/Browser), which keeps a store in the origin private
-  file system. One tab at a time can have it open there, and on the main thread a store can only be
-  kept in memory.
+  a worker: see [`Examples/Browser`](Examples/Browser).
 - Every trait works. `Sharing` also needs `-Xcc -D_WASI_EMULATED_SIGNAL -Xcc
   -D_WASI_EMULATED_MMAN` on the command line, for a dependency of swift-sharing that imports
   Foundation's C headers.

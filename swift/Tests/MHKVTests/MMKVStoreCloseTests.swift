@@ -109,7 +109,7 @@ import Testing
     }
   }
 
-  @Test(.needsFileLocks) func `A Store Can Be Opened Again With Another Mode`() throws {
+  @Test func `A Store Can Be Opened Again With Another Mode`() throws {
     let rootDirectory = temporaryRootDirectory()
     let store = try makeStore(id: "settings", rootDirectory: rootDirectory)
     store.set("dark", forKey: "theme")
@@ -185,7 +185,7 @@ import Testing
     #expect(result == nil)
   }
 
-  @Test(.needsFileLocks) func `A Suspended Store Can Be Closed`() throws {
+  @Test func `A Suspended Store Can Be Closed`() throws {
     let rootDirectory = temporaryRootDirectory()
     let store = try makeStore(id: "shared", rootDirectory: rootDirectory, mode: .multiProcess)
     store.set("value", forKey: "key")

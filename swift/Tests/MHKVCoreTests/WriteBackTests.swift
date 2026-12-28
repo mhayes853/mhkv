@@ -5,8 +5,8 @@
   @testable import MHKV
 
   // Where files cannot be mapped, a change reaches them in calls of its own, and the process can
-  // stop between any two. Each test here stops a store before each of its calls in turn, and
-  // checks what the files it leaves behind hold.
+  // stop between any two. This stops a store before each of its calls in turn, and checks what the
+  // files it leaves behind hold.
   @Suite struct WriteBackTests {
     private typealias Contents = [String: [UInt8]]
 
@@ -41,29 +41,17 @@
 
     private static let key = Array("key".utf8)
 
+    /// Runs the steps once for each call they make that changes a file, stopping before that call.
     @Test(arguments: [nil, key])
-    func `A Store Keeps Every Finished Change Wherever Its Process Stops`(key: [UInt8]?) throws {
+    func `A Store Keeps Every Finished Change Wherever Its Process Stops`(key: [UInt8]?) {
       let large = [UInt8](repeating: 7, count: pageSize / 3)
-      try self.stopEverywhere(
-        in: [
-          .set("a", [1]), .set("a", [2]), .set("b", [3, 4]), .set("a", [5, 6, 7]),
-          .remove(["b"]), .remove(["missing"]), .set("c", large), .set("d", large),
-          .set("c", large.reversed()), .set("d", [8]), .set("c", large), .set("e", large),
-          .remove(["a", "c", "d"]), .trim, .set("f", [9]), .clear, .set("g", [10])
-        ],
-        key: key
-      )
-    }
-
-    @Test(arguments: [nil, key])
-    func `A Store Opens With One Of Its Keys Wherever Its Process Stops Changing Them`(
-      key: [UInt8]?
-    ) throws {
-      try self.stopEverywhere(in: [.set("a", [1]), .set("b", [2]), .rekey], key: key)
-    }
-
-    /// Runs `steps` once for each call they make that changes a file, stopping before that call.
-    private func stopEverywhere(in steps: [Step], key: [UInt8]?) throws {
+      let steps: [Step] = [
+        .set("a", [1]), .set("a", [2]), .set("b", [3, 4]), .set("a", [5, 6, 7]),
+        .remove(["b"]), .remove(["missing"]), .set("c", large), .set("d", large),
+        .set("c", large.reversed()), .set("d", [8]), .set("c", large), .set("e", large),
+        .remove(["a", "c", "d"]), .trim, .set("f", [9]), .clear, .set("g", [10]), .rekey,
+        .set("g", [11])
+      ]
       var limit = 0
       var isFinished = false
       while !isFinished {
@@ -137,24 +125,5 @@
       }
       return fileSystem
     }
-  }
-
-  private func makeStore(
-    root: String,
-    key: [UInt8]?,
-    isAES256: Bool = false,
-    fileSystem: FileSystem = .live
-  ) -> StoreInstance {
-    StoreInstance(
-      StoreConfiguration(
-        id: "store",
-        rootDirectory: root,
-        isMultiProcess: false,
-        encryptionKey: key,
-        isAES256: isAES256,
-        fileSystem: fileSystem
-      ),
-      root: root
-    )
   }
 #endif

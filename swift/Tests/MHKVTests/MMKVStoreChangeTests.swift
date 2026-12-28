@@ -106,7 +106,7 @@ import Testing
 
 /// These tests use stores from `makeLinkedStores(mode:)`, which stand in for two processes.
 @Suite struct MMKVStoreMultiProcessTests {
-  @Test(.needsFileLocks) func `Multi Process Stores See Each Other's Writes`() throws {
+  @Test func `Multi Process Stores See Each Other's Writes`() throws {
     let (first, second) = try makeLinkedStores(mode: .multiProcess)
 
     first.set("from first", forKey: "a")
@@ -120,9 +120,7 @@ import Testing
     #expect(first.value(forKey: "a", as: String.self) == nil)
   }
 
-  @Test(.needsFileLocks) func `Multi Process Stores Stay Consistent Under Concurrent Writes`()
-    async throws
-  {
+  @Test func `Multi Process Stores Stay Consistent Under Concurrent Writes`() async throws {
     let (first, second) = try makeLinkedStores(mode: .multiProcess)
 
     await withTaskGroup(of: Void.self) { group in
@@ -142,7 +140,7 @@ import Testing
     }
   }
 
-  @Test(.needsFileLocks) func `Exclusive Lock Excludes The Other Instance`() async throws {
+  @Test func `Exclusive Lock Excludes The Other Instance`() async throws {
     let (first, second) = try makeLinkedStores(mode: .multiProcess)
     first.set(0.0, forKey: "counter")
 
@@ -162,7 +160,7 @@ import Testing
     #expect(first.value(forKey: "counter", as: Double.self) == 1000)
   }
 
-  @Test(.needsFileLocks) func `Reports An External Change When The Store Is Next Used`() throws {
+  @Test func `Reports An External Change When The Store Is Next Used`() throws {
     let (first, second) = try makeLinkedStores(mode: .multiProcess)
     first.set("initial", forKey: "a")
     _ = second.value(forKey: "a", as: String.self)
@@ -177,7 +175,7 @@ import Testing
     subscription.cancel()
   }
 
-  @Test(.needsFileLocks) func `Checking For External Changes Reports Without A Read`() throws {
+  @Test func `Checking For External Changes Reports Without A Read`() throws {
     let (first, second) = try makeLinkedStores(mode: .multiProcess)
     first.set("initial", forKey: "a")
     _ = second.value(forKey: "a", as: String.self)
@@ -195,7 +193,7 @@ import Testing
     subscription.cancel()
   }
 
-  @Test(.needsFileLocks) func `An External Listener May Use The Store It Observes`() throws {
+  @Test func `An External Listener May Use The Store It Observes`() throws {
     let (first, second) = try makeLinkedStores(mode: .multiProcess)
     first.set("initial", forKey: "a")
     _ = second.value(forKey: "a", as: String.self)
@@ -213,9 +211,7 @@ import Testing
     subscription.cancel()
   }
 
-  @Test(.needsFileLocks) func `External Changes Are Reported After An Exclusive Lock Is Released`()
-    throws
-  {
+  @Test func `External Changes Are Reported After An Exclusive Lock Is Released`() throws {
     let (first, second) = try makeLinkedStores(mode: .multiProcess)
     first.set("initial", forKey: "a")
     _ = second.value(forKey: "a", as: String.self)

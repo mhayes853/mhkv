@@ -1,6 +1,7 @@
 import CMHKV
 import Foundation
 import MHKV
+import Testing
 
 // A call to the C interface is never the whole of an expectation: `#expect(f("key"))` is
 // written as `#expect(f("key") == true)`. Swift Testing takes a lone call apart and evaluates
@@ -26,6 +27,7 @@ struct CStore {
     mode: mhkv_mode = MHKV_MODE_SINGLE_PROCESS,
     configure: (OpaquePointer) -> Void = { _ in }
   ) throws {
+    if isWASI && mode == MHKV_MODE_MULTI_PROCESS { try Test.cancel("WASI has no file locks.") }
     let configuration = mhkv_configuration_create(directory, mode)
     defer { mhkv_configuration_destroy(configuration) }
     mhkv_configuration_set_id(configuration, id)

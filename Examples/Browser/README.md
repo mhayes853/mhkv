@@ -26,8 +26,7 @@ npm start                             # http://localhost:8080/web/
 - **One tab at a time.** A file in OPFS can have one open handle, so a second tab cannot open the
   store until the first one closes. An app that needs more can have one tab hold the store, and the
   others ask it.
-- **Files are opened in advance.** Getting a handle is asynchronous, so the worker opens a pool of
-  eight before it starts the module. A store uses up to three. Creating a file when the pool is used
-  up fails as it does on a full disk.
+- **There are eight files.** A store uses up to three. Creating one more fails as it does on a full
+  disk. [`web/pool.js`](web/pool.js) says why they are opened in advance.
 - **Backups do not work here.** Making a new copy of a store needs a hard link, which the pool does
   not have.

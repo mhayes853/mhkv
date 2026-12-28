@@ -176,7 +176,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install the Swift SDK for WebAssembly
+      - &install-wasm-sdk
+        name: Install the Swift SDK for WebAssembly
         run: |
           swift sdk install \
             "https://download.swift.org/swift-6.3.3-release/wasm-sdk/swift-6.3.3-RELEASE/$SWIFT_SDK.artifactbundle.tar.gz" \
@@ -196,6 +197,9 @@ jobs:
       - name: Test
         run: Scripts/test-wasm.sh "$SWIFT_SDK"
 
+      - name: Check WebAssembly and Linux read each other's stores
+        run: Scripts/test-wasm-interop.sh "$SWIFT_SDK"
+
       - name: Test without traits
         run: Scripts/test-wasm.sh "$SWIFT_SDK" --disable-default-traits
 
@@ -204,9 +208,6 @@ jobs:
         run: |
           Scripts/test-wasm.sh "$SWIFT_SDK" --traits Sharing,Foundation,Logging,UUIDV7,Tagged \
             -Xcc -D_WASI_EMULATED_SIGNAL -Xcc -D_WASI_EMULATED_MMAN
-
-      - name: Check WebAssembly and Linux read each other's stores
-        run: Scripts/test-wasm-interop.sh "$SWIFT_SDK"
 
   test-embedded-wasm:
     name: WebAssembly (Embedded Swift)
@@ -253,11 +254,7 @@ jobs:
         with:
           node-version: 24
 
-      - name: Install the Swift SDK for WebAssembly
-        run: |
-          swift sdk install \
-            "https://download.swift.org/swift-6.3.3-release/wasm-sdk/swift-6.3.3-RELEASE/$SWIFT_SDK.artifactbundle.tar.gz" \
-            --checksum cabfa08b73bb8ac783927ecd15fa386e99d0c139c5f232445067bcf58379cae7
+      - *install-wasm-sdk
 
       - name: Build
         run: ./build.sh "$SWIFT_SDK"
@@ -265,7 +262,7 @@ jobs:
       - name: Install Chromium
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps --only-shell chromium
 
       - name: Test
         run: npm test

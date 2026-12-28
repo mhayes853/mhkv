@@ -120,7 +120,7 @@ import Testing
     #expect(store.values(forKeys: ["a", "b", "kept"], as: Double.self) == ["kept": 0])
   }
 
-  @Test(.needsFileLocks) func `A Suspended Store Reads And Stores Nothing`() throws {
+  @Test func `A Suspended Store Reads And Stores Nothing`() throws {
     let store = try makeStore(mode: .multiProcess)
     store.set(1.0, forKey: "a")
     store.suspend()

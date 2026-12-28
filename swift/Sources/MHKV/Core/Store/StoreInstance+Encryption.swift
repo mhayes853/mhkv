@@ -1,14 +1,4 @@
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#elseif canImport(WASILibc)
-  import WASILibc
-#endif
+import _MHKVLibC
 
 // Encrypted stores, from MMKV's KeyValueHolderCrypt, CodedInputDataCrypt, the encrypted branches
 // of MMKV_IO.cpp, and reKey.

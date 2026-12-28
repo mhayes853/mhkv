@@ -1,7 +1,6 @@
 import Foundation
-import Testing
-
 @testable import MHKV
+import Testing
 
 #if canImport(Darwin)
   import Darwin
@@ -51,7 +50,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
 
   // MARK: - Polling
 
-  @Test(.needsFileLocks, arguments: [nil, MMKVConfiguration.Encryption.aes128(key: "secret")])
+  @Test(arguments: [nil, MMKVConfiguration.Encryption.aes128(key: "secret")])
   func `Default Configuration Automatically Detects External Appends And Rewrites`(
     encryption: MMKVConfiguration.Encryption?
   ) async throws {
@@ -77,9 +76,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
     #expect(store.value(forKey: "kept", as: String.self) == "keep")
   }
 
-  @Test(.needsFileLocks) func `Custom Polling Interval Delivers Changes To Async Sequences`()
-    async throws
-  {
+  @Test func `Custom Polling Interval Delivers Changes To Async Sequences`() async throws {
     let (other, store) = try makeLinkedStores(
       mode: .multiProcess,
       externalChanges: .polling(every: .milliseconds(10), notifications: false)
@@ -94,7 +91,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
     #expect(await values.next() == .some(nil))
   }
 
-  @Test(.needsFileLocks) func `Manual Configuration Does Not Check Until Asked`() async throws {
+  @Test func `Manual Configuration Does Not Check Until Asked`() async throws {
     let (other, store) = try makeLinkedStores(mode: .multiProcess, externalChanges: .manual)
     let recorder = ChangeRecorder()
     let subscription = store.subscribe(recorder.record)
@@ -108,7 +105,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
     #expect(recorder.batches == [[.externalKey("key")]])
   }
 
-  @Test(.needsFileLocks) func `NotificationsOnly Does Not Poll`() async throws {
+  @Test func `NotificationsOnly Does Not Poll`() async throws {
     // Open the writer as `.manual` so it posts no cross-process notifications, verifying that a
     // `.notificationsOnly` reader runs no polling timer on any platform.
     let (other, store) = try makeLinkedStores(
@@ -130,8 +127,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
 
   // MARK: - Lifecycle
 
-  @Test(.needsFileLocks)
-  func `Stops Polling When The Last Subscription Ends And Resumes For A New One`()
+  @Test func `Stops Polling When The Last Subscription Ends And Resumes For A New One`()
     async throws
   {
     let (other, store) = try makeLinkedStores(
@@ -159,9 +155,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
     #expect(store.value(forKey: "c", as: String.self) == "three")
   }
 
-  @Test(.needsFileLocks) func `Pauses While Suspended And Avoids Duplicate Batch On Resume`()
-    async throws
-  {
+  @Test func `Pauses While Suspended And Avoids Duplicate Batch On Resume`() async throws {
     let (other, store) = try makeLinkedStores(
       mode: .multiProcess,
       externalChanges: .polling(every: .milliseconds(10), notifications: false)
@@ -188,8 +182,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
     #expect(store.value(forKey: "b", as: String.self) == "after-resume")
   }
 
-  @Test(.needsFileLocks)
-  func `A Store Subscribed While Suspended Polls Automatically Once Resumed`() async throws {
+  @Test func `A Store Subscribed While Suspended Polls Automatically Once Resumed`() async throws {
     let (other, store) = try makeLinkedStores(
       mode: .multiProcess,
       externalChanges: .polling(every: .milliseconds(10), notifications: false)
@@ -208,9 +201,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
     #expect(store.value(forKey: "k", as: String.self) == "live")
   }
 
-  @Test(.needsFileLocks) func `Closing A Store From Inside A Polled Listener Does Not Deadlock`()
-    async throws
-  {
+  @Test func `Closing A Store From Inside A Polled Listener Does Not Deadlock`() async throws {
     let (other, store) = try makeLinkedStores(
       mode: .multiProcess,
       externalChanges: .polling(every: .milliseconds(10), notifications: false)
@@ -230,8 +221,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
     #expect(recorder.batches == [[.externalKey("close-me")], [.wholeStore(.closed)]])
   }
 
-  @Test(.needsFileLocks) func `Multiple Polled Stores Share The Poller Independently`() async throws
-  {
+  @Test func `Multiple Polled Stores Share The Poller Independently`() async throws {
     let (other1, store1) = try makeLinkedStores(
       mode: .multiProcess,
       externalChanges: .polling(every: .milliseconds(10), notifications: false)
@@ -262,9 +252,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
   // MARK: - Darwin Push Notifications
 
   #if canImport(Darwin)
-    @Test(.needsFileLocks) func `NotificationsOnly Wakes Immediately On Darwin Notification`()
-      async throws
-    {
+    @Test func `NotificationsOnly Wakes Immediately On Darwin Notification`() async throws {
       let (other, store) = try makeLinkedStores(
         mode: .multiProcess,
         externalChanges: .notificationsOnly
@@ -283,8 +271,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
       #expect(store.value(forKey: "key", as: String.self) == "pushed")
     }
 
-    @Test(.needsFileLocks)
-    func `MultiProcess Writer Posts Darwin Notification Even Without Local Listeners`()
+    @Test func `MultiProcess Writer Posts Darwin Notification Even Without Local Listeners`()
       async throws
     {
       let writer = try makeStore(
@@ -320,9 +307,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
   // MARK: - Linux And Android Push Notifications
 
   #if os(Linux) || os(Android)
-    @Test(.needsFileLocks) func `NotificationsOnly Wakes Immediately On External Writes`()
-      async throws
-    {
+    @Test func `NotificationsOnly Wakes Immediately On External Writes`() async throws {
       let (writer, reader) = try makeLinkedStores(
         mode: .multiProcess,
         externalChanges: .notificationsOnly
@@ -356,9 +341,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
       #expect(reader.keys.isEmpty)
     }
 
-    @Test(.needsFileLocks) func `NotificationsOnly Wakes Immediately On Direct Metadata Touch`()
-      async throws
-    {
+    @Test func `NotificationsOnly Wakes Immediately On Direct Metadata Touch`() async throws {
       let (other, store) = try makeLinkedStores(
         mode: .multiProcess,
         externalChanges: .manual,
@@ -378,8 +361,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
       #expect(store.value(forKey: "key", as: String.self) == "touched")
     }
 
-    @Test(.needsFileLocks)
-    func `Cancelling One Subscription On Shared Inode Keeps Other Watch Active`()
+    @Test func `Cancelling One Subscription On Shared Inode Keeps Other Watch Active`()
       async throws
     {
       let (writer, reader) = try makeLinkedStores(
@@ -400,8 +382,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
       #expect(reader.value(forKey: "alive", as: String.self) == "still-watching")
     }
 
-    @Test(.needsFileLocks)
-    func `Closing A Store From Inside An Inotify Listener Does Not Deadlock`() async throws {
+    @Test func `Closing A Store From Inside An Inotify Listener Does Not Deadlock`() async throws {
       let (writer, reader) = try makeLinkedStores(
         mode: .multiProcess,
         externalChanges: .notificationsOnly
@@ -425,8 +406,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
   // MARK: - Multi-Process End-To-End
 
   #if os(macOS) || os(Linux)
-    @Test(.needsFileLocks)
-    func `Receives And Handles 100 Push Notifications From An External Process`()
+    @Test func `Receives And Handles 100 Push Notifications From An External Process`()
       async throws
     {
       let notificationCount = 100
@@ -517,7 +497,6 @@ struct MMKVStoreAutomaticExternalChangesTests {
     }
 
     @Test(
-      .needsFileLocks,
       .enabled(if: ProcessInfo.processInfo.environment["MHKV_EXTERNAL_WRITER_DIR"] != nil)
     )
     func externalProcessNotificationWriter() throws {
