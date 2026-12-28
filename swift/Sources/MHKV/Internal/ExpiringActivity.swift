@@ -1,16 +1,5 @@
 import CMHKVCrypto
-
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#elseif canImport(WASILibc)
-  import WASILibc
-#endif
+import _MHKVLibC
 
 /// Keeps the process running while stores hold their file locks, with one expiring activity for
 /// every operation that overlaps another or follows it closely.

@@ -1,14 +1,4 @@
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#elseif canImport(WASILibc)
-  import WASILibc
-#endif
+import _MHKVLibC
 
 // A backup is an ordinary store. Capture the source under its own lock, then release it
 // before locking the destination, so copies in opposite directions cannot deadlock.

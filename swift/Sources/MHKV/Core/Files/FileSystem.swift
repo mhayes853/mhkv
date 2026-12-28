@@ -1,16 +1,5 @@
 import CMHKVCrypto
-
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#elseif canImport(WASILibc)
-  import WASILibc
-#endif
+import _MHKVLibC
 
 /// The system calls the library makes on files, gathered so that tests can make any of them
 /// fail. ``live`` makes the real calls.
