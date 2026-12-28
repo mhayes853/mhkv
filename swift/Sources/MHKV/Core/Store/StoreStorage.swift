@@ -40,7 +40,7 @@ enum StoreStorage {
     return try StoreRegistry.withLock { () throws(MMKVError) in
       let root = StorePaths.normalizedRoot(directory.path)
       let candidates = StorePaths.candidates(id: id.rawValue, root: root)
-      if StoreRegistry.instance(atAnyOfDataPaths: candidates.map(\.data)) != nil {
+      if StoreRegistry.instance(atAnyOfDataPaths: candidates.map({ $0.data })) != nil {
         throw MMKVErrors.storeIsOpen(id: id, directory: directory)
       }
       guard let paths = StorePaths.resolve(id: id.rawValue, root: root) else { return false }
@@ -108,7 +108,9 @@ enum StoreStorage {
 
   /// The open store with `id` in normalized `root`.
   static func openStore(id: String, inRoot root: String) -> StoreInstance? {
-    StoreRegistry.instance(atAnyOfDataPaths: StorePaths.candidates(id: id, root: root).map(\.data))
+    StoreRegistry.instance(
+      atAnyOfDataPaths: StorePaths.candidates(id: id, root: root).map { $0.data }
+    )
   }
 
   /// Every open store whose files are in normalized `root`.

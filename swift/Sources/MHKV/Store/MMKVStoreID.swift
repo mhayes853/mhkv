@@ -14,7 +14,7 @@ extension MMKVStore {
   ///
   /// An identifier is not validated when it is created. Opening a store with an empty
   /// identifier fails.
-  public struct ID: RawRepresentable, Hashable, Sendable, Codable {
+  public struct ID: RawRepresentable, Hashable, Sendable {
     /// The identifier as MMKV, and react-native-mmkv, know it.
     public var rawValue: String
 
@@ -45,3 +45,7 @@ extension MMKVStore.ID: CustomStringConvertible {
     self.rawValue
   }
 }
+
+#if !hasFeature(Embedded)
+  extension MMKVStore.ID: Codable {}
+#endif

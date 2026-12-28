@@ -198,58 +198,62 @@ extension MMKVStore.ChangeBatch {
     self.store.value(for: key)
   }
 
-  /// Decodes the value the store now holds for `key`, as
-  /// ``MMKVStore/value(for:)-(CodedKey<V>)`` does.
-  ///
-  /// - Throws: What the key's decoder throws for a value it cannot read, and an ``MMKVError``
-  ///   when the store is suspended or closed.
-  public func value<V>(for key: MMKVStore.CodedKey<V>) throws -> V? {
-    try self.store.value(for: key)
-  }
+  #if !hasFeature(Embedded)
+    /// Decodes the value the store now holds for `key`, as
+    /// ``MMKVStore/value(for:)-(CodedKey<V>)`` does.
+    ///
+    /// - Throws: What the key's decoder throws for a value it cannot read, and an ``MMKVError``
+    ///   when the store is suspended or closed.
+    public func value<V>(for key: MMKVStore.CodedKey<V>) throws -> V? {
+      try self.store.value(for: key)
+    }
 
-  /// Decodes the value the store now holds for `key`, or gives the key's default value, as
-  /// ``MMKVStore/value(for:)-(DefaultedCodedKey<V>)`` does.
-  ///
-  /// - Throws: What the key's decoder throws for a value it cannot read, and an ``MMKVError``
-  ///   when the store is suspended or closed.
-  public func value<V>(for key: MMKVStore.DefaultedCodedKey<V>) throws -> V {
-    try self.store.value(for: key)
-  }
+    /// Decodes the value the store now holds for `key`, or gives the key's default value, as
+    /// ``MMKVStore/value(for:)-(DefaultedCodedKey<V>)`` does.
+    ///
+    /// - Throws: What the key's decoder throws for a value it cannot read, and an ``MMKVError``
+    ///   when the store is suspended or closed.
+    public func value<V>(for key: MMKVStore.DefaultedCodedKey<V>) throws -> V {
+      try self.store.value(for: key)
+    }
+  #endif
 }
 
 // MARK: - Decoding
 
-extension MMKVStore.ChangeBatch {
-  /// Decodes the value the store now holds for `key` with `decoder`, as
-  /// ``MMKVStore/decode(_:forKey:with:)`` does.
-  ///
-  /// - Returns: `nil` if the store has no value for `key`.
-  /// - Throws: What `decoder` throws for a value it cannot read, and an ``MMKVError`` when the
-  ///   store is suspended or closed.
-  public func decode<T: Decodable, Decoder: MMKVTopLevelDecoder>(
-    _ type: T.Type = T.self,
-    forKey key: String,
-    with decoder: Decoder
-  ) throws -> T? where Decoder.Input: MMKVValue {
-    try self.store.decode(type, forKey: key, with: decoder)
-  }
+#if !hasFeature(Embedded)
+  extension MMKVStore.ChangeBatch {
+    /// Decodes the value the store now holds for `key` with `decoder`, as
+    /// ``MMKVStore/decode(_:forKey:with:)`` does.
+    ///
+    /// - Returns: `nil` if the store has no value for `key`.
+    /// - Throws: What `decoder` throws for a value it cannot read, and an ``MMKVError`` when the
+    ///   store is suspended or closed.
+    public func decode<T: Decodable, Decoder: MMKVTopLevelDecoder>(
+      _ type: T.Type = T.self,
+      forKey key: String,
+      with decoder: Decoder
+    ) throws -> T? where Decoder.Input: MMKVValue {
+      try self.store.decode(type, forKey: key, with: decoder)
+    }
 
-  /// Decodes the value the store now holds in `prefix` and the keys under it, as
-  /// ``MMKVStore/decode(_:fromKeysUnder:options:)`` does.
-  ///
-  /// ```swift
-  /// let subscription = store.subscribe(underKey: "settings") { batch in
-  ///   settings = try? batch.decode(Settings.self, fromKeysUnder: "settings")
-  /// }
-  /// ```
-  ///
-  /// - Throws: What decoding throws, and an ``MMKVError`` when the store is suspended or
-  ///   closed.
-  public func decode<T: Decodable>(
-    _ type: T.Type = T.self,
-    fromKeysUnder prefix: String,
-    options: MMKVKeyCodingOptions = MMKVKeyCodingOptions()
-  ) throws -> T {
-    try self.store.decode(type, fromKeysUnder: prefix, options: options)
+    /// Decodes the value the store now holds in `prefix` and the keys under it, as
+    /// ``MMKVStore/decode(_:fromKeysUnder:options:)`` does.
+    ///
+    /// ```swift
+    /// let subscription = store.subscribe(underKey: "settings") { batch in
+    ///   settings = try? batch.decode(Settings.self, fromKeysUnder: "settings")
+    /// }
+    /// ```
+    ///
+    /// - Throws: What decoding throws, and an ``MMKVError`` when the store is suspended or
+    ///   closed.
+    public func decode<T: Decodable>(
+      _ type: T.Type = T.self,
+      fromKeysUnder prefix: String,
+      options: MMKVKeyCodingOptions = MMKVKeyCodingOptions()
+    ) throws -> T {
+      try self.store.decode(type, fromKeysUnder: prefix, options: options)
+    }
   }
-}
+#endif

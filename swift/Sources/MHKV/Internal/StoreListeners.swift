@@ -88,8 +88,9 @@ final class StoreListeners: @unchecked Sendable {
     if becameActive {
       self.externalChanges?.listenersChanged()
     }
-    return MMKVSubscription { [weak self] in
-      guard let self else { return }
+    // `self` is held strongly, because Embedded Swift has no weak references. This keeps no store:
+    // an open one is kept by the registry, and closing it drops its listeners.
+    return MMKVSubscription {
       let becameEmpty = self.registrations.withLock { registrations -> Bool in
         _ = registrations.listeners.removeValue(forKey: identifier)
         self.publishFlags(registrations)

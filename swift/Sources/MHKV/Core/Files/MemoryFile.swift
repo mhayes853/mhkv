@@ -72,6 +72,10 @@ struct MemoryFile: ~Copyable {
     self.reloadFromFile(expectedCapacity: expectedCapacity)
   }
 
+  // Inlined into another module, this `deinit` fails to compile in an embedded release build.
+  #if hasFeature(Embedded)
+    @inline(never)
+  #endif
   deinit {
     if let memory = self.memory {
       _ = self.fileSystem.munmap(memory, self.size)

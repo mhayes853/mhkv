@@ -39,6 +39,10 @@ struct SlotTable<Slot: HashTableSlot>: ~Copyable {
     self.seed = UInt64.random(in: .min ... .max)
   }
 
+  // Inlined into another module, this `deinit` fails to compile in an embedded release build.
+  #if hasFeature(Embedded)
+    @inline(never)
+  #endif
   deinit {
     self.slots.deallocate()
   }
@@ -304,6 +308,10 @@ struct ByteArena: ~Copyable {
     }
   }
 
+  // Inlined into another module, this `deinit` fails to compile in an embedded release build.
+  #if hasFeature(Embedded)
+    @inline(never)
+  #endif
   deinit {
     free(self.base)
   }

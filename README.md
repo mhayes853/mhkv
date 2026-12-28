@@ -1347,6 +1347,44 @@ swift build --swift-sdk swift-6.3.3-RELEASE_wasm --target MHKV
 `Scripts/test-wasm.sh swift-6.3.3-RELEASE_wasm` runs the tests under
 [Wasmtime](https://wasmtime.dev). Tests that need a file lock or another thread are skipped.
 
+### Embedded Swift
+
+The core, the C interface, and most of the Swift API also build with
+[Embedded Swift](https://docs.swift.org/embedded/documentation/embedded), for a smaller module: the
+program in [`SmokeTests`](SmokeTests) is 660 KB, and 7.0 MB in regular Swift. It needs Swift 6.3.2
+or later, WASI, and the package without its traits:
+
+```swift
+dependencies: [.package(url: "https://github.com/mhayes853/mhkv", branch: "main", traits: [])],
+targets: [
+  .executableTarget(
+    name: "App",
+    dependencies: [.product(name: "MHKV", package: "mhkv")],
+    swiftSettings: [.enableExperimentalFeature("Embedded")],
+    linkerSettings: [.linkedLibrary("swiftUnicodeDataTables")]
+  )
+]
+```
+
+```sh
+swift build --swift-sdk swift-6.3.2-RELEASE_wasm-embedded
+```
+
+The library compares and hashes strings, which needs the Unicode tables that the target links.
+
+Embedded Swift leaves out what it has no support for:
+
+| Left out | Instead |
+| --- | --- |
+| `Codable` values, and the coded keys | A type of your own that is a `MMKVValue` |
+| `values(for:)` and `changes`, the async sequences | `subscribe(_:)` and its variants |
+| `set`, `values(forKeys:)`, and `subscribe` over several typed keys | `withExclusiveLock(_:)`, and a dictionary for keys of one type |
+| Observation of `isSuspended` | |
+
+`Scripts/test-embedded-wasm.sh swift-6.3.2-RELEASE_wasm-embedded` builds and runs
+[`SmokeTests`](SmokeTests), which is how this is tested. The library's own tests need more of Swift
+than Embedded Swift has.
+
 ## Platforms
 
 | Platform | Status |
@@ -1356,6 +1394,7 @@ swift build --swift-sdk swift-6.3.3-RELEASE_wasm --target MHKV
 | Android (arm64, x86_64) | Built |
 | Linux | Expected to work, not yet built or tested |
 | WebAssembly (WASI) | Built and tested, under Wasmtime and in Chromium |
+| WebAssembly (WASI) with Embedded Swift | Built, and smoke tested under Wasmtime |
 
 ## Known gaps
 

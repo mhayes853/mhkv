@@ -110,44 +110,47 @@ extension MMKVStore {
   }
 }
 
-// MARK: - Batches
+// Embedded Swift cannot specialize a function over a parameter pack.
+#if !hasFeature(Embedded)
+  // MARK: - Batches
 
-extension MMKVStore {
-  /// Reads the values of several keys at once, reading each key's default when the store has
-  /// no value for it.
-  ///
-  /// ```swift
-  /// let (volume, theme) = store.values(forKeys: .volume, .theme)  // (Double, String)
-  /// ```
-  ///
-  /// The store is locked once for the whole read, so the values are those the keys held at
-  /// one moment.
-  public func values<each V>(forKeys keys: repeat DefaultedKey<each V>) -> (repeat each V) {
-    self.withExclusiveLock { store in
-      (repeat store.value(for: each keys))
+  extension MMKVStore {
+    /// Reads the values of several keys at once, reading each key's default when the store has
+    /// no value for it.
+    ///
+    /// ```swift
+    /// let (volume, theme) = store.values(forKeys: .volume, .theme)  // (Double, String)
+    /// ```
+    ///
+    /// The store is locked once for the whole read, so the values are those the keys held at
+    /// one moment.
+    public func values<each V>(forKeys keys: repeat DefaultedKey<each V>) -> (repeat each V) {
+      self.withExclusiveLock { store in
+        (repeat store.value(for: each keys))
+      }
+    }
+
+    /// Stores several values, each under its key, replacing any existing values, all at once.
+    ///
+    /// ```swift
+    /// store.set((.volume, 0.8), (.theme, "dark"))
+    /// ```
+    ///
+    /// The store is locked once for the whole write, and listeners are told about each key
+    /// after every value has been written. A value is stored even when it equals its key's
+    /// default.
+    ///
+    /// - Parameters:
+    ///   - values: Each key with the value to store under it.
+    ///   - expiry: How long to keep the values. See ``set(_:forKey:expiry:)``.
+    /// - Returns: Whether every value was stored. A value that cannot be stored does not stop
+    ///   the others from being stored.
+    @discardableResult
+    public func set<each V>(
+      _ values: repeat (DefaultedKey<each V>, each V),
+      expiry: MMKVExpiry? = nil
+    ) -> Bool {
+      self.set(repeat ((each values).0.key, (each values).1), expiry: expiry)
     }
   }
-
-  /// Stores several values, each under its key, replacing any existing values, all at once.
-  ///
-  /// ```swift
-  /// store.set((.volume, 0.8), (.theme, "dark"))
-  /// ```
-  ///
-  /// The store is locked once for the whole write, and listeners are told about each key
-  /// after every value has been written. A value is stored even when it equals its key's
-  /// default.
-  ///
-  /// - Parameters:
-  ///   - values: Each key with the value to store under it.
-  ///   - expiry: How long to keep the values. See ``set(_:forKey:expiry:)``.
-  /// - Returns: Whether every value was stored. A value that cannot be stored does not stop
-  ///   the others from being stored.
-  @discardableResult
-  public func set<each V>(
-    _ values: repeat (DefaultedKey<each V>, each V),
-    expiry: MMKVExpiry? = nil
-  ) -> Bool {
-    self.set(repeat ((each values).0.key, (each values).1), expiry: expiry)
-  }
-}
+#endif
