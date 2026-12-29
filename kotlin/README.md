@@ -78,11 +78,11 @@ library for macOS.
 
 On Linux, a program needs glibc, and on the JVM also `libstdc++`, which most machines have.
 
-On the JVM, the jar holds two shared libraries, which are copied into the system's temporary
-directory and loaded from there when the package is first used. For a program that may not run files
-from that directory, unpack them and name the directory they are in with the system property
-`mhkv.library.path`. Java 24 and later print a warning when a library is loaded this way, unless the
-program is started with `--enable-native-access=ALL-UNNAMED`.
+On the JVM, the jar of `mhkv-jni`, which `mhkv` brings with it, holds two shared libraries. They are
+copied into the system's temporary directory and loaded from there when the package is first used.
+For a program that may not run files from that directory, unpack them and name the directory they
+are in with the system property `mhkv.library.path`. Java 24 and later print a warning when a
+library is loaded this way, unless the program is started with `--enable-native-access=ALL-UNNAMED`.
 
 ## Opening a store
 
@@ -391,9 +391,14 @@ on each of them.
 | --- | --- |
 | `mhkv/src/commonMain/kotlin/raw` | The raw layer: each function of `mhkv.h`, under its own name |
 | `mhkv/src/commonMain/kotlin` | The API, which only uses the raw layer |
-| `mhkv/src/jvmMain` | The raw layer over JNI |
+| `mhkv/src/jvmMain` | The raw layer over `mhkv-jni` |
 | `mhkv/src/nativeMain` | The raw layer over cinterop |
+| `mhkv-jni` | The functions of `mhkv.h` in Java, over JNI |
 | `mhkv-coroutines`, `mhkv-serialization` | The optional modules |
+| `buildSrc` | What the builds of the modules share, such as building the store |
+
+`mhkv-jni` holds nothing of Kotlin's, so that a binding for Java can be written against it too. It is
+published because `mhkv` needs it on the JVM, and is not meant to be used directly.
 
 A test fails when `mhkv.h` gains a function, constant or status that the raw layer lacks. `-PtestJava=11`
 runs the JVM tests on another version of Java. The tests that share stores with Swift do nothing
