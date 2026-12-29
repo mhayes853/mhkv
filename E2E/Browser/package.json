@@ -1,0 +1,35 @@
+{
+  "name": "web-mhkv-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "effect": "^4.2.2",
+    "jotai": "^3.1.1",
+    "mhkv-core": "file:../../typescript/packages/mhkv-core",
+    "mhkv-e2e-checks": "file:../Support/Checks",
+    "mhkv-effect": "file:../../typescript/packages/mhkv-effect",
+    "mhkv-jotai": "file:../../typescript/packages/mhkv-jotai",
+    "mhkv-schema": "file:../../typescript/packages/mhkv-schema",
+    "mhkv-valibot": "file:../../typescript/packages/mhkv-valibot",
+    "mhkv-zod": "file:../../typescript/packages/mhkv-zod",
+    "mhkv-zustand": "file:../../typescript/packages/mhkv-zustand",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "valibot": "^1.6.0",
+    "web-mhkv": "file:../../typescript/packages/web-mhkv",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/react": "~19.3.0",
+    "@types/react-dom": "~19.3.0",
+    "typescript": "~5.8.3",
+    "vite": "^8.0.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "playwright test"
+  }
+}

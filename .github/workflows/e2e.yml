@@ -1,7 +1,7 @@
 name: E2E
 
-# Runs the two Expo apps in E2E on a simulator and an emulator. They take long to build, so a pull
-# request only runs them when it changes something they contain. The durability suite needs no app,
+# Runs the two Expo apps in E2E on a simulator and an emulator, and the browser app in browsers. They
+# take long to build, so a pull request only runs them when it changes something they contain. The durability suite needs no app,
 # and is in ci.yml.
 on:
   push:
@@ -11,7 +11,9 @@ on:
       - .github/workflows/e2e.yml
       - Package.swift
       - swift/Sources/**
+      - swift/Wasm/**
       - Scripts/build-android-swift.sh
+      - Scripts/build-c-library.sh
       - E2E/**
       - "!E2E/Durability/**"
       - typescript/package.json
@@ -75,6 +77,59 @@ jobs:
           name: xcodebuild-${{ matrix.app }}
           path: E2E/${{ matrix.app }}/ios/build.log
           if-no-files-found: ignore
+
+  browser:
+    name: Browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The oldest compiler that Embedded Swift is supported with.
+    container: swift:6.3.2-noble
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            E2E/Browser/package-lock.json
+            typescript/package-lock.json
+
+      - name: Install the Swift SDK for WebAssembly
+        run: |
+          swift sdk install \
+            "https://download.swift.org/swift-6.3.2-release/wasm-sdk/swift-6.3.2-RELEASE/swift-6.3.2-RELEASE_wasm.artifactbundle.tar.gz" \
+            --checksum a61f0584c93283589f8b2f42db05c1f9a182b506c2957271402992655591dd7c
+
+      # The app links the packages, and imports what they build.
+      - name: Build the TypeScript packages
+        working-directory: typescript
+        run: |
+          npm ci
+          npm run build:wasm
+          npx tsc --build
+
+      - name: Install dependencies
+        working-directory: E2E/Browser
+        run: npm ci
+
+      - name: Typecheck
+        working-directory: E2E/Browser
+        run: npm run typecheck
+
+      # Firefox does not start when another user owns the home directory, as one does in a container.
+      # Playwright also keeps its browsers there, so both steps need the same one.
+      - name: Install the browsers
+        working-directory: E2E/Browser
+        run: npx playwright install --with-deps chromium firefox webkit
+        env:
+          HOME: /root
+
+      - name: Run the app
+        working-directory: E2E/Browser
+        run: npm test
+        env:
+          HOME: /root
 
   android:
     name: ${{ matrix.app }} (Android)
