@@ -253,8 +253,11 @@ in an exclusive lock.
 ### Directories, backups, maintenance, logging & integrity failures
 - `directory(path)` exposes `containsStore`, `isStoreValid`, `removeStore`, `removeAllStores`,
   `backUpStore`, `backUpAllStores`, `restoreStore`, and `restoreAllStores`.
-- `store.byteSize`, `store.usedByteSize`, `store.trim()`, `store.releaseMemory()`, `store.sync()`,
-  `store.rekey()`, `store.disableExpiry()`, `store.backUp()`, and `store.restore()`.
+- `store.byteSize`, `store.usedByteSize`, `store.trim()`, `store.releaseMemory()`, `store.rekey()`,
+  `store.disableExpiry()`, `store.backUp()`, and `store.restore()`.
+- `store.sync()`, which `SyncableMMKVStore` adds to `MMKVStore`. Node and React Native open such
+  stores. A backend that cannot write to disk while the caller waits does not, so there `sync()` does
+  not compile. Code for any backend takes an `MMKVStore`, and a `MHKVClient<MMKVStore>`.
 - `log.minimumLevel`, `log.setHandler(fn | null)`, and `subscribeToIntegrityFailures(fn)`.
 
 ### Threads & callbacks

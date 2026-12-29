@@ -45,9 +45,9 @@ export type Present<T, HasDefault extends boolean> = [HasDefault] extends [true]
  * A store whose operations are effects. A missing key is an `Option`, unless the key has a default,
  * and a write that the store turns away fails.
  */
-export interface EffectStore extends Observations {
+export interface EffectStore<Store extends MMKVStore = MMKVStore> extends Observations {
   /** The store itself, for what has no effect of its own here. */
-  readonly store: MMKVStore;
+  readonly store: Store;
 
   get<T, Coded extends boolean>(key: MMKVKey<T, true, Coded>): Effect.Effect<T, CodingFailure<Coded>>;
   get<T, Coded extends boolean>(
@@ -78,7 +78,7 @@ export interface EffectStore extends Observations {
    * Runs `body` while no other thread or process can write. It is a plain function, since the lock
    * belongs to a thread, and what it throws is a defect.
    */
-  withExclusiveLock<A>(body: (store: MMKVStore) => A): Effect.Effect<A, LockUnavailable>;
+  withExclusiveLock<A>(body: (store: Store) => A): Effect.Effect<A, LockUnavailable>;
 
   /** The changes made from when the stream starts until the store is closed. */
   readonly changes: Stream.Stream<ChangeBatch>;
@@ -98,7 +98,7 @@ export interface EffectStore extends Observations {
 type AnyKey = MMKVKey<any, boolean, boolean>;
 
 /** Gives an open store the operations of `EffectStore`. Closing it is left to its owner. */
-export function fromStore(store: MMKVStore): EffectStore {
+export function fromStore<Store extends MMKVStore>(store: Store): EffectStore<Store> {
   const operations = {
     ...observations(store),
     store,
@@ -116,7 +116,7 @@ export function fromStore(store: MMKVStore): EffectStore {
       ),
     has: (key: string | AnyKey) => Effect.sync(() => store.contains(key)),
     remove: (key: string | AnyKey) => Effect.sync(() => store.remove(key)),
-    withExclusiveLock: (body: (store: MMKVStore) => unknown) =>
+    withExclusiveLock: (body: (store: Store) => unknown) =>
       Effect.suspend(() => fromLock(store.withExclusiveLock<unknown>(body))),
     changes: Stream.orDie(Stream.fromAsyncIterable(store.changes(), (error) => error)),
     values: (key: AnyKey) =>
@@ -125,7 +125,7 @@ export function fromStore(store: MMKVStore): EffectStore {
         (value) => present(key, value),
       ),
   };
-  return operations as unknown as EffectStore;
+  return operations as unknown as EffectStore<Store>;
 }
 
 /**
@@ -138,10 +138,10 @@ export function fromStore(store: MMKVStore): EffectStore {
  * const PreferencesLive = Layer.effect(Preferences, open(mhkv, { directory, mode }));
  * ```
  */
-export function open(
-  client: Pick<MHKVClient, 'open'>,
+export function open<Store extends MMKVStore>(
+  client: Pick<MHKVClient<Store>, 'open'>,
   options: OpenOptions,
-): Effect.Effect<EffectStore, OpenError, Scope.Scope> {
+): Effect.Effect<EffectStore<Store>, OpenError, Scope.Scope> {
   const acquire = Effect.try({
     try: () => client.open(options),
     catch(error) {

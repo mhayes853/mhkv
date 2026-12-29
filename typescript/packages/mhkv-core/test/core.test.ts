@@ -7,6 +7,7 @@ import {
   createValueKey,
   Expiry,
   Key,
+  MMKVStore,
   Mode,
   MHKV_ABI_VERSION,
   SchemaValidationError,
@@ -539,6 +540,16 @@ test('externalChanges and compaction reach the configuration', () => {
   expect(callsFor({ compaction: 'on-demand' })).toStrictEqual([]);
   expect(callsFor({ compaction: 'opportunistic' })).toStrictEqual(['compact 0.5']);
   expect(callsFor({ compaction: { opportunisticAfterMs: 20 } })).toStrictEqual(['compact 0.02']);
+});
+
+test('a backend that cannot sync opens stores without sync()', () => {
+  const client = createMHKV(rawWith({}), { storeClass: MMKVStore });
+  using store = client.openTemporary();
+  expect(store).toBeInstanceOf(MMKVStore);
+  expect('sync' in store).toBe(false);
+  using syncable = createMHKV(rawWith({})).openTemporary();
+  expect(syncable).toBeInstanceOf(MMKVStore);
+  expect('sync' in syncable).toBe(true);
 });
 
 test('sync() and integrity failures report what other tests cannot cause', () => {

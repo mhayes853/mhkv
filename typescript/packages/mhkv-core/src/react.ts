@@ -2,14 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'r
 import type { MMKVConfiguration, MHKVClient } from './client.js';
 import { KEY_FIELDS, type MMKVKey } from './keys.js';
 import type { MMKVStore } from './store.js';
+import type { SyncableMMKVStore } from './syncable-store.js';
 
 export type ValueHookResult<T> = readonly [
   value: T,
   setValue: (value: T | undefined) => void,
 ];
 
-export interface MMKVReactHooks {
-  useMMKV(configuration?: MMKVConfiguration): MMKVStore;
+export interface MMKVReactHooks<Store extends MMKVStore = SyncableMMKVStore> {
+  useMMKV(configuration?: MMKVConfiguration): Store;
   useMMKVString(key: string, instance?: MMKVStore): ValueHookResult<string | undefined>;
   useMMKVNumber(key: string, instance?: MMKVStore): ValueHookResult<number | undefined>;
   useMMKVBoolean(key: string, instance?: MMKVStore): ValueHookResult<boolean | undefined>;
@@ -55,16 +56,20 @@ const JSON_VALUE: ValueAccess<any> = {
  * Creates React hooks backed by `useSyncExternalStore` for a `MHKVClient`.
  * Compatible with `react-native-mmkv` v4 hooks plus typed-key `useMMKVKey`.
  */
-export function createReactHooks(client: MHKVClient): MMKVReactHooks {
-  let defaultStore: MMKVStore | null = null;
+export function createReactHooks<Store extends MMKVStore>(
+  client: MHKVClient<Store>,
+): MMKVReactHooks<Store> {
+  let defaultStore: Store | null = null;
 
-  const resolveStore = (instance: MMKVStore | undefined): MMKVStore => {
-    if (instance !== undefined) return instance;
+  const resolveDefaultStore = (): Store => {
     if (defaultStore === null || defaultStore.isClosed) {
       defaultStore = client.createMMKV();
     }
     return defaultStore;
   };
+
+  const resolveStore = (instance: MMKVStore | undefined): MMKVStore =>
+    instance ?? resolveDefaultStore();
 
   function useCachedSnapshot<T>(
     store: MMKVStore,
@@ -129,14 +134,14 @@ export function createReactHooks(client: MHKVClient): MMKVReactHooks {
     return [value, setValue];
   }
 
-  function useMMKV(configuration?: MMKVConfiguration): MMKVStore {
+  function useMMKV(configuration?: MMKVConfiguration): Store {
     const id = configuration?.id;
     const path = configuration?.path;
     const encryptionKey = configuration?.encryptionKey;
     const mode = configuration?.mode;
     const readOnly = configuration?.readOnly;
     return useMemo(
-      () => (configuration === undefined ? resolveStore(undefined) : client.createMMKV(configuration)),
+      () => (configuration === undefined ? resolveDefaultStore() : client.createMMKV(configuration)),
       // eslint-disable-next-line react-hooks/exhaustive-deps
       [id, path, encryptionKey, mode, readOnly],
     );

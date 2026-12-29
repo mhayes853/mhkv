@@ -1,5 +1,13 @@
 // Compiled with the tests and never run, since what matters is what the compiler accepts.
-import { Key, type MMKVKey, type MMKVStore } from '../src/index.js';
+import {
+  createMHKV,
+  Key,
+  type MHKVClient,
+  type MHKVRaw,
+  type MMKVKey,
+  MMKVStore,
+} from '../src/index.js';
+import { createReactHooks } from '../src/react.js';
 
 /** What an updater returns can have literals, and has to be of the key's type. */
 export function updateLiterals(store: MMKVStore): void {
@@ -33,3 +41,21 @@ export function updateLiterals(store: MMKVStore): void {
 
 export const updateGeneric = <T>(store: MMKVStore, key: MMKVKey<T, true>, value: T): boolean =>
   store.update(key, () => value);
+
+/** Every way to get a store says whether it has `sync()`, and code for any backend takes both. */
+export function syncWhereItExists(raw: MHKVRaw, forAny: (client: MHKVClient<MMKVStore>) => void): void {
+  const syncable = createMHKV(raw, { defaultDirectory: () => '/' });
+  syncable.createMMKV().sync();
+  syncable.openTemporary().withExclusiveLock((store) => store.sync());
+  createReactHooks(syncable).useMMKV().sync();
+  forAny(syncable);
+
+  const other = createMHKV(raw, { storeClass: MMKVStore });
+  // @ts-expect-error The backend cannot sync.
+  other.createMMKV().sync();
+  // @ts-expect-error The same store as outside of the block.
+  other.openTemporary().withExclusiveLock((store) => store.sync());
+  // @ts-expect-error The hook gives the stores of its backend.
+  createReactHooks(other).useMMKV().sync();
+  forAny(other);
+}
