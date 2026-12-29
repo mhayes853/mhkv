@@ -2,7 +2,7 @@
 object Host {
   val isMac: Boolean = System.getProperty("os.name").startsWith("Mac")
 
-  /** The operating system and the processor, in the names that `NativeLibraries.kt` gives them. */
+  /** The operating system and the processor, in the names that `NativeLibraries.java` gives them. */
   val platform: String = run {
     val system = if (isMac) "macos" else "linux"
     val processor = if (System.getProperty("os.arch") in listOf("aarch64", "arm64")) "arm64" else "x64"

@@ -34,6 +34,11 @@ subprojects {
     }
   }
 
+  tasks.withType<JavaCompile>().configureEach {
+    options.release.set(11)
+    options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
+  }
+
   // `-PtestJava=11` runs the tests on another version of Java than the one that builds.
   providers.gradleProperty("testJava").orNull?.let { version ->
     tasks.withType<Test>().configureEach {
