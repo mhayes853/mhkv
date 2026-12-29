@@ -45,10 +45,8 @@ subprojects {
   // `-PtestJava=11` runs the tests on another version of Java than the one that builds.
   providers.gradleProperty("testJava").orNull?.let { version ->
     tasks.withType<Test>().configureEach {
-      val toolchains = project.extensions.getByType<JavaToolchainService>()
-      javaLauncher.set(
-        toolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(version)) }
-      )
+      val toolchains = project.the<JavaToolchainService>()
+      javaLauncher = toolchains.launcherFor { languageVersion = JavaLanguageVersion.of(version) }
     }
   }
 }

@@ -198,15 +198,11 @@ jobs:
           ../Scripts/test-binding-interop.sh written-by-kotlin-jvm,written-by-kotlin-native \
             ./gradlew check publishToMavenLocal --continue
 
-      - name: Gather the libraries for the job without Swift
-        run: |
-          mkdir store
-          cp kotlin/mhkv/build/store/*/libmhkv.* store
-
+      # For the job without Swift.
       - uses: actions/upload-artifact@v4
         with:
           name: kotlin-store-linux
-          path: store
+          path: kotlin/mhkv/build/store
           if-no-files-found: error
 
   # The same library on a machine that has never had Swift on it, which is what a user has, and on

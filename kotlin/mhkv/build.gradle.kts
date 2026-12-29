@@ -8,114 +8,64 @@ val hostPlatform = rootProject.extra["hostPlatform"] as String
 val isMac = hostPlatform.startsWith("macos")
 val libraryExtension = if (isMac) "dylib" else "so"
 val compiler = providers.environmentVariable("CC").getOrElse("cc")
-
-// The store
-//
-// Every binding ships the library that `Scripts/build-c-library.sh` builds. Setting `MHKV_LIB_DIR`
-// to a directory that holds both libraries builds without Swift.
-
 val repository = rootDir.parentFile
-val prebuiltLibraries = providers.environmentVariable("MHKV_LIB_DIR").orNull?.let(::File)
 val header = repository.resolve("swift/Sources/CMHKV/include/mhkv.h")
-// They are in directories of their own, because one task may not read a directory that another writes.
-val staticStoreDirectory = layout.buildDirectory.dir("store/static")
-val sharedStoreDirectory = layout.buildDirectory.dir("store/shared")
 
-fun registerStoreLibrary(
-  name: String, directory: Provider<Directory>, fileName: String, vararg options: String
-) =
-  if (prebuiltLibraries != null) {
-    tasks.register<Copy>(name) {
-      from(prebuiltLibraries) { include(fileName) }
-      into(directory)
-    }
-  } else {
-    tasks.register<Exec>(name) {
-      inputs.dir(repository.resolve("swift/Sources"))
-      inputs.files(
-        repository.resolve("Package.swift"), repository.resolve("Scripts/build-c-library.sh")
-      )
-      outputs.dir(directory)
-      commandLine(
-        repository.resolve("Scripts/build-c-library.sh").path,
-        *options, "--output", directory.get().asFile.path
-      )
-    }
+// The store, as a shared and as a static library. Every binding ships what this script builds.
+// Setting `MHKV_LIB_DIR` to a directory that holds both builds without Swift.
+val prebuiltStore = providers.environmentVariable("MHKV_LIB_DIR").orNull
+val storeDirectory = file(prebuiltStore ?: layout.buildDirectory.dir("store"))
+val store = if (prebuiltStore != null) files(storeDirectory) else files(
+  tasks.register<Exec>("buildStore") {
+    val script = repository.resolve("Scripts/build-c-library.sh")
+    inputs.files(script, repository.resolve("Package.swift"), repository.resolve("swift/Sources"))
+    outputs.dir(storeDirectory)
+    val build = "'$script' --output '$storeDirectory'"
+    commandLine("sh", "-ec", "$build; $build --static")
   }
-
-val buildStaticStore =
-  registerStoreLibrary("buildStaticStore", staticStoreDirectory, "libmhkv.a", "--static")
-val buildSharedStore =
-  registerStoreLibrary("buildSharedStore", sharedStoreDirectory, "libmhkv.$libraryExtension")
-// Both run `swift build` in the same directory.
-buildSharedStore { mustRunAfter(buildStaticStore) }
+)
 
 // Kotlin/Native
 
-val compatibilityLibrary = layout.buildDirectory.file("compatibility/libmhkv_compatibility.a")
+val compatibilityLibrary = file(layout.buildDirectory.file("compatibility/libcompatibility.a"))
 
 val buildCompatibility = tasks.register<Exec>("buildCompatibility") {
-  description = "Builds what the static library needs that Kotlin/Native does not link."
+  description = "Builds what the static library needs on Linux that Kotlin/Native does not link."
   val source = file("src/nativeMain/c/compatibility.c")
-  val library = compatibilityLibrary.get().asFile
-  val objectFile = library.resolveSibling("compatibility.o")
   inputs.file(source)
-  outputs.file(library)
-  commandLine(
-    "sh", "-ec", "\"$1\" -std=c11 -O2 -fPIC -c \"$2\" -o \"$3\" && ar rcs \"$4\" \"$3\"",
-    "sh", compiler, source.path, objectFile.path, library.path
-  )
+  outputs.file(compatibilityLibrary)
+  val objectFile = "$compatibilityLibrary.o"
+  val compile = "'$compiler' -std=c11 -O2 -fPIC -c '$source' -o '$objectFile'"
+  commandLine("sh", "-ec", "$compile; ar rcs '$compatibilityLibrary' '$objectFile'")
 }
 
-// What the klib holds, by the task that builds each. The host's target is the only native one, so
-// these are the libraries of its system.
-val staticLibraries = buildMap {
-  put(buildStaticStore, staticStoreDirectory.get().file("libmhkv.a").asFile)
-  if (!isMac) put(buildCompatibility, compatibilityLibrary.get().asFile)
-}
-
-val definition = layout.buildDirectory.file("cinterop/mhkv.def")
-
-val writeDefinition = tasks.register("writeDefinition") {
+val writeDefinition = tasks.register<WriteProperties>("writeDefinition") {
   description = "Writes the definition file that cinterop reads the header with."
-  val definitionFile = definition
-  val headerFile = header
-  val names = staticLibraries.values.joinToString(" ") { it.name }
-  val directories = staticLibraries.values.joinToString(" ") { it.parent }
-  inputs.file(headerFile)
-  inputs.property("names", names)
-  inputs.property("directories", directories)
-  outputs.file(definitionFile)
-  doLast {
-    // Cinterop passes a `const char *` as a `String`, unless it is told not to by name. The raw
-    // layer passes the bytes that the header asks for.
-    val functions =
-      Regex("""\b(mhkv_\w+)\(""").findAll(headerFile.readText()).map { it.groupValues[1] }.toSortedSet()
-    definitionFile.get().asFile.writeText(
-      """
-      headers = mhkv.h
-      headerFilter = mhkv.h
-      noStringConversion = ${functions.joinToString(" ")}
-      staticLibraries = $names
-      libraryPaths = $directories
-      linkerOpts.osx = -L/usr/lib/swift
-      """.trimIndent() + "\n"
-    )
-  }
+  destinationFile.set(layout.buildDirectory.file("cinterop/mhkv.def"))
+  property("headers", "mhkv.h")
+  property("headerFilter", "mhkv.h")
+  // Cinterop passes a `const char *` as a `String`, unless it is told not to by name. The raw layer
+  // passes the bytes that the header asks for.
+  val functions = Regex("""\bmhkv_\w+(?=\()""").findAll(header.readText()).map { it.value }.toSet()
+  property("noStringConversion", functions.joinToString(" "))
+  property("staticLibraries.osx", "libmhkv.a")
+  property("staticLibraries.linux", "libmhkv.a ${compatibilityLibrary.name}")
+  property("libraryPaths", "$storeDirectory ${compatibilityLibrary.parent}")
+  property("linkerOpts.osx", "-L/usr/lib/swift")
 }
 
-fun KotlinNativeTarget.linkStore() {
+kotlin.targets.withType<KotlinNativeTarget>().all {
   compilations["test"].cinterops.create("environment") {
     definitionFile.set(file("src/nativeTest/cinterop/environment.def"))
   }
   compilations["main"].cinterops.create("mhkv") {
-    definitionFile.set(definition)
+    definitionFile.set(writeDefinition.flatMap { it.destinationFile })
     packageName = "cmhkv"
     includeDirs(header.parentFile)
+    // Cinterop does not track what a definition names.
     tasks.named(interopProcessingTaskName) {
-      dependsOn(writeDefinition)
-      // Cinterop does not track what a definition names.
-      inputs.files(staticLibraries.keys)
+      inputs.files(store)
+      if (!isMac) inputs.files(buildCompatibility)
     }
   }
 }
@@ -128,34 +78,26 @@ val buildJniLibrary = tasks.register<Exec>("buildJniLibrary") {
   description = "Builds the library that joins the store to the JVM."
   val source = file("src/jvmMain/c/jni.c")
   val javaHome = File(System.getProperty("java.home"))
-  inputs.files(source, header)
-  inputs.files(buildSharedStore)
+  // The `rpath` has it find the store beside it.
+  val systemOptions = if (isMac) listOf(
+    "-I$javaHome/include/darwin", "-mmacosx-version-min=13.0",
+    "-Wl,-rpath,@loader_path", "-Wl,-install_name,@rpath/libmhkv_jni.dylib"
+  ) else listOf("-I$javaHome/include/linux", "-Wl,-rpath,\$ORIGIN", "-Wl,--no-undefined")
+  inputs.files(source, header, store)
   outputs.file(jniLibrary)
   commandLine(
     listOf(
-      compiler, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC",
-      "-fvisibility=hidden", "-shared", source.path,
-      "-I$javaHome/include", "-I$javaHome/include/${if (isMac) "darwin" else "linux"}",
-      "-I${header.parent}", "-L${sharedStoreDirectory.get().asFile}", "-lmhkv", "-lpthread",
-      "-o", jniLibrary.get().asFile.path
-    ) +
-      // Finds the store beside it.
-      if (isMac) {
-        listOf("-Wl,-rpath,@loader_path", "-Wl,-install_name,@rpath/libmhkv_jni.dylib", "-mmacosx-version-min=13.0")
-      } else {
-        listOf("-Wl,-rpath,\$ORIGIN", "-Wl,--no-undefined")
-      }
+      compiler, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC", "-fvisibility=hidden",
+      "-shared", source.path, "-I$javaHome/include", "-I${header.parent}",
+      "-L$storeDirectory", "-lmhkv", "-lpthread", "-o", jniLibrary.get().asFile.path
+    ) + systemOptions
   )
-}
-
-kotlin {
-  targets.withType<KotlinNativeTarget>().all { linkStore() }
 }
 
 tasks.named<ProcessResources>("jvmProcessResources") {
   into("io/github/mhayes853/mhkv/native/$hostPlatform") {
     from(buildJniLibrary)
-    from(buildSharedStore) { include("*.$libraryExtension") }
+    from(store) { include("*.$libraryExtension") }
   }
 }
 
