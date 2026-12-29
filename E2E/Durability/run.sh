@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 ci=(
-  overwrite lost-append release-sync stale-journal
+  overwrite lost-append release-sync stale-journal expiry
   CrashRecovery/{rewrite,compact-on-write,interrupted-recovery,partial-rewrite}
   CrashRecovery/{kill-after-sync,kill-after-overwrite,kill-after-remove,kill-after-clear,kill-during-lock}
   Chaos/{persistence,counters,transfers}

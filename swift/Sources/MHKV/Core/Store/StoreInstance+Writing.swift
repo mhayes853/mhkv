@@ -1,12 +1,4 @@
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#endif
+import _MHKVLibC
 
 // Writing records, growing and compacting the file, and keeping the metadata in step, from
 // MMKV_IO.cpp.
@@ -136,12 +128,12 @@ extension StoreState {
 
   /// The length of a value as written, or `nil` if it cannot be represented (`encodedValueLength`).
   static func encodedValueLength(_ dataLength: Int, isDataHolder: Bool) -> Int? {
-    guard dataLength <= Int(UInt32.max) else { return nil }
+    guard dataLength <= maximumDataSize else { return nil }
     var length = dataLength
     if isDataHolder {
       length += pbRawVarint32Size(UInt32(dataLength))
     }
-    return length <= Int(UInt32.max) ? length : nil
+    return length <= maximumDataSize ? length : nil
   }
 
   struct EncodedEntrySize {
@@ -173,7 +165,7 @@ extension StoreState {
       return nil
     }
     let totalSize = keyValueSize + valueLength
-    guard totalSize <= Int(UInt32.max) else { return nil }
+    guard totalSize <= maximumDataSize else { return nil }
     return EncodedEntrySize(
       keyValueSize: keyValueSize,
       valueLength: valueLength,
@@ -246,6 +238,8 @@ extension StoreState {
       )
     }
     self.crypter?.encrypt(pointer, pointer, count: entry.totalSize)
+    let recordStart = fixed32Size + outputState.position
+    self.file.didChange(recordStart..<recordStart + entry.totalSize)
     self.actualSize = offset + entry.totalSize
     self.didAppend = true
     self.updateCRCDigest(UnsafeRawBufferPointer(start: pointer, count: entry.totalSize))
@@ -287,7 +281,7 @@ extension StoreState {
 
   /// Whether a record of `size` is within the item size limit (`checkSizeLimit`).
   func checkSizeLimit(_ size: Int) -> Bool {
-    if self.itemSizeLimit != 0 && size > Int(self.itemSizeLimit) {
+    if self.itemSizeLimit != 0 && size > storedSize(self.itemSizeLimit) {
       Log.error(
         "[\(self.id)] itemSizeLimit \(self.itemSizeLimit): ignore value size \(size) too large"
       )
@@ -322,18 +316,17 @@ extension StoreState {
       }
     }
     guard self.checkFileValid(), self.checkWritable(), self.checkDecodable() else { return false }
-    let maximumActualSize = Int(UInt32.max)
-    if newSize > maximumActualSize {
+    if newSize > maximumDataSize {
       return false
     }
-    let exceedsActualSize = self.actualSize > maximumActualSize - newSize
+    let exceedsActualSize = self.actualSize > maximumDataSize - newSize
     let spaceLeft = self.output?.spaceLeft ?? 0
     if newSize >= spaceLeft || self.indexCount == 0 || exceedsActualSize {
       if self.enableKeyExpire {
         self.filterExpiredKeys()
       }
       let prepared = self.prepareEncode()
-      if prepared.totalSize > maximumActualSize - newSize {
+      if prepared.totalSize > maximumDataSize - newSize {
         Log.error(
           "[\(self.id)] reject write exceeding maximum actual size, compacted=\(prepared.totalSize), incoming=\(newSize)"
         )
@@ -430,7 +423,9 @@ extension StoreState {
   /// A denied extension can still compact in place. If remapping failed, the next
   /// operation must reload the store before using its index.
   private mutating func growForCompaction() -> Bool {
-    let target = min(self.file.size * 2, self.adaptiveGrowthLimit)
+    // Written so that doubling cannot overflow. The file is smaller than the limit.
+    let size = self.file.size
+    let target = size > self.adaptiveGrowthLimit / 2 ? self.adaptiveGrowthLimit : size * 2
     if self.file.truncate(to: target) { return true }
     self.file.cleanMayflyFD()
     if self.checkFileValid() { return true }
@@ -450,16 +445,21 @@ extension StoreState {
     encryption: WriteBackEncryption = .current,
     onlyWhileExpire: Bool = false
   ) -> Bool {
-    if self.hasFullWriteback || self.needLoadFromFile {
+    if self.needLoadFromFile {
       return true
     }
-    guard self.checkFileValid(), self.checkWritable(), self.checkDecodable() else { return false }
+    // Keys go on expiring after a rewrite, so look for them before trusting the last one. The C++
+    // core does not, and lists keys that expire after a rewrite until something is written.
     if self.enableKeyExpire {
       let expiredCount = self.filterExpiredKeys()
       if onlyWhileExpire && expiredCount == 0 {
         return true
       }
     }
+    if self.hasFullWriteback {
+      return true
+    }
+    guard self.checkFileValid(), self.checkWritable(), self.checkDecodable() else { return false }
     if self.indexCount == 0 {
       self.clearAll()
       return true
@@ -520,6 +520,7 @@ extension StoreState {
       // The store goes on appending to the stream the rewrite ended.
       self.crypter = encrypter
     }
+    self.file.didChange(fixed32Size..<fixed32Size + totalSize)
     self.actualSize = totalSize
     if journal != nil && !self.file.syncToDrive() {
       self.invalidateLoad()
@@ -669,16 +670,26 @@ extension StoreState {
       needsFullWrite = true
     }
     if needsFullWrite {
-      self.metaInfo.write(to: self.metaFile.memory!)
+      self.metaFile.updateMetaInfo(self.metaInfo.write)
     } else {
-      self.metaInfo.writeCRCAndActualSize(to: self.metaFile.memory!)
+      self.metaFile.updateMetaInfo(self.metaInfo.writeCRCAndActualSize)
     }
+    self.writeBackChanges()
+  }
+
+  /// Writes what changed in memory to the files, where they are not mapped.
+  ///
+  /// The data goes first, and the metadata only once the file has the data. A process that stops
+  /// in between leaves metadata that describes the records before the last one, which are intact.
+  mutating func writeBackChanges() {
+    if self.file.writeBack() { _ = self.metaFile.writeBack() }
   }
 
   /// Writes the size into the data file's header, where versions before 3 keep it.
   mutating func oldStyleWriteActualSize(_ size: Int) {
     self.actualSize = size
     self.file.memory!.storeBytes(of: UInt32(truncatingIfNeeded: size).littleEndian, as: UInt32.self)
+    self.file.didChange(0..<fixed32Size)
   }
 
   /// Computes the checksum of the whole data, then records it with the size.
@@ -732,7 +743,7 @@ extension StoreState {
     guard self.fullWriteback() else { return }
     let oldSize = self.file.size
     var fileSize = oldSize
-    while fileSize > (self.actualSize + fixed32Size) * 2 {
+    while fileSize / 2 > self.actualSize + fixed32Size {
       fileSize /= 2
     }
     fileSize = max(fileSize, self.expectedCapacity)

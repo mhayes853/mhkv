@@ -66,7 +66,9 @@ private func makeStrings(_ strings: UnsafePointer<CChar>?, _ size: Int) -> [Stri
 private func makeMode(_ mode: mhkv_mode) -> MMKVConfiguration.Mode? {
   switch mode {
   case MHKV_MODE_SINGLE_PROCESS: .singleProcess
-  case MHKV_MODE_MULTI_PROCESS: .multiProcess
+  #if !os(WASI)
+    case MHKV_MODE_MULTI_PROCESS: .multiProcess
+  #endif
   default: nil
   }
 }
@@ -340,20 +342,28 @@ public func mhkv_status_message(_ status: mhkv_status) -> UnsafePointer<CChar> {
 
 /// The object behind a `mhkv_configuration`.
 private final class Configuration {
+  enum Option {
+    case mode, encryption, compaction, recovery, fileProtection, defaultExpiry, externalChanges
+  }
+
   var value: MMKVConfiguration
 
   /// The options that were last set to a value this version does not know. The setters return
   /// nothing, so these are reported when a store is opened.
-  var unknownOptions = Set<PartialKeyPath<MMKVConfiguration>>()
+  var unknownOptions = Set<Option>()
 
   init(_ value: MMKVConfiguration) {
     self.value = value
   }
 
-  /// Sets `option`, or marks it as unknown if `value` is `nil`.
-  func set<V>(_ option: WritableKeyPath<MMKVConfiguration, V>, to value: V?) {
+  /// Sets `option` with `assign`, or marks it as unknown if `value` is `nil`.
+  func set<V>(
+    _ option: Option,
+    to value: V?,
+    assign: (inout MMKVConfiguration, V) -> Void
+  ) {
     if let value {
-      self.value[keyPath: option] = value
+      assign(&self.value, value)
       self.unknownOptions.remove(option)
     } else {
       self.unknownOptions.insert(option)
@@ -376,7 +386,7 @@ public func mhkv_configuration_create(
   let configuration = Configuration(
     MMKVConfiguration(directory: MMKVDirectory(directory), mode: .singleProcess)
   )
-  configuration.set(\.mode, to: makeMode(mode))
+  configuration.set(.mode, to: makeMode(mode)) { $0.mode = $1 }
   return OpaquePointer(retaining: configuration)
 }
 
@@ -426,7 +436,7 @@ public func mhkv_configuration_directory(
 
 @c @implementation
 public func mhkv_configuration_set_mode(_ configuration: OpaquePointer, _ mode: mhkv_mode) {
-  configuration.configuration.set(\.mode, to: makeMode(mode))
+  configuration.configuration.set(.mode, to: makeMode(mode)) { $0.mode = $1 }
 }
 
 @c @implementation
@@ -441,7 +451,9 @@ public func mhkv_configuration_set_encryption(
   _ key: UnsafeRawPointer?,
   _ keyCount: Int
 ) {
-  configuration.configuration.set(\.encryption, to: makeEncryption(encryption, key, keyCount))
+  configuration.configuration.set(.encryption, to: makeEncryption(encryption, key, keyCount)) {
+    $0.encryption = $1
+  }
 }
 
 @c @implementation
@@ -458,10 +470,10 @@ public func mhkv_configuration_set_opportunistic_compaction(
   _ idleSeconds: Double
 ) {
   configuration.configuration.set(
-    \.compaction,
+    .compaction,
     to: makeIntervalNanoseconds(idleSeconds)
       .map { .opportunistic(after: .nanoseconds(Int64($0))) }
-  )
+  ) { $0.compaction = $1 }
 }
 
 @c @implementation
@@ -469,7 +481,7 @@ public func mhkv_configuration_set_recovery(
   _ configuration: OpaquePointer,
   _ recovery: mhkv_recovery
 ) {
-  configuration.configuration.set(\.recovery, to: makeRecovery(recovery))
+  configuration.configuration.set(.recovery, to: makeRecovery(recovery)) { $0.recovery = $1 }
 }
 
 @c @implementation
@@ -477,7 +489,9 @@ public func mhkv_configuration_set_file_protection(
   _ configuration: OpaquePointer,
   _ protection: mhkv_file_protection
 ) {
-  configuration.configuration.set(\.fileProtection, to: makeFileProtection(protection))
+  configuration.configuration.set(.fileProtection, to: makeFileProtection(protection)) {
+    $0.fileProtection = $1
+  }
 }
 
 @c @implementation
@@ -502,7 +516,9 @@ public func mhkv_configuration_set_default_expiry(
   _ expiry: mhkv_expiry
 ) {
   // The store's default is not an expiry that a store can have for its default.
-  configuration.configuration.set(\.defaultExpiry, to: makeExpiry(expiry).flatMap { $0 })
+  configuration.configuration.set(.defaultExpiry, to: makeExpiry(expiry).flatMap { $0 }) {
+    $0.defaultExpiry = $1
+  }
 }
 
 @c @implementation
@@ -510,7 +526,9 @@ public func mhkv_configuration_set_external_changes(
   _ configuration: OpaquePointer,
   _ externalChanges: mhkv_external_changes
 ) {
-  configuration.configuration.set(\.externalChanges, to: makeExternalChanges(externalChanges))
+  configuration.configuration.set(.externalChanges, to: makeExternalChanges(externalChanges)) {
+    $0.externalChanges = $1
+  }
 }
 
 // MARK: - Stores

@@ -4,7 +4,7 @@
 > This README is currently slop.
 
 A Swift implementation of [MMKV](https://github.com/Tencent/MMKV), Tencent's memory-mapped
-key-value store, for native apps on Apple platforms and Android. It reads and writes the files
+key-value store, for native apps on Apple platforms and Android, and for WebAssembly. It reads and writes the files
 MMKV does, and shares them with MMKV the way MMKV's own processes share them.
 
 It exists for teams moving an app from React Native to native code. A store written by
@@ -683,7 +683,9 @@ try directory.restoreAllStores(from: backups)
   destination. This needs memory for one store's files at a time. Encrypted records keep their key.
 - For the first backup, the writer flushes the staged data and metadata before publishing the
   data filename with a hard link. An interrupted first copy without that name stays out of
-  directory listings and can be retried. The backup filesystem must support hard links.
+  directory listings and can be retried. Where hard links are refused, as they are to Android
+  apps, the writer renames the file instead. Another process must not create the same store in
+  the backup at that moment, because the rename would replace it.
 - Replacing a backup and restoring a store both use the rewrite journal. The writer saves the
   previous records before copying in place so other processes can keep their mappings.
   Each store has its own journal. A bulk operation can complete for only some stores.
@@ -859,8 +861,9 @@ Things to know while both sides are live:
 - Avoid expiring values on a shared store. The first write that expires changes the file's
   format, and react-native-mmkv has no option for it. `store.disableExpiry()` changes it back.
 
-The [`E2E`](E2E) directory holds an Expo app that links react-native-mmkv beside a native module
-built on this package, and checks on iOS and Android that both sides agree about the same files.
+[`E2E/MMKVInterop`](E2E/MMKVInterop) is an Expo app that links react-native-mmkv beside a native
+module built on this package, and checks on iOS and Android that both sides agree about the same
+files.
 
 ## App groups
 
@@ -1316,6 +1319,73 @@ The interface is written with `@c` and `@implementation`, so the compiler checks
 against the header. `Scripts/check-c-interface.sh` checks the other direction, that everything
 the header declares is implemented.
 
+## WebAssembly
+
+The package builds for WebAssembly with the
+[Swift SDKs for WASI](https://www.swift.org/documentation/articles/wasm-getting-started.html). The
+API is the same, and a store's files have the same format as everywhere else, except that they are
+a multiple of 64 KB rather than of the usual page size.
+
+```sh
+swift build --swift-sdk swift-6.3.3-RELEASE_wasm --target MHKV
+```
+
+- WASI cannot map a file into memory, so a store keeps a copy of its file in memory. Each write
+  goes to the file before the call returns, and writes only the bytes that changed: the data
+  first, then the metadata that describes it. A process that stops in between loses the last write
+  at most. As elsewhere, `sync()` is what makes a write survive a power loss.
+- `.multiProcess` is unavailable, because WASI has no file locks. Using it does not compile, and in
+  the C interface `mhkv_store_open` returns `MHKV_INVALID_ARGUMENT` for `MHKV_MODE_MULTI_PROCESS`.
+  Only one instance of a module may have a store open.
+- `.opportunistic` compaction needs a background thread. Without one, which is how the Swift SDK
+  builds, the store compacts when a write runs out of room, as `.onDemand` does.
+- Every call is synchronous, so the host's file system has to be as well. In a browser that means
+  a worker: see [`Examples/Browser`](Examples/Browser).
+- Every trait works. `Sharing` also needs `-Xcc -D_WASI_EMULATED_SIGNAL -Xcc
+  -D_WASI_EMULATED_MMAN` on the command line, for a dependency of swift-sharing that imports
+  Foundation's C headers.
+
+`Scripts/test-wasm.sh swift-6.3.3-RELEASE_wasm` runs the tests under
+[Wasmtime](https://wasmtime.dev). Tests that need a file lock or another thread are skipped.
+
+### Embedded Swift
+
+The core, the C interface, and most of the Swift API also build with
+[Embedded Swift](https://docs.swift.org/embedded/documentation/embedded), for a smaller module: the
+program in [`SmokeTests`](SmokeTests) is 660 KB, and 7.0 MB in regular Swift. It needs Swift 6.3.2
+or later, WASI, and the package without its traits:
+
+```swift
+dependencies: [.package(url: "https://github.com/mhayes853/mhkv", branch: "main", traits: [])],
+targets: [
+  .executableTarget(
+    name: "App",
+    dependencies: [.product(name: "MHKV", package: "mhkv")],
+    swiftSettings: [.enableExperimentalFeature("Embedded")],
+    linkerSettings: [.linkedLibrary("swiftUnicodeDataTables")]
+  )
+]
+```
+
+```sh
+swift build --swift-sdk swift-6.3.2-RELEASE_wasm-embedded
+```
+
+The library compares and hashes strings, which needs the Unicode tables that the target links.
+
+Embedded Swift leaves out what it has no support for:
+
+| Left out | Instead |
+| --- | --- |
+| `Codable` values, and the coded keys | A type of your own that is a `MMKVValue` |
+| `values(for:)` and `changes`, the async sequences | `subscribe(_:)` and its variants |
+| `set`, `values(forKeys:)`, and `subscribe` over several typed keys | `withExclusiveLock(_:)`, and a dictionary for keys of one type |
+| Observation of `isSuspended` | |
+
+`Scripts/test-embedded-wasm.sh swift-6.3.2-RELEASE_wasm-embedded` builds and runs
+[`SmokeTests`](SmokeTests), which is how this is tested. The library's own tests need more of Swift
+than Embedded Swift has.
+
 ## Platforms
 
 | Platform | Status |
@@ -1324,6 +1394,8 @@ the header declares is implemented.
 | iOS, tvOS, watchOS, visionOS devices | Built |
 | Android (arm64, x86_64) | Built |
 | Linux | Expected to work, not yet built or tested |
+| WebAssembly (WASI) | Built and tested, under Wasmtime and in Chromium |
+| WebAssembly (WASI) with Embedded Swift | Built, and smoke tested under Wasmtime |
 
 ## Known gaps
 

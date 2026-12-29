@@ -17,16 +17,11 @@ import Testing
 /// Automatic external-change detection (polling and cross-process notifications).
 @Suite
 struct MMKVStoreAutomaticExternalChangesTests {
-  /// Waits up to `timeout` until `condition` returns `true`.
-  private func waitUntil(
-    timeout: Duration = .seconds(3),
-    _ condition: @escaping @Sendable () -> Bool
-  ) async -> Bool {
-    let deadline = ContinuousClock.now + timeout
+  /// Waits until `condition` returns `true`, for as long as ``deadlockTimeout``.
+  private func waitUntil(_ condition: @escaping @Sendable () -> Bool) async -> Bool {
+    let deadline = DispatchTime.now() + deadlockTimeout
     while !condition() {
-      if ContinuousClock.now >= deadline {
-        return false
-      }
+      guard DispatchTime.now() < deadline else { return false }
       try? await Task.sleep(for: .milliseconds(5))
     }
     return true
@@ -455,7 +450,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
       }
 
       // Wait until the child process has opened the shared store.
-      let ready = await self.waitUntil(timeout: .seconds(10)) {
+      let ready = await self.waitUntil {
         FileManager.default.fileExists(atPath: readyPath) || !process.isRunning
       }
       if !ready || !FileManager.default.fileExists(atPath: readyPath) {
@@ -482,7 +477,7 @@ struct MMKVStoreAutomaticExternalChangesTests {
         }
         try #require(sent)
 
-        let delivered = await self.waitUntil(timeout: .seconds(5)) {
+        let delivered = await self.waitUntil {
           received.all.count > index
         }
         try #require(delivered, "Timed out waiting for external notification \(index)")

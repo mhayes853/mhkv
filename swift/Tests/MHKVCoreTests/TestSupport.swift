@@ -1,5 +1,7 @@
 import Foundation
 
+@testable import MHKV
+
 /// A directory that is unique to one test.
 func temporaryDirectory() -> String {
   let directory = FileManager.default.temporaryDirectory
@@ -7,6 +9,28 @@ func temporaryDirectory() -> String {
     .appendingPathComponent(UUID().uuidString)
   try! FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
   return directory.path
+}
+
+/// A store with the identifier "store" in `root`. Each call makes an instance of its own, as another
+/// process would, rather than sharing the one that is open.
+func makeStore(
+  root: String,
+  key: [UInt8]? = nil,
+  isAES256: Bool = false,
+  isMultiProcess: Bool = false,
+  fileSystem: FileSystem = .live
+) -> StoreInstance {
+  StoreInstance(
+    StoreConfiguration(
+      id: "store",
+      rootDirectory: root,
+      isMultiProcess: isMultiProcess,
+      encryptionKey: key,
+      isAES256: isAES256,
+      fileSystem: fileSystem
+    ),
+    root: root
+  )
 }
 
 func readFile(atPath path: String) throws -> [UInt8] {
@@ -19,15 +43,19 @@ func writeFile(_ bytes: [UInt8], atPath path: String) throws {
 
 /// Runs `body` on a new thread and waits for its result.
 func onAnotherThread<T: Sendable>(_ body: @escaping @Sendable () -> T) -> T {
-  let result = LockedValue<T?>(nil)
-  let done = DispatchSemaphore(value: 0)
-  Thread {
-    result.set(body())
-    done.signal()
-  }
-  .start()
-  done.wait()
-  return result.get()!
+  #if os(WASI)
+    fatalError("Mark the test as '.needsThreads'.")
+  #else
+    let result = LockedValue<T?>(nil)
+    let done = DispatchSemaphore(value: 0)
+    Thread {
+      result.set(body())
+      done.signal()
+    }
+    .start()
+    done.wait()
+    return result.get()!
+  #endif
 }
 
 /// A value that threads share under a lock.
@@ -62,5 +90,15 @@ struct SplitMix64: RandomNumberGenerator {
     z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
     z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
     return z ^ (z >> 31)
+  }
+}
+
+/// Runs `body` until it starts and ends within the same second. MMKV records an expiry in whole
+/// seconds, so a value that lasts one, the least it can, is then still there at the end.
+func withinOneSecond<T>(_ body: () throws -> T) rethrows -> T {
+  while true {
+    let start = time(nil)
+    let result = try body()
+    if time(nil) == start { return result }
   }
 }

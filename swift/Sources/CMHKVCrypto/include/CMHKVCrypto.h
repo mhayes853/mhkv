@@ -8,6 +8,7 @@
 #ifndef CMHKVCRYPTO_H
 #define CMHKVCRYPTO_H
 
+#include <dirent.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -15,6 +16,11 @@
 
 #if defined(__APPLE__)
 #  include <os/lock.h>
+#endif
+
+#if defined(__wasi__)
+#  include <fcntl.h>
+#  include <time.h>
 #endif
 
 #ifdef __cplusplus
@@ -73,15 +79,21 @@ void mhkv_md5_digest(
 
 /// Continues the CRC-32 `crc` over `length` bytes at `data`, as zlib's `crc32` does. Start from 0.
 ///
-/// This uses the ARMv8 CRC32 instructions on 64-bit ARM when the CPU has them, and zlib's `crc32`
-/// everywhere else.
+/// This uses the CPU's instructions on 64-bit ARM and x86 when it has them, and
+/// ``mhkv_crc32_portable`` when it does not and on every other CPU.
 uint32_t mhkv_crc32(uint32_t crc, const uint8_t *_Nullable data, size_t length);
 
-/// Whether ``mhkv_crc32`` uses the ARMv8 CRC32 instructions rather than zlib.
+/// Whether ``mhkv_crc32`` uses the CPU's instructions.
 bool mhkv_crc32_uses_hardware(void);
 
-/// ``mhkv_crc32`` computed with zlib only, so tests can compare it with the instructions.
-uint32_t mhkv_crc32_zlib(uint32_t crc, const uint8_t *_Nullable data, size_t length);
+/// ``mhkv_crc32`` computed from tables, always available.
+uint32_t mhkv_crc32_portable(uint32_t crc, const uint8_t *_Nullable data, size_t length);
+
+#if defined(__aarch64__) && (defined(__linux__) || defined(__APPLE__))
+/// ``mhkv_crc32`` as computed on a CPU without the CRC32 instructions, so that tests can check it on
+/// one that has them.
+uint32_t mhkv_crc32_pmull(uint32_t crc, const uint8_t *_Nullable data, size_t length);
+#endif
 
 // A recursive lock built over `os_unfair_lock` on Apple platforms and a non-recursive
 // `pthread_mutex_t` elsewhere, with an atomic owner check for recursion and an in-use flag for
@@ -242,6 +254,25 @@ static inline int64_t mhkv_atomic_load(const int64_t *_Nonnull value) {
 static inline void mhkv_atomic_store(int64_t *_Nonnull value, int64_t new_value) {
   __atomic_store_n(value, new_value, __ATOMIC_SEQ_CST);
 }
+
+/// The name of a directory entry, which Swift imports as a tuple, or on WASI not at all.
+static inline const char *_Nonnull mhkv_dirent_name(const struct dirent *_Nonnull entry) {
+  return entry->d_name;
+}
+
+#if defined(__wasi__)
+
+// What wasi-libc declares in a way Swift cannot import: macros over casts and shifts, and clocks
+// that are the addresses of incomplete structures.
+
+static const int mhkv_o_creat = O_CREAT;
+static const int mhkv_o_directory = O_DIRECTORY;
+static const int mhkv_o_excl = O_EXCL;
+
+static inline clockid_t _Nonnull mhkv_clock_monotonic(void) { return CLOCK_MONOTONIC; }
+static inline clockid_t _Nonnull mhkv_clock_realtime(void) { return CLOCK_REALTIME; }
+
+#endif
 
 #ifdef __cplusplus
 }

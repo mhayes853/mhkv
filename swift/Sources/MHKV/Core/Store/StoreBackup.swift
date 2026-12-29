@@ -1,12 +1,4 @@
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#endif
+import _MHKVLibC
 
 // A backup is an ordinary store. Capture the source under its own lock, then release it
 // before locking the destination, so copies in opposite directions cannot deadlock.
@@ -328,8 +320,8 @@ struct StoreSnapshot {
     let valid = data.withUnsafeBytes { data in
       let actualSize =
         metaInfo.version >= MetaInfo.Version.actualSize
-        ? Int(metaInfo.actualSize)
-        : Int(UInt32(littleEndian: data.loadUnaligned(as: UInt32.self)))
+        ? storedSize(metaInfo.actualSize)
+        : storedSize(UInt32(littleEndian: data.loadUnaligned(as: UInt32.self)))
       guard actualSize <= data.count - fixed32Size else { return false }
       let contents = UnsafeRawBufferPointer(rebasing: data[fixed32Size..<fixed32Size + actualSize])
       return CRC32.checksum(0, contents) == metaInfo.crcDigest
@@ -360,14 +352,15 @@ extension StoreState {
     if self.file.size < snapshot.data.count {
       guard self.file.truncate(to: snapshot.data.count) else { return false }
     }
-    guard let data = self.file.memory, let meta = self.metaFile.memory else { return false }
+    guard let data = self.file.memory, self.metaFile.memory != nil else { return false }
     snapshot.data.withUnsafeBytes {
       data.copyMemory(from: $0.baseAddress!, byteCount: $0.count)
     }
+    self.file.didChange(0..<snapshot.data.count)
     guard self.file.syncToDrive() else { return false }
     var replacement = snapshot.metadata
     replacement.moveToSequence(journal.original.sequence)
-    replacement.write(to: meta)
+    self.metaFile.updateMetaInfo(replacement.write)
     self.metaInfo = replacement
     return self.finishRewrite(journal)
   }
@@ -413,9 +406,23 @@ extension StoreSnapshot {
     guard fileSystem.fileSizeAtPath(paths.data) == nil, errno == ENOENT,
       self.metadataBytes.withUnsafeBytes({ fileSystem.writeAll(meta, $0, at: 0) }),
       fileSystem.flushToDrive(meta) == 0, fileSystem.syncDirectory(paths.directory),
-      link(temporary, paths.data) == 0
+      Self.publishData(at: temporary, to: paths.data, fileSystem: fileSystem)
     else { return false }
     return fileSystem.syncDirectory(paths.directory)
+  }
+
+  /// Gives the staged data its name, which must not exist. Android refuses hard links to apps,
+  /// and some file systems have none. A rename is as atomic, but replaces a file that another
+  /// process creates between the check and the call.
+  private static func publishData(
+    at temporary: String,
+    to path: String,
+    fileSystem: FileSystem
+  ) -> Bool {
+    if fileSystem.link(temporary, path) == 0 { return true }
+    guard [EACCES, EPERM, ENOTSUP, EOPNOTSUPP, ENOSYS].contains(errno) else { return false }
+    guard fileSystem.fileSizeAtPath(path) == nil, errno == ENOENT else { return false }
+    return rename(temporary, path) == 0
   }
 }
 

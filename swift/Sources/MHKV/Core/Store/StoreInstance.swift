@@ -591,13 +591,13 @@ extension StoreState {
     guard self.enableKeyExpire else {
       return self.setDataForKey(data, key, isDataHolder: isDataHolder)
     }
-    guard data.count <= Int(UInt32.max) else {
+    guard data.count <= maximumDataSize else {
       Log.error("[\(self.id)] reject value too large to encode: \(data.count)")
       return false
     }
     let encodedLength =
       data.count + (isDataHolder ? pbRawVarint32Size(UInt32(data.count)) : 0) + fixed32Size
-    guard encodedLength <= Int(UInt32.max) else {
+    guard encodedLength <= maximumDataSize else {
       Log.error("[\(self.id)] reject expiring value too large to encode: \(data.count)")
       return false
     }
@@ -670,17 +670,21 @@ extension StoreState {
     return keys
   }
 
-  mutating func filterExpiredKeysBeforeListing() {
-    guard self.enableKeyExpire else { return }
+  /// Drops expired keys from the index and, unless the store is read-only, from the file.
+  ///
+  /// - Returns: Whether that worked. After a failed rewrite the index can hold them again.
+  @discardableResult
+  mutating func filterExpiredKeysBeforeListing() -> Bool {
+    guard self.enableKeyExpire else { return true }
     if self.isReadOnly {
       self.filterExpiredKeys()
-    } else {
-      guard self.lockProcess(.exclusive) else { return }
-      defer { self.unlockProcess(.exclusive) }
-      // The rewrite keeps only the records this instance knows of, so it must know of them all.
-      self.checkLoadData()
-      self.fullWriteback(onlyWhileExpire: true)
+      return true
     }
+    guard self.lockProcess(.exclusive) else { return false }
+    defer { self.unlockProcess(.exclusive) }
+    // The rewrite keeps only the records this instance knows of, so it must know of them all.
+    self.checkLoadData()
+    return self.fullWriteback(onlyWhileExpire: true)
   }
 
   mutating func contains(_ key: UnsafeRawBufferPointer) -> Bool {
@@ -992,10 +996,10 @@ extension StoreInstance {
     let didDisable = self.perform { state in
       guard state.lockProcess(.exclusive) else { return false }
       defer { state.unlockProcess(.exclusive) }
-      // The rewrite keeps every key the index holds, and it holds an expired key until it is
-      // asked to look for them.
+      // The rewrite keeps every key the index holds, for good, and it holds an expired key until
+      // it is asked to look for them.
       state.checkLoadData()
-      state.filterExpiredKeysBeforeListing()
+      guard state.filterExpiredKeysBeforeListing() else { return false }
       return state.disableAutoKeyExpire()
     }
     if didDisable == true {
@@ -1080,7 +1084,7 @@ extension StoreState {
     {
       self.metaInfo.lastActualSize = size
       self.metaInfo.lastCRCDigest = self.crcDigest
-      self.metaInfo.writeLastConfirmed(to: self.metaFile.memory!)
+      self.metaFile.updateMetaInfo(self.metaInfo.writeLastConfirmed)
     }
     return self.metaFile.syncToDrive()
   }

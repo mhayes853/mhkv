@@ -1,12 +1,5 @@
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#endif
+import CMHKVCrypto
+import _MHKVLibC
 
 /// A mutex paired with a monotonic condition variable and the state they protect, so every access
 /// to the state and every wait or signal happens with the mutex held.
@@ -40,7 +33,7 @@ struct ConditionLock<Value: ~Copyable>: ~Copyable {
       #else
         let clamped = min(deadline.nanoseconds, maxSeconds * 1_000_000_000)
         var absolute = timespec(
-          tv_sec: Int(clamped / 1_000_000_000),
+          tv_sec: time_t(clamped / 1_000_000_000),
           tv_nsec: Int(clamped % 1_000_000_000)
         )
         _ = pthread_cond_timedwait(self.cond, self.mutex, &absolute)

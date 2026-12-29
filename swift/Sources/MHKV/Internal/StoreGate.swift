@@ -1,14 +1,5 @@
 import CMHKVCrypto
-
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#endif
+import _MHKVLibC
 
 /// Lets a store's operations through until the store is suspended or closed, and tells a
 /// suspension or a closure when the operations already under way have finished.

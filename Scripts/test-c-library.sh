@@ -8,9 +8,9 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 output="$root/.build/c-library"
 if [ "$(uname -s)" = Darwin ]; then
-  system=(-lz -L/usr/lib/swift)
+  system=(-L/usr/lib/swift)
 else
-  system=(-lstdc++ -lz -lm -lpthread -ldl)
+  system=(-lstdc++ -lm -lpthread -ldl)
 fi
 
 shared="$("$root/Scripts/build-c-library.sh" --output "$output")"

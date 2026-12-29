@@ -1,12 +1,4 @@
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#endif
+import _MHKVLibC
 
 // Loading a store's files and noticing changes made by other processes, from MMKV_IO.cpp.
 
@@ -329,7 +321,8 @@ extension StoreState {
       // MMKVVersionActualSize is the last version that does not check the metadata.
       self.metaInfo.version = MetaInfo.Version.actualSize
       self.metaInfo.flags = 0
-      self.metaInfo.write(to: self.metaFile.memory!)
+      self.metaFile.updateMetaInfo(self.metaInfo.write)
+      self.writeBackChanges()
     }
     if self.metaInfo.version >= MetaInfo.Version.flag {
       if self.enableKeyExpire && self.enableCompareBeforeSet {
@@ -338,7 +331,8 @@ extension StoreState {
       }
     } else if self.metaInfo.flags != 0 {
       self.metaInfo.flags = 0
-      self.metaInfo.write(to: self.metaFile.memory!)
+      self.metaFile.updateMetaInfo(self.metaInfo.write)
+      self.writeBackChanges()
     }
   }
 
@@ -382,7 +376,7 @@ extension StoreState {
     func checkLastConfirmedInfo() {
       guard self.metaInfo.version >= MetaInfo.Version.actualSize else { return }
       // A downgrade to an older MMKV and back writes the size only into the data file.
-      let oldStyleActualSize = Int(
+      let oldStyleActualSize = storedSize(
         UInt32(littleEndian: self.file.memory!.loadUnaligned(as: UInt32.self))
       )
       if oldStyleActualSize != self.actualSize {
@@ -397,7 +391,7 @@ extension StoreState {
           Log.warning("oldStyleActualSize \(oldStyleActualSize) greater than file size \(fileSize)")
         }
       }
-      let lastActualSize = Int(self.metaInfo.lastActualSize)
+      let lastActualSize = storedSize(self.metaInfo.lastActualSize)
       if lastActualSize + fixed32Size <= fileSize {
         let lastCRCDigest = self.metaInfo.lastCRCDigest
         if !loadIfValid(lastActualSize, lastCRCDigest) {
@@ -462,8 +456,8 @@ extension StoreState {
   /// file's header (`readActualSize`).
   func readActualSize() -> Int {
     if self.metaInfo.version >= MetaInfo.Version.actualSize {
-      return Int(self.metaInfo.actualSize)
+      return storedSize(self.metaInfo.actualSize)
     }
-    return Int(UInt32(littleEndian: self.file.memory!.loadUnaligned(as: UInt32.self)))
+    return storedSize(UInt32(littleEndian: self.file.memory!.loadUnaligned(as: UInt32.self)))
   }
 }

@@ -211,15 +211,17 @@ extension MMKVNumber: UnsignedInteger where Integer: UnsignedInteger {}
 
 // MARK: - Codable
 
-extension MMKVNumber: Decodable where Integer: Decodable {
-  public init(from decoder: any Decoder) throws {
-    self.init(try decoder.singleValueContainer().decode(Integer.self))
+#if !hasFeature(Embedded)
+  extension MMKVNumber: Decodable where Integer: Decodable {
+    public init(from decoder: any Decoder) throws {
+      self.init(try decoder.singleValueContainer().decode(Integer.self))
+    }
   }
-}
 
-extension MMKVNumber: Encodable where Integer: Encodable {
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(self.value)
+  extension MMKVNumber: Encodable where Integer: Encodable {
+    public func encode(to encoder: any Encoder) throws {
+      var container = encoder.singleValueContainer()
+      try container.encode(self.value)
+    }
   }
-}
+#endif

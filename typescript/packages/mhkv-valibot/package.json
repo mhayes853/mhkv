@@ -1,0 +1,29 @@
+{
+  "name": "mhkv-valibot",
+  "version": "0.1.0",
+  "description": "Valibot schemas as typed keys for mhkv, on any backend.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "dependencies": {
+    "mhkv-schema": "0.1.0"
+  },
+  "peerDependencies": {
+    "mhkv-core": "0.1.0",
+    "valibot": "^1.0.0"
+  },
+  "devDependencies": {
+    "node-mhkv": "0.1.0",
+    "valibot": "^1.6.0"
+  }
+}

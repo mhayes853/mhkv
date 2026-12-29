@@ -1,0 +1,46 @@
+import { Effect, Option, Result, Schema, Stream } from 'effect';
+import { Key, openTemporary } from 'node-mhkv';
+import { expect, test } from 'vitest';
+import { type CodingError, fromStore, schemaKey, type LockUnavailable } from '../src/index.js';
+
+const count = Key.double('count', { default: 0 });
+const name = Key.string('name');
+const level = schemaKey('level', Schema.Number);
+
+test('a snapshot infers the values and the failures of just the selected keys', async () => {
+  using raw = openTemporary();
+  const store = fromStore(raw);
+  const read: Effect.Effect<{ count: number; name: Option.Option<string> }, LockUnavailable> =
+    store.snapshot({ count, name });
+  expect(Effect.runSync(read)).toStrictEqual({ count: 0, name: Option.none() });
+  const plain: Stream.Stream<{ count: number }> = store.snapshots({ count });
+  expect(await Effect.runPromise(Stream.runHead(plain))).toStrictEqual(Option.some({ count: 0 }));
+  const coded: Stream.Stream<{ level: Option.Option<number> }, CodingError> = store.snapshots({ level });
+  // @ts-expect-error Decoding level can fail.
+  const invalid: Stream.Stream<unknown> = store.snapshots({ count, level });
+  // @ts-expect-error A name alone doesn't specify its wire type.
+  store.snapshot({ count: 'count' });
+  raw.setString('level', '"wrong"');
+  expect(Effect.runSync(Effect.flip(store.snapshot({ level })))._tag).toBe('MhkvCodingError');
+  expect((await Effect.runPromise(Effect.flip(Stream.runDrain(coded))))._tag).toBe('MhkvCodingError');
+  raw.close();
+  expect(Effect.runSync(Effect.flip(read))._tag).toBe('MhkvLockUnavailable');
+});
+
+test('valueResults recovers from an invalid initial value and reports removal', async () => {
+  using raw = openTemporary();
+  raw.setString('level', '"wrong"');
+  const source: Stream.Stream<Result.Result<Option.Option<number>, CodingError>> =
+    fromStore(raw).valueResults(level);
+  const values = await Effect.runPromise(source.pipe(
+    Stream.take(3),
+    Stream.tap((result) => Effect.sync(() => {
+      if (Result.isFailure(result)) raw.set(level, 2);
+      else raw.remove(level);
+    })),
+    Stream.runCollect,
+    Effect.timeout(3000),
+  ));
+  expect(Result.getFailure(values[0]!).pipe(Option.getOrThrow)._tag).toBe('MhkvCodingError');
+  expect(values.slice(1)).toStrictEqual([Result.succeed(Option.some(2)), Result.succeed(Option.none())]);
+});

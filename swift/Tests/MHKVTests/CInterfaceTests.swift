@@ -134,8 +134,9 @@ import Testing
     mhkv_store_close(reopened)
   }
 
-  @Test func `An Unknown Mode Fails The Open Until It Is Replaced`() {
-    let configuration = mhkv_configuration_create(temporaryRootDirectory(), 99)
+  @Test(arguments: [99] + mhkv_mode.unavailable)
+  func `An Unknown Mode Fails The Open Until It Is Replaced`(mode: mhkv_mode) {
+    let configuration = mhkv_configuration_create(temporaryRootDirectory(), mode)
     defer { mhkv_configuration_destroy(configuration) }
     var handle: OpaquePointer?
     defer { mhkv_store_destroy(handle) }
@@ -143,7 +144,7 @@ import Testing
     #expect(mhkv_store_open(configuration, &handle) == MHKV_INVALID_ARGUMENT)
     #expect(handle == nil)
 
-    mhkv_configuration_set_mode(configuration, MHKV_MODE_MULTI_PROCESS)
+    mhkv_configuration_set_mode(configuration, MHKV_MODE_SINGLE_PROCESS)
     #expect(mhkv_store_open(configuration, &handle) == MHKV_OK)
     #expect(handle != nil)
   }
@@ -193,14 +194,14 @@ import Testing
     ]
     for option in invalid {
       #expect(throws: CStatusError(status: MHKV_INVALID_ARGUMENT)) {
-        try CStore(mode: MHKV_MODE_MULTI_PROCESS) {
+        try CStore {
           mhkv_configuration_set_external_changes($0, option)
         }
       }
     }
   }
 
-  @Test func `An Idle Store Reclaims Space Only When It Was Asked To`() throws {
+  @Test(.needsThreads) func `An Idle Store Reclaims Space Only When It Was Asked To`() throws {
     let idle = try CStore { mhkv_configuration_set_opportunistic_compaction($0, 0.01) }
     defer { idle.destroy() }
     let onDemand = try CStore()
@@ -724,20 +725,23 @@ import Testing
     let store = try CStore()
     defer { store.destroy() }
     let bytes: [UInt8] = [1, 2, 3]
-    let soon = mhkv_expiry_after(1)
+    let count = withinOneSecond {
+      let soon = mhkv_expiry_after(1)
 
-    #expect(mhkv_store_set_string(store.handle, "kept", "kept", 0) == true)
-    #expect(mhkv_store_set_bool(store.handle, "bool", true, soon) == true)
-    #expect(mhkv_store_set_int32(store.handle, "int32", 1, soon) == true)
-    #expect(mhkv_store_set_uint32(store.handle, "uint32", 1, soon) == true)
-    #expect(mhkv_store_set_int64(store.handle, "int64", 1, soon) == true)
-    #expect(mhkv_store_set_uint64(store.handle, "uint64", 1, soon) == true)
-    #expect(mhkv_store_set_float(store.handle, "float", 1, soon) == true)
-    #expect(mhkv_store_set_double(store.handle, "double", 1, soon) == true)
-    #expect(mhkv_store_set_string(store.handle, "string", "abc", soon) == true)
-    #expect(mhkv_store_set_bytes(store.handle, "bytes", bytes, bytes.count, soon) == true)
-    #expect(mhkv_store_set_strings(store.handle, "strings", "a", 2, soon) == true)
-    #expect(mhkv_store_count(store.handle) == 11)
+      #expect(mhkv_store_set_string(store.handle, "kept", "kept", 0) == true)
+      #expect(mhkv_store_set_bool(store.handle, "bool", true, soon) == true)
+      #expect(mhkv_store_set_int32(store.handle, "int32", 1, soon) == true)
+      #expect(mhkv_store_set_uint32(store.handle, "uint32", 1, soon) == true)
+      #expect(mhkv_store_set_int64(store.handle, "int64", 1, soon) == true)
+      #expect(mhkv_store_set_uint64(store.handle, "uint64", 1, soon) == true)
+      #expect(mhkv_store_set_float(store.handle, "float", 1, soon) == true)
+      #expect(mhkv_store_set_double(store.handle, "double", 1, soon) == true)
+      #expect(mhkv_store_set_string(store.handle, "string", "abc", soon) == true)
+      #expect(mhkv_store_set_bytes(store.handle, "bytes", bytes, bytes.count, soon) == true)
+      #expect(mhkv_store_set_strings(store.handle, "strings", "a", 2, soon) == true)
+      return mhkv_store_count(store.handle)
+    }
+    #expect(count == 11)
 
     try await Task.sleep(for: .seconds(2.1))
 
@@ -778,20 +782,23 @@ import Testing
   @Test func `Values Expire After A Duration Or At A Moment`() async throws {
     let store = try CStore()
     defer { store.destroy() }
-    let now = Date().timeIntervalSince1970
+    let keys = withinOneSecond {
+      let now = Date().timeIntervalSince1970
 
-    #expect(mhkv_store_set_bool(store.handle, "kept", true, mhkv_expiry_never()) == true)
-    #expect(
-      mhkv_store_set_bool(store.handle, "later", true, mhkv_expiry_at(now + 3600)) == true
-    )
-    #expect(
-      mhkv_store_set_bool(store.handle, "after", true, mhkv_expiry_after(1)) == true
-    )
-    #expect(
-      mhkv_store_set_bool(store.handle, "at", true, mhkv_expiry_at(now + 1)) == true
-    )
-    #expect(mhkv_store_is_expiry_enabled(store.handle) == true)
-    #expect(store.keys().sorted() == ["after", "at", "kept", "later"])
+      #expect(mhkv_store_set_bool(store.handle, "kept", true, mhkv_expiry_never()) == true)
+      #expect(
+        mhkv_store_set_bool(store.handle, "later", true, mhkv_expiry_at(now + 3600)) == true
+      )
+      #expect(
+        mhkv_store_set_bool(store.handle, "after", true, mhkv_expiry_after(1)) == true
+      )
+      #expect(
+        mhkv_store_set_bool(store.handle, "at", true, mhkv_expiry_at(now + 1)) == true
+      )
+      #expect(mhkv_store_is_expiry_enabled(store.handle) == true)
+      return store.keys().sorted()
+    }
+    #expect(keys == ["after", "at", "kept", "later"])
 
     try await Task.sleep(for: .seconds(3.1))
 
@@ -802,17 +809,20 @@ import Testing
     let store = try CStore()
     defer { store.destroy() }
 
-    #expect(mhkv_store_set_bool(store.handle, "none", true, mhkv_expiry_after(0)) == true)
-    #expect(
-      mhkv_store_set_bool(store.handle, "less", true, mhkv_expiry_after(-5)) == true
-    )
-    #expect(mhkv_store_set_bool(store.handle, "past", true, mhkv_expiry_at(0)) == true)
-    #expect(
-      mhkv_store_set_bool(store.handle, "never", true, mhkv_expiry_at(-.infinity)) == true
-    )
+    let keys = withinOneSecond {
+      #expect(mhkv_store_set_bool(store.handle, "none", true, mhkv_expiry_after(0)) == true)
+      #expect(
+        mhkv_store_set_bool(store.handle, "less", true, mhkv_expiry_after(-5)) == true
+      )
+      #expect(mhkv_store_set_bool(store.handle, "past", true, mhkv_expiry_at(0)) == true)
+      #expect(
+        mhkv_store_set_bool(store.handle, "never", true, mhkv_expiry_at(-.infinity)) == true
+      )
 
-    #expect(mhkv_store_is_expiry_enabled(store.handle) == true)
-    #expect(store.keys().sorted() == ["less", "never", "none", "past"])
+      #expect(mhkv_store_is_expiry_enabled(store.handle) == true)
+      return store.keys().sorted()
+    }
+    #expect(keys == ["less", "never", "none", "past"])
   }
 
   @Test func `An Expiry Later Than MMKV Can Record Is Never`() throws {
@@ -851,12 +861,15 @@ import Testing
     }
     defer { store.destroy() }
 
-    #expect(mhkv_store_set_bool(store.handle, "default", true, 0) == true)
-    #expect(mhkv_store_set_bool(store.handle, "kept", true, mhkv_expiry_never()) == true)
-    #expect(
-      mhkv_store_set_bool(store.handle, "later", true, mhkv_expiry_after(3600)) == true
-    )
-    #expect(store.keys().sorted() == ["default", "kept", "later"])
+    let keys = withinOneSecond {
+      #expect(mhkv_store_set_bool(store.handle, "default", true, 0) == true)
+      #expect(mhkv_store_set_bool(store.handle, "kept", true, mhkv_expiry_never()) == true)
+      #expect(
+        mhkv_store_set_bool(store.handle, "later", true, mhkv_expiry_after(3600)) == true
+      )
+      return store.keys().sorted()
+    }
+    #expect(keys == ["default", "kept", "later"])
 
     try await Task.sleep(for: .seconds(2.1))
 
@@ -1202,7 +1215,7 @@ import Testing
     #expect(recorder.events == ["inner unlocked", "key:a,key:b,key:c"])
   }
 
-  @Test func `Another Thread Waits For The Lock To Be Given Up`() throws {
+  @Test(.needsThreads) func `Another Thread Waits For The Lock To Be Given Up`() throws {
     let store = try CStore()
     defer { store.destroy() }
     let recorder = CCallbackRecorder()
@@ -1237,7 +1250,7 @@ import Testing
     #expect(mhkv_store_contains(store.handle, "flag") == true)
   }
 
-  @Test func `An Unlock Gives Up Nothing That A Locked Body Holds`() throws {
+  @Test(.needsThreads) func `An Unlock Gives Up Nothing That A Locked Body Holds`() throws {
     let store = try CStore()
     defer { store.destroy() }
     let recorder = CCallbackRecorder()
@@ -1264,7 +1277,7 @@ import Testing
     #expect(recorder.events == ["unlocked:false", "body done", "wrote"])
   }
 
-  @Test func `An Unlock Gives Up Nothing That Another Thread Took`() throws {
+  @Test(.needsThreads) func `An Unlock Gives Up Nothing That Another Thread Took`() throws {
     let store = try CStore()
     defer { store.destroy() }
     let recorder = CCallbackRecorder()
@@ -1713,7 +1726,7 @@ import Testing
     #expect(reopened.string(forKey: "name") == "blob")
   }
 
-  @Test func `Closing A Locked Store Closes It Once The Lock Is Given Up`() throws {
+  @Test(.needsThreads) func `Closing A Locked Store Closes It Once The Lock Is Given Up`() throws {
     let directory = temporaryRootDirectory()
     let store = try CStore(id: "settings", directory: directory)
     defer { store.destroy() }

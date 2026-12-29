@@ -27,13 +27,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The library computes its checksums with the system zlib where the CPU has no instructions
-      # for them. The C library is put together and checked with ld, ar, strip and readelf, which
-      # are in binutils.
-      - name: Install zlib and binutils
+      # The C library is put together and checked with ld, ar, strip and readelf, which are in
+      # binutils.
+      - name: Install binutils
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends zlib1g-dev binutils
+          apt-get install -y --no-install-recommends binutils
 
       - name: Test
         run: swift test ${{ matrix.traits }}
@@ -268,6 +267,101 @@ jobs:
           ../Scripts/test-binding-interop.sh written-by-kotlin-jvm,written-by-kotlin-native \
             ./gradlew check publishToMavenLocal --continue
 
+  test-wasm:
+    name: WebAssembly
+    runs-on: ubuntu-latest
+    container: swift:6.3.3
+    env:
+      SWIFT_SDK: swift-6.3.3-RELEASE_wasm
+    steps:
+      - uses: actions/checkout@v4
+
+      - &install-wasm-sdk
+        name: Install the Swift SDK for WebAssembly
+        run: |
+          swift sdk install \
+            "https://download.swift.org/swift-6.3.3-release/wasm-sdk/swift-6.3.3-RELEASE/$SWIFT_SDK.artifactbundle.tar.gz" \
+            --checksum cabfa08b73bb8ac783927ecd15fa386e99d0c139c5f232445067bcf58379cae7
+
+      # The next step unpacks an xz archive.
+      - &install-xz
+        name: Install xz
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends xz-utils
+
+      - &install-wasmtime
+        name: Install Wasmtime
+        uses: bytecodealliance/actions/wasmtime/setup@v1
+        with:
+          version: "47.0.3"
+
+      - name: Test
+        run: Scripts/test-wasm.sh "$SWIFT_SDK"
+
+      - name: Check WebAssembly and Linux read each other's stores
+        run: Scripts/test-wasm-interop.sh "$SWIFT_SDK"
+
+      - name: Test without traits
+        run: Scripts/test-wasm.sh "$SWIFT_SDK" --disable-default-traits
+
+      # The definitions are for swift-sharing's dependencies. See the README.
+      - name: Test with every trait
+        run: |
+          Scripts/test-wasm.sh "$SWIFT_SDK" --traits Sharing,Foundation,Logging,UUIDV7,Tagged \
+            -Xcc -D_WASI_EMULATED_SIGNAL -Xcc -D_WASI_EMULATED_MMAN
+
+  test-embedded-wasm:
+    name: WebAssembly (Embedded Swift)
+    runs-on: ubuntu-latest
+    # The oldest compiler that Embedded Swift is supported with.
+    container: swift:6.3.2-noble
+    steps:
+      - uses: actions/checkout@v4
+
+      # The bundle holds two SDKs, and the one for Embedded Swift has a suffix to its name.
+      - name: Install the Swift SDK for WebAssembly
+        run: |
+          swift sdk install \
+            "https://download.swift.org/swift-6.3.2-release/wasm-sdk/swift-6.3.2-RELEASE/swift-6.3.2-RELEASE_wasm.artifactbundle.tar.gz" \
+            --checksum a61f0584c93283589f8b2f42db05c1f9a182b506c2957271402992655591dd7c
+
+      - *install-xz
+
+      - *install-wasmtime
+
+      - name: Test
+        run: Scripts/test-embedded-wasm.sh swift-6.3.2-RELEASE_wasm-embedded
+
+  test-browser:
+    name: WebAssembly (in a browser)
+    runs-on: ubuntu-latest
+    container: swift:6.3.3
+    env:
+      SWIFT_SDK: swift-6.3.3-RELEASE_wasm
+    defaults:
+      run:
+        working-directory: Examples/Browser
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - *install-wasm-sdk
+
+      - name: Build
+        run: ./build.sh "$SWIFT_SDK"
+
+      - name: Install Chromium
+        run: |
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+
+      - name: Test
+        run: npm test
+
   build-android:
     name: Android (aarch64)
     runs-on: ubuntu-latest
@@ -286,3 +380,135 @@ jobs:
           swift-build-flags: --traits Sharing,Logging,UUIDV7,Tagged,Foundation
           build-tests: false
           run-tests: false
+
+  typescript-linux:
+    name: TypeScript (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.3.3
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends zlib1g-dev binutils g++
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: typescript/package-lock.json
+
+      - name: Name the directory the two languages share stores in
+        run: echo "MHKV_INTEROP_DIRECTORY=$RUNNER_TEMP/mhkv-interop" >> "$GITHUB_ENV"
+
+      - name: Write stores from Swift for TypeScript to read
+        run: swift test --filter BindingInteropTests
+
+      - name: Install TypeScript workspace dependencies
+        working-directory: typescript
+        run: npm ci
+
+      - name: Build, typecheck, and test TypeScript packages
+        working-directory: typescript
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          npm run build
+          npm run typecheck
+          npm test
+
+      - name: Read the stores TypeScript wrote from Swift
+        env:
+          MHKV_INTEROP_BINDING_STORES: written-by-typescript
+        run: swift test --filter BindingInteropTests
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-mhkv-linux
+          path: |
+            typescript/packages/node-mhkv/lib/libmhkv.so
+            typescript/packages/node-mhkv/lib/mhkv.h
+            typescript/packages/node-mhkv/native/build/mhkv.node
+          if-no-files-found: error
+
+  # Verify the built node-mhkv library and addon on a machine without Swift installed.
+  typescript-linux-no-swift:
+    name: TypeScript (Linux without Swift)
+    needs: typescript-linux
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install minimal runtime dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends curl ca-certificates zlib1g libstdc++6
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: typescript/package-lock.json
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: node-mhkv-linux
+          path: typescript/packages/node-mhkv
+
+      - name: Install workspace dependencies and run prebuilt tests
+        working-directory: typescript
+        run: |
+          npm ci
+          npx tsc --build packages/node-mhkv
+          npx vitest run packages/node-mhkv
+
+  typescript-macos:
+    name: TypeScript (macOS)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: typescript/package-lock.json
+
+      - name: Name the directory the two languages share stores in
+        run: echo "MHKV_INTEROP_DIRECTORY=$RUNNER_TEMP/mhkv-interop" >> "$GITHUB_ENV"
+
+      - name: Write stores from Swift for TypeScript to read
+        run: swift test --filter BindingInteropTests
+
+      - name: Install TypeScript workspace dependencies
+        working-directory: typescript
+        run: npm ci
+
+      - name: Build, typecheck, and test TypeScript packages
+        working-directory: typescript
+        run: |
+          npm run build
+          npm run typecheck
+          npm test
+
+      # macOS provides the Swift runtime; the library must depend only on system libraries.
+      - name: Check libmhkv.dylib needs nothing outside system libraries
+        run: |
+          library=typescript/packages/node-mhkv/lib/libmhkv.dylib
+          otool -L "$library"
+          if otool -L "$library" | tail -n +3 | grep -v -E '^[[:space:]]*/(usr/lib|System)/'; then
+            echo "The library needs a library that macOS does not provide." >&2
+            exit 1
+          fi
+
+      - name: Read the stores TypeScript wrote from Swift
+        env:
+          MHKV_INTEROP_BINDING_STORES: written-by-typescript
+        run: swift test --filter BindingInteropTests

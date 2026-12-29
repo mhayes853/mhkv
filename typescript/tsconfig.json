@@ -1,0 +1,14 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/mhkv-core" },
+    { "path": "packages/node-mhkv" },
+    { "path": "packages/react-native-mhkv" },
+    { "path": "packages/mhkv-schema" },
+    { "path": "packages/mhkv-zod" },
+    { "path": "packages/mhkv-valibot" },
+    { "path": "packages/mhkv-effect" },
+    { "path": "packages/mhkv-jotai" },
+    { "path": "packages/mhkv-zustand" }
+  ]
+}

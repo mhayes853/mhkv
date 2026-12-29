@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "references": [
+    { "path": "../mhkv-core" },
+    { "path": "../mhkv-schema" }
+  ]
+}

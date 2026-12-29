@@ -4,7 +4,7 @@ import Testing
 @testable import MHKV
 
 // What a store keeps when another process writes at the worst moment.
-@Suite struct StoreDurabilityTests {
+@Suite(.needsFileLocks) struct StoreMultiProcessDurabilityTests {
   @Test func `Reopened Metadata Is Locked And Interrupted Locks Are Retried`() {
     let root = temporaryDirectory()
     let blocked = LockedValue(true)
@@ -103,11 +103,14 @@ import Testing
   {
     let root = temporaryDirectory()
     let other = makeStore(root: root, isMultiProcess: true)
-    _ = other.set(.int32(1), forKey: "other", expiresInSeconds: 0)
-    _ = other.set(.int32(1), forKey: "key", expiresInSeconds: 1)
     let interruption = LockInterruption()
     let store = makeStore(root: root, isMultiProcess: true, fileSystem: interruption.fileSystem)
-    #expect(store.count == 2)
+    let count = withinOneSecond {
+      _ = other.set(.int32(1), forKey: "other", expiresInSeconds: 0)
+      _ = other.set(.int32(1), forKey: "key", expiresInSeconds: 1)
+      return store.count
+    }
+    #expect(count == 2)
     try await Task.sleep(for: .seconds(2))
 
     // Reading the expired key upgrades the lock to remove it.
@@ -123,10 +126,13 @@ import Testing
   {
     let root = temporaryDirectory()
     let other = makeStore(root: root, isMultiProcess: true)
-    _ = other.set(.int32(1), forKey: "expiring", expiresInSeconds: 1)
     let interruption = LockInterruption()
     let store = makeStore(root: root, isMultiProcess: true, fileSystem: interruption.fileSystem)
-    #expect(store.count == 1)
+    let count = withinOneSecond {
+      _ = other.set(.int32(1), forKey: "expiring", expiresInSeconds: 1)
+      return store.count
+    }
+    #expect(count == 1)
     try await Task.sleep(for: .seconds(2))
 
     interruption.whenTheLockIsNextReleased {
@@ -155,7 +161,10 @@ import Testing
     #expect(Set(store.keys) == Set(names).subtracting(removed))
     #expect(removed.allSatisfy { !store.contains($0) })
   }
+}
 
+// What a store keeps when its process stops at the worst moment.
+@Suite struct StoreDurabilityTests {
   @Test func `Overwriting A Store's Only Key Keeps Its Old Value Until The Metadata Changes`()
     throws
   {
@@ -238,6 +247,36 @@ import Testing
     #expect(makeStore(root: root, isMultiProcess: false).int32(forKey: "original") == 42)
   }
 
+  // Before version 3 of the metadata, the size of the data is the data file's first four bytes, and
+  // a load still tries it when the metadata's does not match the data.
+  @Test(arguments: [MetaInfo.Version.randomIV, MetaInfo.Version.flag])
+  func `Sizes That No File Can Hold Are Turned Down`(version: UInt32) throws {
+    let root = temporaryDirectory()
+    let original = makeStore(root: root, isMultiProcess: false)
+    #expect(original.set(.int32(42), forKey: "original", expiresInSeconds: 0))
+    original.sync()
+
+    var data = try readFile(atPath: "\(root)/store")
+    data.replaceSubrange(0..<4, with: [255, 255, 255, 255])
+    var meta = try readFile(atPath: "\(root)/store.crc")
+    meta.withUnsafeMutableBytes { bytes in
+      var info = MetaInfo(reading: bytes.baseAddress!)
+      info.version = version
+      info.actualSize = .max
+      info.lastActualSize = .max
+      info.write(to: bytes.baseAddress!)
+    }
+    let damaged = temporaryDirectory()
+    try writeFile(data, atPath: "\(damaged)/store")
+    try writeFile(meta, atPath: "\(damaged)/store.crc")
+
+    #expect(StoreSnapshot(paths: StorePaths(id: "store", root: damaged)) == nil)
+    let store = makeStore(root: damaged, isMultiProcess: false)
+    #expect(store.count == 0)
+    #expect(store.set(.int32(1), forKey: "new", expiresInSeconds: 0))
+    #expect(makeStore(root: damaged, isMultiProcess: false).int32(forKey: "new") == 1)
+  }
+
   @Test(arguments: [false, true])
   func `What Was Synced Survives Losing What Was Written Afterwards`(
     releaseBeforeSync: Bool
@@ -262,7 +301,7 @@ import Testing
     #expect(reopened.int32(forKey: "third") == nil)
   }
 
-  @Test(arguments: [false, true])
+  @Test(.needsFileLocks, arguments: [false, true])
   func `Syncing Gives The Drive The Data Before The Metadata That Confirms It`(
     isMultiProcess: Bool
   ) throws {
@@ -298,7 +337,7 @@ import Testing
     }
   }
 
-  @Test(arguments: [1, 2])
+  @Test(.needsFileLocks, arguments: [1, 2])
   func `Sync Reports A Failed Data Or Metadata Flush And Can Retry`(failure: Int) {
     let calls = LockedValue(0)
     var fs = FileSystem.live
@@ -316,6 +355,39 @@ import Testing
     #expect(calls.get() == failure)
     #expect(store.sync() == true)
     #expect(calls.get() == failure + 2)
+  }
+
+  @Test func `Expired Keys Stay Expired When Dropping Them Fails While Expiry Is Turned Off`()
+    async throws
+  {
+    let failsNextFlush = LockedValue(false)
+    var fileSystem = FileSystem.live
+    fileSystem.flushToDrive = { descriptor in
+      if failsNextFlush.get() {
+        failsNextFlush.set(false)
+        errno = EIO
+        return -1
+      }
+      return FileSystem.live.flushToDrive(descriptor)
+    }
+    let store = makeStore(
+      root: temporaryDirectory(),
+      isMultiProcess: false,
+      fileSystem: fileSystem
+    )
+    #expect(store.set(.int32(1), forKey: "kept", expiresInSeconds: 0))
+    #expect(store.set(.int32(2), forKey: "expired", expiresInSeconds: 1))
+    try await Task.sleep(for: .seconds(1.1))
+
+    failsNextFlush.set(true)
+    #expect(store.disableExpiry() == false)
+    #expect(!failsNextFlush.get())
+    #expect(store.isExpiryEnabled)
+    #expect(store.int32(forKey: "expired") == nil)
+
+    #expect(store.disableExpiry() == true)
+    #expect(store.keys == ["kept"])
+    #expect(store.int32(forKey: "kept") == 1)
   }
 
   @Test func `Clearing Records The Empty Store Before The File Shrinks`() throws {
@@ -344,22 +416,6 @@ import Testing
     #expect(store.totalSize == pageSize)
     #expect(recordedSizes.get() == [0])
   }
-}
-
-private func makeStore(
-  root: String,
-  isMultiProcess: Bool,
-  fileSystem: FileSystem = .live
-) -> StoreInstance {
-  StoreInstance(
-    StoreConfiguration(
-      id: "store",
-      rootDirectory: root,
-      isMultiProcess: isMultiProcess,
-      fileSystem: fileSystem
-    ),
-    root: root
-  )
 }
 
 /// A file system whose `flock` lets a test act as another process at the moments a store's file

@@ -19,7 +19,7 @@ func temporaryRootDirectory() -> String {
 func makeStore(
   id: MMKVStore.ID = .default,
   rootDirectory: String = temporaryRootDirectory(),
-  mode: MMKVConfiguration.Mode = .singleProcess,
+  mode: StoreMode = .singleProcess,
   isReadOnly: Bool = false,
   encryption: MMKVConfiguration.Encryption? = nil,
   expectedCapacity: Int = 0,
@@ -31,7 +31,7 @@ func makeStore(
   let configuration = MMKVConfiguration(
     id: id,
     directory: MMKVDirectory(path: rootDirectory),
-    mode: mode,
+    mode: try mode.configured(),
     isReadOnly: isReadOnly,
     encryption: encryption,
     expectedCapacity: expectedCapacity,
@@ -50,7 +50,7 @@ func makeStore(
 ///
 /// The identifiers are unique to the call.
 func makeLinkedStores(
-  mode: MMKVConfiguration.Mode,
+  mode: StoreMode,
   encryption: MMKVConfiguration.Encryption? = nil,
   externalChanges: MMKVConfiguration.ExternalChanges = .manual,
   secondExternalChanges: MMKVConfiguration.ExternalChanges? = nil
@@ -312,5 +312,15 @@ func expectError<R>(
       sourceLocation: sourceLocation
     )
     return nil
+  }
+}
+
+/// Runs `body` until it starts and ends within the same second. MMKV records an expiry in whole
+/// seconds, so a value that lasts one, the least it can, is then still there at the end.
+func withinOneSecond<T>(_ body: () throws -> T) rethrows -> T {
+  while true {
+    let start = time(nil)
+    let result = try body()
+    if time(nil) == start { return result }
   }
 }

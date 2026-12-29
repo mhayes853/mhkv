@@ -19,8 +19,10 @@ extension StoreInstance {
       state.pendingCompaction?.earliest = deadline
       return
     }
-    let subscription = StoreScheduler.compactions.add(intervalNanos: intervalNanos) { [weak self] in
-      self?.compactIfIdle()
+    // `self` is held strongly, because Embedded Swift has no weak references. This keeps no store:
+    // an open one is kept by the registry, and closing it drops the check.
+    let subscription = StoreScheduler.compactions.add(intervalNanos: intervalNanos) {
+      self.compactIfIdle()
     }
     state.pendingCompaction = PendingCompaction(subscription: subscription, earliest: deadline)
   }

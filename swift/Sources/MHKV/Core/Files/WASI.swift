@@ -1,0 +1,78 @@
+#if os(WASI)
+  import CMHKVCrypto
+  import WASILibc
+
+  // What the library uses of a POSIX C library that wasi-libc lacks, or declares in a way Swift
+  // cannot import.
+
+  // MARK: - Files
+
+  let O_CREAT = mhkv_o_creat
+  let O_DIRECTORY = mhkv_o_directory
+  let O_EXCL = mhkv_o_excl
+  let S_IFREG = WASILibc.S_IFREG
+
+  /// Creates and opens a file with a name no other file has, replacing the `X`s that `template`
+  /// ends in.
+  func mkstemp(_ template: UnsafeMutablePointer<CChar>) -> Int32 {
+    let characters = Array("abcdefghijklmnopqrstuvwxyz0123456789".utf8)
+    let end = Int(strlen(template))
+    var start = end
+    while start > 0, template[start - 1] == CChar(UInt8(ascii: "X")) { start -= 1 }
+    for _ in 0..<100 {
+      for index in start..<end { template[index] = CChar(characters.randomElement()!) }
+      let descriptor = open(template, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR)
+      if descriptor >= 0 || errno != EEXIST { return descriptor }
+    }
+    return -1
+  }
+
+  // MARK: - File locks
+
+  /// WASI has no file locks. No store can be opened in multi-process mode there, so the only
+  /// locks this pretends to take are those around backing up and restoring a closed store.
+  func flock(_ descriptor: Int32, _ operation: Int32) -> Int32 { 0 }
+
+  // MARK: - Mappings
+
+  let PROT_READ: Int32 = 1
+  let PROT_WRITE: Int32 = 2
+  let MAP_SHARED: Int32 = 1
+  let MS_ASYNC: Int32 = 1
+  let MS_SYNC: Int32 = 4
+
+  /// WASI cannot map a file, so this copies it into memory. ``MemoryFile`` writes back what
+  /// changes in the copy.
+  func mmap(
+    _ hint: UnsafeMutableRawPointer?,
+    _ size: Int,
+    _ protection: Int32,
+    _ flags: Int32,
+    _ descriptor: Int32,
+    _ offset: off_t
+  ) -> UnsafeMutableRawPointer? {
+    let failed = UnsafeMutableRawPointer(bitPattern: -1)
+    guard let address = malloc(size) else { return failed }
+    let copy = UnsafeMutableRawBufferPointer(start: address, count: size)
+    guard let count = FileSystem.live.readAll(descriptor, into: copy, at: offset) else {
+      free(address)
+      return failed
+    }
+    // A mapping reads as zeros past the end of its file.
+    memset(address + count, 0, size - count)
+    return address
+  }
+
+  func munmap(_ address: UnsafeMutableRawPointer, _ size: Int) -> Int32 {
+    free(address)
+    return 0
+  }
+
+  /// ``MemoryFile`` has already written the copy back by the time it calls this.
+  func msync(_ address: UnsafeMutableRawPointer, _ size: Int, _ flags: Int32) -> Int32 { 0 }
+
+  // MARK: - Clocks
+
+  var CLOCK_MONOTONIC: clockid_t { mhkv_clock_monotonic() }
+  var CLOCK_REALTIME: clockid_t { mhkv_clock_realtime() }
+#endif

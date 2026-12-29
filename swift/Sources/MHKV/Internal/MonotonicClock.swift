@@ -1,12 +1,4 @@
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#endif
+import _MHKVLibC
 
 /// A point on a monotonic clock that never moves backwards across wall-clock adjustments.
 struct MonotonicInstant: Comparable, Sendable {

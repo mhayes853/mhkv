@@ -1,6 +1,7 @@
 import CMHKV
 import Foundation
 import MHKV
+import Testing
 
 // A call to the C interface is never the whole of an expectation: `#expect(f("key"))` is
 // written as `#expect(f("key") == true)`. Swift Testing takes a lone call apart and evaluates
@@ -26,6 +27,7 @@ struct CStore {
     mode: mhkv_mode = MHKV_MODE_SINGLE_PROCESS,
     configure: (OpaquePointer) -> Void = { _ in }
   ) throws {
+    if isWASI && mode == MHKV_MODE_MULTI_PROCESS { try Test.cancel("WASI has no file locks.") }
     let configuration = mhkv_configuration_create(directory, mode)
     defer { mhkv_configuration_destroy(configuration) }
     mhkv_configuration_set_id(configuration, id)
@@ -40,16 +42,9 @@ struct CStore {
     mhkv_store_destroy(self.handle)
   }
 
-  /// The keys at or under `prefix`, read by asking for their size and then reading them.
+  /// The keys at or under `prefix`.
   func keys(under prefix: String, separator: String? = nil) -> [String] {
-    var size = 0
-    var count = 0
-    mhkv_store_keys_under(self.handle, prefix, separator, nil, 0, &size, &count)
-    var buffer = [CChar](repeating: 0, count: size)
-    mhkv_store_keys_under(self.handle, prefix, separator, &buffer, size, &size, &count)
-    let keys = unpacked(buffer)
-    precondition(keys.count == count)
-    return keys
+    self.readKeys { mhkv_store_keys_under(self.handle, prefix, separator, $0, $1, $2, $3) }
   }
 
   /// The string stored under `key`, read the way a binding reads a value whose size it does
@@ -93,14 +88,27 @@ struct CStore {
 
   /// Every key in the store.
   func keys() -> [String] {
+    self.readKeys { mhkv_store_keys(self.handle, $0, $1, $2, $3) }
+  }
+
+  /// Reads a list of keys by asking `read` for its size and then for the list. Keys can expire or be
+  /// written between the two calls, so the list can have become shorter, or too long for the buffer.
+  private func readKeys(
+    _ read: (
+      UnsafeMutablePointer<CChar>?, Int, UnsafeMutablePointer<Int>, UnsafeMutablePointer<Int>
+    ) -> Void
+  ) -> [String] {
     var size = 0
     var count = 0
-    mhkv_store_keys(self.handle, nil, 0, &size, &count)
-    var buffer = [CChar](repeating: 0, count: size)
-    mhkv_store_keys(self.handle, &buffer, buffer.count, &size, &count)
-    let keys = unpacked(buffer)
-    precondition(size == buffer.count && keys.count == count)
-    return keys
+    read(nil, 0, &size, &count)
+    while true {
+      var buffer = [CChar](repeating: 0, count: size)
+      read(&buffer, buffer.count, &size, &count)
+      guard size <= buffer.count else { continue }
+      let keys = unpacked(Array(buffer[..<size]))
+      precondition(keys.count == count)
+      return keys
+    }
   }
 }
 

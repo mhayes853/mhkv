@@ -667,44 +667,46 @@ extension MMKVStore {
     return subscription
   }
 
-  /// Calls `onChange` with the `Decodable` value of `key`, read with `decoder`, once before this
-  /// function returns and then whenever the value may have changed, until the returned
-  /// subscription is cancelled or released.
-  ///
-  /// ```swift
-  /// let subscription = store.subscribe(forKey: "settings", as: Settings.self, with: decoder) {
-  ///   switch $0 {
-  ///   case .success(let settings): apply(settings ?? Settings())
-  ///   case .failure(let error): report(error)
-  ///   }
-  /// }
-  /// ```
-  ///
-  /// The result is a success of `nil` when the store has no value for `key`. It is a failure
-  /// with whatever `decoder` throws when the stored value does not decode, and with
-  /// ``MMKVError/Code/storeIsSuspended`` while the store is suspended. The subscription
-  /// carries on after a failure, so a later write that decodes is delivered as a success.
-  ///
-  /// In other respects this behaves like ``subscribe(forKey:as:_:)``, including running with a
-  /// value it was already given.
-  ///
-  /// - Parameters:
-  ///   - key: The key to observe.
-  ///   - type: The type to decode.
-  ///   - decoder: The decoder that reads the value.
-  ///   - onChange: Runs with the current value, and again after each change.
-  public func subscribe<T: Decodable & SendableMetatype, Decoder: MMKVTopLevelDecoder & Sendable>(
-    forKey key: String,
-    as type: T.Type = T.self,
-    with decoder: Decoder,
-    _ onChange: @escaping @Sendable (Result<T?, any Error>) -> Void
-  ) -> MMKVSubscription where Decoder.Input: MMKVValue {
-    let subscription = self.subscribe(forKey: key) { _ in
+  #if !hasFeature(Embedded)
+    /// Calls `onChange` with the `Decodable` value of `key`, read with `decoder`, once before this
+    /// function returns and then whenever the value may have changed, until the returned
+    /// subscription is cancelled or released.
+    ///
+    /// ```swift
+    /// let subscription = store.subscribe(forKey: "settings", as: Settings.self, with: decoder) {
+    ///   switch $0 {
+    ///   case .success(let settings): apply(settings ?? Settings())
+    ///   case .failure(let error): report(error)
+    ///   }
+    /// }
+    /// ```
+    ///
+    /// The result is a success of `nil` when the store has no value for `key`. It is a failure
+    /// with whatever `decoder` throws when the stored value does not decode, and with
+    /// ``MMKVError/Code/storeIsSuspended`` while the store is suspended. The subscription
+    /// carries on after a failure, so a later write that decodes is delivered as a success.
+    ///
+    /// In other respects this behaves like ``subscribe(forKey:as:_:)``, including running with a
+    /// value it was already given.
+    ///
+    /// - Parameters:
+    ///   - key: The key to observe.
+    ///   - type: The type to decode.
+    ///   - decoder: The decoder that reads the value.
+    ///   - onChange: Runs with the current value, and again after each change.
+    public func subscribe<T: Decodable & SendableMetatype, Decoder: MMKVTopLevelDecoder & Sendable>(
+      forKey key: String,
+      as type: T.Type = T.self,
+      with decoder: Decoder,
+      _ onChange: @escaping @Sendable (Result<T?, any Error>) -> Void
+    ) -> MMKVSubscription where Decoder.Input: MMKVValue {
+      let subscription = self.subscribe(forKey: key) { _ in
+        onChange(Result { try self.decode(T.self, forKey: key, with: decoder) })
+      }
       onChange(Result { try self.decode(T.self, forKey: key, with: decoder) })
+      return subscription
     }
-    onChange(Result { try self.decode(T.self, forKey: key, with: decoder) })
-    return subscription
-  }
+  #endif
 
   /// Checks whether another process, or another copy of MMKV, changed the store, reloading it
   /// and telling listeners what changed if so.
@@ -737,7 +739,7 @@ extension MMKVStore {
   /// It is the only property the framework tracks. Use a subscription or ``changes`` for the
   /// store's values.
   public var isSuspended: Bool {
-    self.instance.observationRegistrar.access(self, keyPath: \.isSuspended)
+    self.instance.observationRegistrar.access(self, .isSuspended)
     return self.instance.isSuspended
   }
 
@@ -774,7 +776,7 @@ extension MMKVStore {
       self.instance.waitForSuspension()
       return
     }
-    self.instance.observationRegistrar.withMutation(of: self, keyPath: \.isSuspended) {
+    self.instance.observationRegistrar.withMutation(of: self, .isSuspended) {
       self.instance.suspend()
     }
   }
@@ -788,7 +790,7 @@ extension MMKVStore {
   public func resume() {
     guard self.instance.isSuspended else { return }
     let didResume = self.instance.observationRegistrar
-      .withMutation(of: self, keyPath: \.isSuspended) { self.instance.resume() }
+      .withMutation(of: self, .isSuspended) { self.instance.resume() }
     if didResume {
       self.instance.listeners.notifyWholeStore(.resumed)
     }
@@ -832,7 +834,7 @@ extension MMKVStore {
   /// view that reads it is drawn again when the store is closed. Observers are told on the
   /// thread that closes the store.
   public var isClosed: Bool {
-    self.instance.observationRegistrar.access(self, keyPath: \.isClosed)
+    self.instance.observationRegistrar.access(self, .isClosed)
     return self.instance.isClosed
   }
 
@@ -879,9 +881,9 @@ extension MMKVStore {
     }
     let registrar = self.instance.observationRegistrar
     let wasSuspended = self.instance.isSuspended
-    let didClose = registrar.withMutation(of: self, keyPath: \.isClosed) {
+    let didClose = registrar.withMutation(of: self, .isClosed) {
       guard wasSuspended else { return self.instance.close() }
-      return registrar.withMutation(of: self, keyPath: \.isSuspended) { self.instance.close() }
+      return registrar.withMutation(of: self, .isSuspended) { self.instance.close() }
     }
     if didClose {
       self.instance.listeners.finishListeners()

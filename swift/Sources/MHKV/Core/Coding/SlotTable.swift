@@ -1,12 +1,4 @@
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Android)
-  import Android
-#elseif canImport(Glibc)
-  import Glibc
-#elseif canImport(Musl)
-  import Musl
-#endif
+import _MHKVLibC
 
 // The hash table under both kinds of store's index: open addressing with linear probing, over
 // slots that each hold a key's hash and whatever the index records about the key. The table keeps
@@ -47,6 +39,10 @@ struct SlotTable<Slot: HashTableSlot>: ~Copyable {
     self.seed = UInt64.random(in: .min ... .max)
   }
 
+  // Inlined into another module, this `deinit` fails to compile in an embedded release build.
+  #if hasFeature(Embedded)
+    @inline(never)
+  #endif
   deinit {
     self.slots.deallocate()
   }
@@ -67,6 +63,13 @@ struct SlotTable<Slot: HashTableSlot>: ~Copyable {
     return folded == 0 ? 1 : folded
   }
 
+  /// Where a slot whose hash is `hash` goes if nothing is there yet. The hash can have more bits
+  /// than an `Int`, and only the low ones, which `mask` keeps, matter.
+  @inline(__always)
+  private static func homeIndex(of hash: UInt32, mask: Int) -> Int {
+    Int(truncatingIfNeeded: hash) & mask
+  }
+
   // MARK: Lookup
 
   /// Finds the key whose hash is `hash`, comparing it with each candidate slot's key with
@@ -74,7 +77,7 @@ struct SlotTable<Slot: HashTableSlot>: ~Copyable {
   @inline(__always)
   func probe(hash: UInt32, matches: (Slot) -> Bool) -> HashProbe {
     let mask = self.capacity - 1
-    var index = Int(hash) & mask
+    var index = Self.homeIndex(of: hash, mask: mask)
     while true {
       let slot = self.slots[index]
       if slot.hash == 0 {
@@ -119,7 +122,7 @@ struct SlotTable<Slot: HashTableSlot>: ~Copyable {
         break
       }
       // The slot can fill the hole if the hole is between its home slot and where it is.
-      let home = Int(slot.hash) & mask
+      let home = Self.homeIndex(of: slot.hash, mask: mask)
       if (next - home) & mask >= (next - hole) & mask {
         self.slots[hole] = slot
         hole = next
@@ -194,7 +197,7 @@ struct SlotTable<Slot: HashTableSlot>: ~Copyable {
     self.capacity = newCapacity
     let mask = newCapacity - 1
     for index in 0..<oldCapacity where oldSlots[index].hash != 0 {
-      var target = Int(oldSlots[index].hash) & mask
+      var target = Self.homeIndex(of: oldSlots[index].hash, mask: mask)
       while self.slots[target].hash != 0 {
         target = (target + 1) & mask
       }
@@ -305,6 +308,10 @@ struct ByteArena: ~Copyable {
     }
   }
 
+  // Inlined into another module, this `deinit` fails to compile in an embedded release build.
+  #if hasFeature(Embedded)
+    @inline(never)
+  #endif
   deinit {
     free(self.base)
   }

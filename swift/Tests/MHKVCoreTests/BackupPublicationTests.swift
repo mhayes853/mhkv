@@ -4,7 +4,7 @@ import Testing
 @testable import MHKV
 
 @Suite struct BackupPublicationTests {
-  @Test(arguments: 1...4)
+  @Test(arguments: 1...(flushesDirectories ? 4 : 2))
   func `A First Backup Is Either Absent Or Complete And Can Be Retried`(failure: Int) throws {
     let paths = StorePaths(id: "store", root: temporaryDirectory())
     let backup = MMKVDirectory(path: paths.root)
@@ -19,7 +19,35 @@ import Testing
     #expect(self.read(paths) == 1)
   }
 
-  @Test(arguments: 1...6)
+  @Test(arguments: [EACCES, EPERM, ENOTSUP, ENOSYS])
+  func `A First Backup Is Published Where Hard Links Are Refused`(error: Int32) throws {
+    let paths = StorePaths(id: "store", root: temporaryDirectory())
+    var fs = FileSystem.live
+    fs.link = { _, _ in
+      errno = error
+      return -1
+    }
+    #expect(try self.snapshot(value: 1).publish(to: paths, fileSystem: fs))
+    #expect(MMKVDirectory(path: paths.root).isStoreValid(id: "store"))
+    let names = try FileManager.default.contentsOfDirectory(atPath: paths.root)
+    #expect(names.sorted() == ["store", "store.crc"])
+    #expect(self.read(paths) == 1)
+  }
+
+  @Test(arguments: [EACCES, EEXIST, EIO])
+  func `A First Backup Never Replaces A File Created Meanwhile`(error: Int32) throws {
+    let paths = StorePaths(id: "store", root: temporaryDirectory())
+    var fs = FileSystem.live
+    fs.link = { _, path in
+      try? writeFile([1, 2, 3, 4], atPath: path)
+      errno = error
+      return -1
+    }
+    #expect(try !self.snapshot(value: 1).publish(to: paths, fileSystem: fs))
+    #expect(FileManager.default.contents(atPath: paths.data) == Data([1, 2, 3, 4]))
+  }
+
+  @Test(arguments: 1...(flushesDirectories ? 6 : 5))
   func `An Interrupted Replacement Keeps The Previous Backup`(failure: Int) throws {
     let paths = StorePaths(id: "store", root: temporaryDirectory())
     let backup = MMKVDirectory(path: paths.root)
@@ -45,7 +73,9 @@ import Testing
     let old = try self.snapshot(value: 1)
     let new = try self.snapshot(value: 2)
     try #require(old.publish(to: paths))
-    try #require(!new.publish(to: paths, fileSystem: self.failingFlush(4)))
+    // The flush of the data, after those of the journal, its directory, and the metadata.
+    let dataFlush = flushesDirectories ? 4 : 3
+    try #require(!new.publish(to: paths, fileSystem: self.failingFlush(dataFlush)))
     // Deliberately bypass writable recovery to confirm the data and metadata disagree.
     #expect(StoreSnapshot(paths: paths) == nil)
     let destination = MMKVDirectory(path: temporaryDirectory())
