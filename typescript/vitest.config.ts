@@ -25,10 +25,14 @@ const sources = fs.globSync(`${packages}/*/package.json`).flatMap((file) => {
   }));
 });
 
+// Only a machine with the Swift SDK for WebAssembly has built it.
+const hasModule = fs.existsSync(`${packages}/web-mhkv/wasm/mhkv.wasm`);
+
 export default defineConfig({
   resolve: { alias: sources },
   test: {
     include: ['packages/*/test/**/*.test.{ts,tsx}'],
+    exclude: hasModule ? [] : ['packages/web-mhkv/**'],
     // Some compile C++, start processes, or wait for one to be heard of.
     testTimeout: 60_000,
     restoreMocks: true,
