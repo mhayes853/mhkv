@@ -319,8 +319,9 @@ val theme: StateFlow<Theme> = store.values(Settings.theme)
 store.values(Settings.username, Settings.volume) { it[Settings.username] to it[Settings.volume] }
 ```
 
-`changes()` misses nothing. `values()` emits the latest value to a collector that falls behind, and
-nothing while the store is suspended. Both complete when the store is closed.
+`changes()` misses nothing, unless `conflate()` or a `buffer` that drops batches is applied to it.
+`values()` emits the latest value to a collector that falls behind, and nothing while the store is
+suspended. Both complete when the store is closed.
 
 ## Directories and backups
 

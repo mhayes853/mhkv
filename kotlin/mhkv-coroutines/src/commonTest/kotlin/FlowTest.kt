@@ -17,8 +17,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
@@ -73,6 +76,25 @@ class FlowTest {
     store.close()
     job.join()
     assertEquals(1_001, received.size)
+  }
+
+  @Test
+  fun aCollectorChoosesWhatIsBuffered() = runTest {
+    val changes = store.changes()
+    val flows = listOf(
+      changes.conflate(), changes.buffer(2, BufferOverflow.DROP_OLDEST), changes.buffer(2)
+    )
+    val received = flows.map { mutableListOf<Set<String>>() }
+    val jobs = flows.zip(received) { flow, keys -> this.launch { flow.collect { keys += it.keys } } }
+    runCurrent()
+    for (key in listOf("a", "b", "c", "d")) store.set(key, 1)
+    runCurrent()
+    jobs.forEach { it.cancel() }
+    // The first goes to a collector that is waiting. A buffer that would suspend misses nothing.
+    assertEquals(
+      listOf(listOf("a", "d"), listOf("a", "c", "d"), listOf("a", "b", "c", "d")),
+      received.map { it.flatten() }
+    )
   }
 
   @Test

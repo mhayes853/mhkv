@@ -16,7 +16,15 @@ import kotlinx.coroutines.flow.transform
  *
  * The flow completes once the store is closed, and at once if it already is. A collector that falls
  * behind misses nothing, because the batches it has yet to receive are kept in a buffer of any size.
- * An operator such as `buffer` or `conflate`, applied directly to the flow, replaces that buffer.
+ *
+ * To drop batches instead, apply `conflate`, or a `buffer` that says what to drop, directly to the
+ * flow. That replaces its buffer:
+ *
+ * ```kotlin
+ * store.changes().buffer(64, BufferOverflow.DROP_OLDEST)
+ * ```
+ *
+ * A `buffer` that would suspend instead changes nothing, since a write does not wait for a collector.
  */
 public fun MMKVStore.changes(): Flow<ChangeBatch> {
   val store = this
