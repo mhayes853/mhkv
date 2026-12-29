@@ -46,6 +46,15 @@ java {
   withSourcesJar()
 }
 
+testing {
+  suites.named<JvmTestSuite>("test") { useJUnitJupiter(libs.versions.junit) }
+}
+
+tasks.test {
+  systemProperty("mhkv.header", storeHeader.path)
+  inputs.file(storeHeader)
+}
+
 publishing {
   publications.create<MavenPublication>("maven") { from(components["java"]) }
 }
