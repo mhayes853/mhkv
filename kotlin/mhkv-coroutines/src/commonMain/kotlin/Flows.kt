@@ -8,7 +8,8 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.transform
 
 /**
  * The changes to the store, as [MMKVStore.subscribe] reports them, from when the flow is collected.
@@ -63,25 +64,21 @@ public fun <R> MMKVStore.values(
   key: Key<*>, vararg others: Key<*>, read: (MMKVStore) -> R
 ): Flow<R> {
   val store = this
-  return flow {
-    // Holds only whether there is something to read, so the value that is read is always the latest.
-    val changed = Channel<Unit>(Channel.CONFLATED)
-    changed.trySend(Unit)
+  // Says only that there is something to read, so the value that is read is always the latest.
+  val changed = callbackFlow {
     val subscription = store.subscribe(key, *others) { batch ->
-      changed.trySend(Unit)
-      if (batch.closesTheStore) changed.close()
+      this.trySend(Unit)
+      if (batch.closesTheStore) this.close()
     }
-    try {
-      if (store.isClosed) changed.close()
-      for (change in changed) {
-        // The lock is not taken while the store is suspended or closed, when every key reads as
-        // missing. Resuming the store is a change.
-        val current = store.withExclusiveLockOrNull { Current(read(store)) } ?: continue
-        this.emit(current.value)
-      }
-    } finally {
-      subscription.cancel()
-    }
+    this.trySend(Unit)
+    if (store.isClosed) this.close()
+    this.awaitClose { subscription.cancel() }
+  }.conflate()
+  return changed.transform {
+    // The lock is not taken while the store is suspended or closed, when every key reads as missing.
+    // Resuming the store is a change.
+    val current = store.withExclusiveLockOrNull { Current(read(it)) }
+    if (current != null) this.emit(current.value)
   }
 }
 
