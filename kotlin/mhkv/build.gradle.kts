@@ -98,7 +98,7 @@ val writeDefinition = tasks.register("writeDefinition") {
       noStringConversion = ${functions.joinToString(" ")}
       staticLibraries = $names
       libraryPaths = $directories
-      linkerOpts.osx = -L/usr/lib/swift -lz
+      linkerOpts.osx = -L/usr/lib/swift
       """.trimIndent() + "\n"
     )
   }

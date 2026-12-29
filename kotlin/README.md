@@ -59,10 +59,9 @@ kotlin {
 
 `mhkv` depends on nothing but Kotlin's standard library.
 
-The build needs a Swift 6.3 toolchain on `PATH`, a C compiler as `cc` or `$CC`, Java 17 or later,
-and zlib's headers (`zlib1g-dev` on Debian and Ubuntu). It runs
-[`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh), which builds the library that every
-binding uses. The result carries the Swift runtime on Linux, and macOS provides its own, so a
+The build needs a Swift 6.3 toolchain on `PATH`, a C compiler as `cc` or `$CC`, and Java 17 or
+later. It runs [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh), which builds the
+library that every binding uses. The result carries the Swift runtime on Linux, and macOS provides its own, so a
 program that uses the library needs no Swift. To build where there is no Swift, set `MHKV_LIB_DIR` to
 a directory that holds what that script built, both with `--static` and without.
 
@@ -77,7 +76,7 @@ a directory that holds what that script built, both with `--static` and without.
 A machine builds only what is for itself. A jar built on Linux runs on Linux, and does not hold the
 library for macOS.
 
-On Linux, a program needs glibc, and on the JVM also zlib and `libstdc++`, which most machines have.
+On Linux, a program needs glibc, and on the JVM also `libstdc++`, which most machines have.
 
 On the JVM, the jar holds two shared libraries, which are copied into the system's temporary
 directory and loaded from there when the package is first used. For a program that may not run files

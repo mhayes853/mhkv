@@ -178,11 +178,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # zlib is for the MMKV core, and binutils for the script that builds the C library.
-      - name: Install zlib and binutils
+      # For the script that builds the C library.
+      - name: Install binutils
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends zlib1g-dev binutils
+          apt-get install -y --no-install-recommends binutils
 
       - uses: actions/setup-java@v4
         with:

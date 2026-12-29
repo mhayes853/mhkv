@@ -1,5 +1,5 @@
-// What the static library needs on Linux that Kotlin/Native does not link: its toolchain has no
-// zlib, and its glibc and libstdc++ are older than the ones the Swift runtime was built against.
+// What the static library needs on Linux that Kotlin/Native does not link: its toolchain has an older
+// glibc and libstdc++ than the ones the Swift runtime was built against.
 //
 // All of it is weak, so that a program that links the real ones uses those.
 //
@@ -8,22 +8,8 @@
 
 #include <stdarg.h>
 #include <stddef.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-
-// zlib's `crc32`. The store has faster checksums of its own on x86-64, the only processor this is
-// built for, so this is linked but never called.
-__attribute__((weak)) unsigned long crc32(
-  unsigned long crc, const unsigned char *bytes, unsigned int count) {
-  if (bytes == NULL) return 0;
-  uint32_t value = ~(uint32_t)crc;
-  while (count-- > 0) {
-    value ^= *bytes++;
-    for (int bit = 0; bit < 8; bit++) value = (value >> 1) ^ (0xEDB88320u & -(value & 1));
-  }
-  return (uint32_t)~value;
-}
 
 // `std::__throw_bad_array_new_length()`, which GCC 11 added. It never returns.
 __attribute__((weak, noreturn)) void _ZSt28__throw_bad_array_new_lengthv(void) { abort(); }
