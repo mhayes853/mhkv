@@ -257,8 +257,8 @@ changed once it returns, together.
 
 ```kotlin
 store.withExclusiveLock {
-  store.set("width", 10)
-  store.set("height", 20)
+  it.set("width", 10)
+  it.set("height", 20)
 }
 ```
 
@@ -268,7 +268,7 @@ block:
 
 ```kotlin
 val area = store.withExclusiveLockOrNull {
-  (store.getInt("width") ?: 0) * (store.getInt("height") ?: 0)
+  (it.getInt("width") ?: 0) * (it.getInt("height") ?: 0)
 }
 ```
 
@@ -319,8 +319,9 @@ val theme: StateFlow<Theme> = store.values(Settings.theme)
 store.values(Settings.username, Settings.volume) { it[Settings.username] to it[Settings.volume] }
 ```
 
-`changes()` misses nothing. `values()` emits the latest value to a collector that falls behind, and
-nothing while the store is suspended. Both complete when the store is closed.
+`changes()` misses nothing, unless `conflate()` or a `buffer` that drops batches is applied to it.
+`values()` emits the latest value to a collector that falls behind, and nothing while the store is
+suspended. Both complete when the store is closed.
 
 ## Directories and backups
 

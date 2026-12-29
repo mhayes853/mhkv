@@ -138,6 +138,6 @@ public class Subscription internal constructor(handle: Long) : AutoCloseable {
     raw.mhkv_subscription_cancel(this.handle.exchange(0))
   }
 
-  /** Does what [cancel] does. */
+  /** Calls [cancel], for `use` and whatever else takes an [AutoCloseable]. */
   override fun close(): Unit = this.cancel()
 }

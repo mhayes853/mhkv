@@ -275,12 +275,12 @@ public class MMKVStore private constructor(
    * multi-process store, no other process.
    *
    * ```kotlin
-   * val size = store.withExclusiveLock { Size(store[Keys.width], store[Keys.height]) }
+   * val size = store.withExclusiveLock { Size(it[Keys.width], it[Keys.height]) }
    * ```
    *
-   * Use it for several reads and writes that belong together. The block may use the store, and take
-   * the lock again. Listeners are told about the keys it changed once it returns, each key once. The
-   * writes are not atomic if the process is killed during the block.
+   * Use it for several reads and writes that belong together. The block is given the store, and may
+   * take the lock again. Listeners are told about the keys it changed once it returns, each key once.
+   * The writes are not atomic if the process is killed during the block.
    *
    * The block always runs. If the store is suspended or closed, or its file cannot be locked, the
    * block runs without the lock, its reads find nothing, and its writes return `false`.
@@ -289,14 +289,16 @@ public class MMKVStore private constructor(
    * The lock belongs to a thread, so the block cannot suspend, and must not wait for another thread
    * that uses the store. A virtual thread stays on its carrier for the length of the block.
    */
-  public fun <R> withExclusiveLock(block: () -> R): R {
+  public fun <R> withExclusiveLock(block: (MMKVStore) -> R): R {
     // Neither this nor the functions it calls are inline, which would let the block suspend.
     //
     // The library calls the block, rather than being told to lock and unlock around it. It turns away
     // everything the block does if it cannot lock the file, and its frame on the stack is what keeps
     // a virtual thread where it is.
     var result: Result<R>? = null
-    this.withHandle { raw.mhkv_store_with_exclusive_lock(it, LockedCallback { result = runCatching(block) }) }
+    this.withHandle {
+      raw.mhkv_store_with_exclusive_lock(it, LockedCallback { result = runCatching { block(this) } })
+    }
     return checkNotNull(result) { "The library did not run the block." }.getOrThrow()
   }
 
@@ -304,14 +306,14 @@ public class MMKVStore private constructor(
    * Runs [block] as [withExclusiveLock] does, or returns `null` without running it if the lock cannot
    * be taken.
    */
-  public fun <R> withExclusiveLockOrNull(block: () -> R): R? =
+  public fun <R> withExclusiveLockOrNull(block: (MMKVStore) -> R): R? =
     // The lock is recursive. Taking it a second time, inside, is what says whether it was taken.
     this.withExclusiveLock {
       if (this.withHandle(raw::mhkv_store_lock_exclusive)) this.unlockAfter(block) else null
     }
 
-  private fun <R> unlockAfter(block: () -> R): R {
-    val result = runCatching(block)
+  private fun <R> unlockAfter(block: (MMKVStore) -> R): R {
+    val result = runCatching { block(this) }
     check(this.withHandle(raw::mhkv_store_unlock_exclusive)) {
       "The block ended on another thread than it began on, which still holds the store's lock."
     }

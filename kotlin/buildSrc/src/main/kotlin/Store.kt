@@ -1,14 +1,8 @@
 import java.io.File
 import org.gradle.api.Project
-import org.gradle.api.Task
-import org.gradle.api.file.Directory
-import org.gradle.api.provider.Provider
-import org.gradle.api.tasks.Copy
-import org.gradle.api.tasks.Exec
-import org.gradle.api.tasks.TaskProvider
-import org.gradle.kotlin.dsl.register
+import org.gradle.api.file.FileCollection
 
-private val Project.repository: File get() = this.rootDir.parentFile
+val Project.repository: File get() = this.rootDir.parentFile
 
 /** `mhkv.h`. */
 val Project.storeHeader: File get() = this.repository.resolve("swift/Sources/CMHKV/include/mhkv.h")
@@ -16,29 +10,21 @@ val Project.storeHeader: File get() = this.repository.resolve("swift/Sources/CMH
 /** The C compiler. */
 val Project.compiler: String get() = this.providers.environmentVariable("CC").getOrElse("cc")
 
+private val Project.prebuiltStore: String?
+  get() = this.providers.environmentVariable("MHKV_LIB_DIR").orNull
+
 /**
- * Registers a task that puts the store's library [fileName] into [directory].
+ * The directory that holds the store as a shared and as a static library.
  *
- * Every binding ships the library that `Scripts/build-c-library.sh` builds. Setting `MHKV_LIB_DIR` to
- * a directory that holds what that script built builds without Swift.
- *
- * @param options What the script needs to build that library.
+ * The task `buildStore` puts them there. Setting `MHKV_LIB_DIR` to a directory that holds both builds
+ * without Swift.
  */
-fun Project.registerStoreLibrary(
-  name: String, directory: Provider<Directory>, fileName: String, vararg options: String
-): TaskProvider<out Task> {
-  val prebuiltLibraries = this.providers.environmentVariable("MHKV_LIB_DIR").orNull
-  if (prebuiltLibraries != null) {
-    return this.tasks.register<Copy>(name) {
-      from(prebuiltLibraries) { include(fileName) }
-      into(directory)
-    }
+val Project.storeDirectory: File
+  get() = this.rootProject.file(this.prebuiltStore ?: this.rootProject.layout.buildDirectory.dir("store"))
+
+/** [storeDirectory], as an input of the tasks that need what is in it. */
+val Project.store: FileCollection
+  get() {
+    val files = this.files(this.storeDirectory)
+    return if (this.prebuiltStore == null) files.builtBy(":buildStore") else files
   }
-  val script = this.repository.resolve("Scripts/build-c-library.sh")
-  return this.tasks.register<Exec>(name) {
-    inputs.dir(repository.resolve("swift/Sources"))
-    inputs.files(repository.resolve("Package.swift"), script)
-    outputs.dir(directory)
-    commandLine(script.path, *options, "--output", directory.get().asFile.path)
-  }
-}

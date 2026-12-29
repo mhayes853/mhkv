@@ -11,6 +11,17 @@ allprojects {
   version = "0.1.0-SNAPSHOT"
 }
 
+// Every binding ships the libraries that this script builds.
+tasks.register<Exec>("buildStore") {
+  description = "Builds the store as a shared and as a static library."
+  val script = repository.resolve("Scripts/build-c-library.sh")
+  val directory = file(layout.buildDirectory.dir("store"))
+  inputs.files(script, repository.resolve("Package.swift"), repository.resolve("swift/Sources"))
+  outputs.dir(directory)
+  val build = "'$script' --output '$directory'"
+  commandLine("sh", "-ec", "$build; $build --static")
+}
+
 // What every module has in common.
 subprojects {
   apply(plugin = "maven-publish")
@@ -42,10 +53,8 @@ subprojects {
   // `-PtestJava=11` runs the tests on another version of Java than the one that builds.
   providers.gradleProperty("testJava").orNull?.let { version ->
     tasks.withType<Test>().configureEach {
-      val toolchains = project.extensions.getByType<JavaToolchainService>()
-      javaLauncher.set(
-        toolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(version)) }
-      )
+      val toolchains = project.the<JavaToolchainService>()
+      javaLauncher = toolchains.launcherFor { languageVersion = JavaLanguageVersion.of(version) }
     }
   }
 }

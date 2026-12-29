@@ -8,14 +8,23 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.transform
 
 /**
  * The changes to the store, as [MMKVStore.subscribe] reports them, from when the flow is collected.
  *
  * The flow completes once the store is closed, and at once if it already is. A collector that falls
  * behind misses nothing, because the batches it has yet to receive are kept in a buffer of any size.
- * An operator such as `buffer` or `conflate`, applied directly to the flow, replaces that buffer.
+ *
+ * To drop batches instead, apply `conflate`, or a `buffer` that says what to drop, directly to the
+ * flow. That replaces its buffer:
+ *
+ * ```kotlin
+ * store.changes().buffer(64, BufferOverflow.DROP_OLDEST)
+ * ```
+ *
+ * A `buffer` that would suspend instead changes nothing, since a write does not wait for a collector.
  */
 public fun MMKVStore.changes(): Flow<ChangeBatch> {
   val store = this
@@ -63,25 +72,21 @@ public fun <R> MMKVStore.values(
   key: Key<*>, vararg others: Key<*>, read: (MMKVStore) -> R
 ): Flow<R> {
   val store = this
-  return flow {
-    // Holds only whether there is something to read, so the value that is read is always the latest.
-    val changed = Channel<Unit>(Channel.CONFLATED)
-    changed.trySend(Unit)
+  // Says only that there is something to read, so the value that is read is always the latest.
+  val changed = callbackFlow {
     val subscription = store.subscribe(key, *others) { batch ->
-      changed.trySend(Unit)
-      if (batch.closesTheStore) changed.close()
+      this.trySend(Unit)
+      if (batch.closesTheStore) this.close()
     }
-    try {
-      if (store.isClosed) changed.close()
-      for (change in changed) {
-        // The lock is not taken while the store is suspended or closed, when every key reads as
-        // missing. Resuming the store is a change.
-        val current = store.withExclusiveLockOrNull { Current(read(store)) } ?: continue
-        this.emit(current.value)
-      }
-    } finally {
-      subscription.cancel()
-    }
+    this.trySend(Unit)
+    if (store.isClosed) this.close()
+    this.awaitClose { subscription.cancel() }
+  }.conflate()
+  return changed.transform {
+    // The lock is not taken while the store is suspended or closed, when every key reads as missing.
+    // Resuming the store is a change.
+    val current = store.withExclusiveLockOrNull { Current(read(it)) }
+    if (current != null) this.emit(current.value)
   }
 }
 
