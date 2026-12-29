@@ -17,6 +17,7 @@ into this directory.
 | [`Sources/_MHKVLibC`](Sources/_MHKVLibC) | Thin shim importing the platform's C library |
 | [`Sources/CMHKV`](Sources/CMHKV) | The public C header ([`mhkv.h`](Sources/CMHKV/include/mhkv.h)) |
 | [`Sources/MHKVC`](Sources/MHKVC) | `@c @implementation` bridge implementing `mhkv.h` |
+| [`Wasm`](Wasm) | A package that links the C interface into one WebAssembly module |
 | [`Tests/MHKVTests`](Tests/MHKVTests) | Public API, trait, C interface, and upstream compatibility tests |
 | [`Tests/MHKVCoreTests`](Tests/MHKVCoreTests) | Core internals, durability, rewrite journal, and golden format fixture tests |
 
