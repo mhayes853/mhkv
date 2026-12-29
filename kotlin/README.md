@@ -257,8 +257,8 @@ changed once it returns, together.
 
 ```kotlin
 store.withExclusiveLock {
-  store.set("width", 10)
-  store.set("height", 20)
+  it.set("width", 10)
+  it.set("height", 20)
 }
 ```
 
@@ -268,7 +268,7 @@ block:
 
 ```kotlin
 val area = store.withExclusiveLockOrNull {
-  (store.getInt("width") ?: 0) * (store.getInt("height") ?: 0)
+  (it.getInt("width") ?: 0) * (it.getInt("height") ?: 0)
 }
 ```
 

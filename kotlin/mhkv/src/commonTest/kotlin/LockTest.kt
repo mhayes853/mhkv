@@ -12,7 +12,7 @@ class LockTest : StoreTest() {
 
   @Test
   fun aBlockReturnsItsResult() {
-    assertEquals(3, this.store.withExclusiveLock { this.store.set("a", 1); 3 })
+    assertEquals(3, this.store.withExclusiveLock { it.set("a", 1); 3 })
     assertEquals(3, this.store.withExclusiveLockOrNull { this.store.withExclusiveLock { 3 } })
     assertNull(this.store.withExclusiveLock { null })
   }
@@ -53,7 +53,7 @@ class LockTest : StoreTest() {
     }
 
     shared.resume()
-    assertEquals(1, shared.withExclusiveLockOrNull { shared.getInt("key") })
+    assertEquals(1, shared.withExclusiveLockOrNull { it.getInt("key") })
   }
 
   @Test
