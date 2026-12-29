@@ -6,11 +6,12 @@ shared zero-dependency core and pluggable runtime backends:
 - [`packages/mhkv-core`](packages/mhkv-core) — shared idiomatic API, raw backend contract (`MHKVRaw`), typed keys, JSON and Standard Schema values, [localStorage-compatible string storage](packages/mhkv-core#a-localstorage-compatible-view), and optional React hooks (`mhkv-core/react`).
 - [`packages/node-mhkv`](packages/node-mhkv) — Node.js, Bun, and Deno backend using a Node-API (N-API v8) C bridge over `libmhkv.{so,dylib}` built by [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh).
 - [`packages/react-native-mhkv`](packages/react-native-mhkv) — React Native (iOS & Android) backend using a pure C++ JSI TurboModule linking `MHKVC`, drop-in compatible with `react-native-mmkv` v4.
+- [`packages/web-mhkv`](packages/web-mhkv) — browser backend using `mhkv.h` as a WebAssembly module made with Embedded Swift, with stores in IndexedDB. Works on a page and in a worker.
 - [`packages/mhkv-zod`](packages/mhkv-zod), [`packages/mhkv-valibot`](packages/mhkv-valibot) and [`packages/mhkv-effect`](packages/mhkv-effect) — optional: typed keys from Zod, Valibot and Effect schemas, objects stored with a key for each field, and stores as Effect services, on any backend.
 - [`packages/mhkv-schema`](packages/mhkv-schema) — what those three share, for writing a package that supports another schema library.
 - [`packages/mhkv-jotai`](packages/mhkv-jotai) — optional JSON storage for Jotai, writable typed atoms and consistent multi-key snapshots, with or without React.
 - [`packages/mhkv-zustand`](packages/mhkv-zustand) — optional live stores over typed MMKV keys and synchronous storage for Zustand’s `persist` middleware, with or without React.
-- [`E2E/ReactNative`](../E2E/ReactNative) — Expo app that tests `react-native-mhkv` and the packages above end to end.
+- [`E2E/ReactNative`](../E2E/ReactNative) — Expo app that tests `react-native-mhkv` and the packages above end to end. [`E2E/Browser`](../E2E/Browser) does so for `web-mhkv`.
 
 All backends reach MMKV solely through [`mhkv.h`](../swift/Sources/CMHKV/include/mhkv.h)
 and verify `mhkv_abi_version()` on load.
@@ -21,6 +22,7 @@ and verify `mhkv_abi_version()` on load.
 cd typescript
 npm install
 npm run build
+npm run build:wasm                     # Optional: the module of web-mhkv
 npm test                               # Vitest, in every package
 npm test -- packages/node-mhkv         # One package
 npm run test:coverage
@@ -32,6 +34,9 @@ load the built `node-mhkv` in it, so build first.
 Building `node-mhkv` invokes [`Scripts/build-c-library.sh`](../Scripts/build-c-library.sh)
 (requiring Swift 6.3+, a C11 compiler, and `zlib1g-dev` on Linux). Set `MHKV_LIB_DIR` to a
 directory holding a prebuilt `libmhkv.{so,dylib}` and `mhkv.h` to build without Swift.
+
+`npm run build:wasm` needs the Swift SDK for WebAssembly, so `npm run build` leaves it out. The tests of
+`web-mhkv` are skipped without it.
 
 ## Quick start
 
@@ -264,7 +269,8 @@ in an exclusive lock.
 `MMKVStore` is safe to use across Node `worker_threads` and native RN threads. Change, log, and
 integrity callbacks copy C-owned strings synchronously before hopping onto the JS thread via
 `napi_threadsafe_function` (Node) or `CallInvoker` (React Native), and contexts remain alive until
-the C release function runs.
+the C release function runs. In a browser, a store belongs to the page or worker that loaded
+`web-mhkv`, and callbacks run before the call that caused them returns.
 
 ### Documented `should` departures from `BINDINGS.md`
 - **`createMMKV()` drop-in compatibility:** While `open()` strictly requires `directory` and

@@ -1340,7 +1340,8 @@ swift build --swift-sdk swift-6.3.3-RELEASE_wasm --target MHKV
 - `.opportunistic` compaction needs a background thread. Without one, which is how the Swift SDK
   builds, the store compacts when a write runs out of room, as `.onDemand` does.
 - Every call is synchronous, so the host's file system has to be as well. In a browser that means
-  a worker: see [`Examples/Browser`](Examples/Browser).
+  a worker: see [`Examples/Browser`](Examples/Browser). JavaScript and TypeScript can use
+  [`web-mhkv`](typescript/packages/web-mhkv), which works on a page too.
 - Every trait works. `Sharing` also needs `-Xcc -D_WASI_EMULATED_SIGNAL -Xcc
   -D_WASI_EMULATED_MMAN` on the command line, for a dependency of swift-sharing that imports
   Foundation's C headers.
@@ -1395,7 +1396,7 @@ than Embedded Swift has.
 | Android (arm64, x86_64) | Built |
 | Linux | Expected to work, not yet built or tested |
 | WebAssembly (WASI) | Built and tested, under Wasmtime and in Chromium |
-| WebAssembly (WASI) with Embedded Swift | Built, and smoke tested under Wasmtime |
+| WebAssembly (WASI) with Embedded Swift | Built, smoke tested under Wasmtime, and tested in browsers through [`web-mhkv`](typescript/packages/web-mhkv) |
 
 ## Known gaps
 
