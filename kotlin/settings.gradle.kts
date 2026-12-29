@@ -13,4 +13,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "mhkv-kotlin"
 
-include(":mhkv", ":mhkv-coroutines", ":mhkv-serialization")
+include(":mhkv", ":mhkv-jni", ":mhkv-coroutines", ":mhkv-serialization")

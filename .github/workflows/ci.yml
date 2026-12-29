@@ -201,7 +201,7 @@ jobs:
       - name: Gather the libraries for the job without Swift
         run: |
           mkdir store
-          cp kotlin/mhkv/build/store/*/libmhkv.* store
+          cp kotlin/*/build/store/libmhkv.* store
 
       - uses: actions/upload-artifact@v4
         with:
