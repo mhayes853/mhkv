@@ -21,7 +21,7 @@ export class FileChanges {
     if (size % BLOCK_SIZE !== 0) this.blocks.add(Math.floor(size / BLOCK_SIZE));
   }
 
-  /** Adds changes that were not saved after all. */
+  /** Adds what changed since, for changes that were not saved after all. */
   merge(others: FileChanges): void {
     for (const block of others.blocks) this.blocks.add(block);
     this.obsoleteFrom = Math.min(this.obsoleteFrom, others.obsoleteFrom);

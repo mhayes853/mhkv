@@ -4,8 +4,7 @@ import {
   MHKV_SYNC_FAILED,
   type MHKVRaw,
 } from 'mhkv-core/raw';
-import { FileSystem } from './files/file-system.js';
-import { IndexedDBVolume } from './files/indexeddb-volume.js';
+import { SavedFiles } from './files/saved-files.js';
 import { OpenStores } from './open-stores.js';
 import { compile, instantiate, type ModuleSource } from './wasm/module.js';
 
@@ -57,26 +56,26 @@ export async function loadWebBackend(options: WebBackendOptions = {}): Promise<W
     throw new Error('web-mhkv needs IndexedDB and Web Locks, which a browser has in a secure context');
   }
 
-  const openingVolume = IndexedDBVolume.open(storage);
+  const openingFiles = SavedFiles.open(storage);
   // Awaited once the module is there, which takes longer.
-  openingVolume.catch(() => {});
+  openingFiles.catch(() => {});
   try {
     const module = await compile(wasm);
-    const volume = await openingVolume;
-    const all = await instantiate(module, new FileSystem(volume));
+    const files = await openingFiles;
+    const all = await instantiate(module, files.system);
     assertBackendCompatible(all);
     const stores = new OpenStores();
     const raw = stores.track(withoutSync(all));
     return {
       raw,
-      flush: () => volume.flush(),
+      flush: () => files.flush(),
       async close() {
         stores.closeAll(raw);
-        await volume.close();
+        await files.close();
       },
     };
   } catch (error) {
-    await openingVolume.then((opened) => opened.close()).catch(() => {});
+    await openingFiles.then((opened) => opened.close()).catch(() => {});
     throw error;
   }
 }

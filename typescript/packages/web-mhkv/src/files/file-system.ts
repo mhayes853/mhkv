@@ -1,25 +1,18 @@
+import { Directory, MemoryFile } from './entries.js';
+import type { FileChanges } from './file-changes.js';
 import { Errno, FileError } from './file-error.js';
-import { MemoryVolume } from './memory-volume.js';
-import type { StoredFile, Volume } from './volume.js';
-
-export interface FileStatus {
-  readonly isDirectory: boolean;
-  readonly size: number;
-  /** Tells a file from every other one, whatever path it is reached by. */
-  readonly inode: bigint;
-}
-
-export interface DirectoryEntry extends FileStatus {
-  readonly name: string;
-}
 
 export interface OpenOptions {
   readonly create: boolean;
-  /** Fail if there is a file already. */
+  /** Fail if there is something already. */
   readonly exclusive: boolean;
   readonly truncate: boolean;
 }
 
+/** Where to note the changes of the file at a path. It throws if files cannot change. */
+export type ChangesOf = (path: string) => FileChanges;
+
+const ROOT = '';
 const TEMPORARY = 'tmp';
 
 /** The parts of a path, without those that are empty or lead nowhere. */
@@ -35,107 +28,97 @@ function normalize(path: string): string {
 const parentOf = (path: string): string => path.slice(0, Math.max(path.lastIndexOf('/'), 0));
 
 /**
- * The files and directories that a store sees. `/tmp`, where temporary stores go, is only ever in
- * memory, and the rest is in the volume it is given.
+ * The files and directories that a store sees, which are in memory. The changes to them are noted, but
+ * for those in `/tmp`, where temporary stores go.
  *
  * It has no links and does not rename, which only backing up a store asks for.
  */
 export class FileSystem {
-  readonly #volume: Volume;
-  readonly #temporary = new MemoryVolume();
-  // A directory only lasts until a reload if it is empty, as the volume just knows of files.
-  readonly #directories = new Set(['', TEMPORARY]);
-  readonly #inodes = new Map<string, bigint>();
-  #lastInode = 0n;
+  // By path, without a leading slash.
+  readonly #entries = new Map<string, Directory | MemoryFile>([
+    [ROOT, new Directory()],
+    [TEMPORARY, new Directory()],
+  ]);
+  readonly #changesOf: ChangesOf | undefined;
 
-  constructor(volume: Volume) {
-    this.#volume = volume;
-    for (const path of volume.files.keys()) {
-      for (let directory = parentOf(path); directory !== ''; directory = parentOf(directory)) {
-        this.#directories.add(directory);
+  /** Starts with files of these contents, and with the directories that they are in. */
+  constructor(contents: Iterable<[path: string, Uint8Array]> = [], changesOf?: ChangesOf) {
+    this.#changesOf = changesOf;
+    for (const [path, bytes] of contents) {
+      let directory = parentOf(path);
+      for (; !this.#entries.has(directory); directory = parentOf(directory)) {
+        this.#entries.set(directory, new Directory());
       }
+      this.#add(path, bytes);
     }
   }
 
-  status(path: string): FileStatus {
-    const name = normalize(path);
-    const file = this.#volumeOf(name).files.get(name);
-    if (!file && !this.#directories.has(name)) throw new FileError(Errno.NOENT);
-    return { isDirectory: !file, size: file?.size ?? 0, inode: this.#inodeOf(name) };
+  find(path: string): Directory | MemoryFile {
+    const entry = this.#entries.get(normalize(path));
+    if (!entry) throw new FileError(Errno.NOENT);
+    return entry;
   }
 
-  isDirectory(path: string): boolean {
-    return this.#directories.has(normalize(path));
+  fileAt(path: string): MemoryFile | undefined {
+    const entry = this.#entries.get(normalize(path));
+    return entry instanceof MemoryFile ? entry : undefined;
   }
 
-  entries(path: string): DirectoryEntry[] {
+  /** What is in a directory, by name. */
+  list(path: string): [name: string, Directory | MemoryFile][] {
     const directory = normalize(path);
-    if (!this.#directories.has(directory)) throw new FileError(Errno.NOENT);
-    const paths = [
-      ...this.#directories,
-      ...this.#volume.files.keys(),
-      ...this.#temporary.files.keys(),
-    ];
-    return paths
-      .filter((child) => child !== '' && parentOf(child) === directory)
-      .map((child) => ({
-        name: child.slice(child.lastIndexOf('/') + 1),
-        ...this.status(child),
-      }));
+    return [...this.#entries]
+      .filter(([child]) => child !== ROOT && parentOf(child) === directory)
+      .map(([child, entry]) => [child.slice(child.lastIndexOf('/') + 1), entry]);
   }
 
-  open(path: string, options: OpenOptions): StoredFile {
+  open(path: string, { create, exclusive, truncate }: OpenOptions): Directory | MemoryFile {
     const name = normalize(path);
-    if (this.#directories.has(name)) throw new FileError(Errno.ISDIR);
-    const file = this.#existingOrNew(name, options);
-    if (options.truncate) file.resize(0);
-    return file;
+    const existing = this.#entries.get(name);
+    if (!existing) {
+      if (!create) throw new FileError(Errno.NOENT);
+      this.#requireParent(name);
+      this.#noteChanges(name);
+      return this.#add(name, new Uint8Array());
+    }
+    if (create && exclusive) throw new FileError(Errno.EXIST);
+    if (truncate && existing instanceof MemoryFile) existing.resize(0);
+    return existing;
   }
 
   createDirectory(path: string): void {
     const name = normalize(path);
-    if (this.#exists(name)) throw new FileError(Errno.EXIST);
-    this.#requireDirectory(parentOf(name));
-    this.#directories.add(name);
+    if (this.#entries.has(name)) throw new FileError(Errno.EXIST);
+    this.#requireParent(name);
+    this.#entries.set(name, new Directory());
   }
 
   remove(path: string): void {
     const name = normalize(path);
-    if (this.#directories.has(name)) throw new FileError(Errno.ISDIR);
-    const volume = this.#volumeOf(name);
-    if (!volume.files.has(name)) throw new FileError(Errno.NOENT);
-    volume.remove(name);
-    this.#inodes.delete(name);
+    if (this.find(name) instanceof Directory) throw new FileError(Errno.ISDIR);
+    this.#noteChanges(name)?.addShrink(0);
+    this.#entries.delete(name);
   }
 
-  #existingOrNew(name: string, { create, exclusive }: OpenOptions): StoredFile {
-    const volume = this.#volumeOf(name);
-    const existing = volume.files.get(name);
-    if (existing && create && exclusive) throw new FileError(Errno.EXIST);
-    if (existing) return existing;
-    if (!create) throw new FileError(Errno.NOENT);
-    this.#requireDirectory(parentOf(name));
-    return volume.create(name);
+  /** Takes away everything, with not even a directory left to create a file in. */
+  clear(): void {
+    this.#entries.clear();
   }
 
-  #requireDirectory(name: string): void {
-    if (this.#directories.has(name)) return;
-    throw new FileError(this.#exists(name) ? Errno.NOTDIR : Errno.NOENT);
+  #add(name: string, contents: Uint8Array): MemoryFile {
+    const file: MemoryFile = new MemoryFile(contents, () =>
+      // One that was removed can still be open, and is written, but its path may have another.
+      this.#entries.get(name) === file ? this.#noteChanges(name) : undefined,
+    );
+    this.#entries.set(name, file);
+    return file;
   }
 
-  #exists(name: string): boolean {
-    return this.#directories.has(name) || this.#volumeOf(name).files.has(name);
+  #noteChanges(name: string): FileChanges | undefined {
+    return name.startsWith(`${TEMPORARY}/`) ? undefined : this.#changesOf?.(name);
   }
 
-  #volumeOf(name: string): Volume {
-    return name.startsWith(`${TEMPORARY}/`) ? this.#temporary : this.#volume;
-  }
-
-  #inodeOf(name: string): bigint {
-    const existing = this.#inodes.get(name);
-    if (existing !== undefined) return existing;
-    const inode = ++this.#lastInode;
-    this.#inodes.set(name, inode);
-    return inode;
+  #requireParent(name: string): void {
+    if (!(this.find(parentOf(name)) instanceof Directory)) throw new FileError(Errno.NOTDIR);
   }
 }

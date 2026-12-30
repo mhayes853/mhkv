@@ -2,11 +2,10 @@ import { MHKV_CHANGE_LOCAL_KEYS, MHKV_WHOLE_STORE_REASON_NONE } from 'mhkv-core/
 import { expect, test, vi } from 'vitest';
 import { declaredFunctions } from '../../../test-support/header.js';
 import { FileSystem } from '../src/files/file-system.js';
-import { MemoryVolume } from '../src/files/memory-volume.js';
 import { compile, instantiate } from '../src/wasm/module.js';
 import { module } from './support/module.js';
 
-const loadRaw = () => instantiate(module, new FileSystem(new MemoryVolume()));
+const loadRaw = () => instantiate(module, new FileSystem());
 
 /** A raw layer with a temporary store. */
 async function loadStore() {

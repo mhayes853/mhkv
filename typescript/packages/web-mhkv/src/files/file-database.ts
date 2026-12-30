@@ -1,7 +1,6 @@
-import type { FileChanges } from './file-changes.js';
-import { BLOCK_SIZE } from './file-changes.js';
-import { MemoryFile } from './memory-volume.js';
-import type { StoredFile } from './volume.js';
+import type { MemoryFile } from './entries.js';
+import { BLOCK_SIZE, type FileChanges } from './file-changes.js';
+import type { FileSystem } from './file-system.js';
 
 interface SavedFile {
   readonly path: string;
@@ -52,7 +51,8 @@ export class FileDatabase {
     return new FileDatabase(await resultOf(request));
   }
 
-  async read(): Promise<Map<string, MemoryFile>> {
+  /** The contents of every file, by path. */
+  async read(): Promise<Map<string, Uint8Array>> {
     const transaction = this.#database.transaction([FILES, BLOCKS]);
     const [files, blocks] = await Promise.all([
       resultOf<SavedFile[]>(transaction.objectStore(FILES).getAll()),
@@ -60,7 +60,7 @@ export class FileDatabase {
     ]);
     const contents = new Map(files.map(({ path, size }) => [path, new Uint8Array(size)]));
     for (const { path, index, bytes } of blocks) contents.get(path)!.set(bytes, index * BLOCK_SIZE);
-    return new Map([...contents].map(([path, bytes]) => [path, new MemoryFile(bytes)]));
+    return contents;
   }
 
   /**
@@ -69,7 +69,7 @@ export class FileDatabase {
    */
   save(
     changes: ReadonlyMap<string, FileChanges>,
-    files: ReadonlyMap<string, StoredFile>,
+    files: FileSystem,
     durability: IDBTransactionDurability,
   ): Promise<void> {
     const transaction = this.#database.transaction([FILES, BLOCKS, FLUSHES], 'readwrite', {
@@ -77,7 +77,7 @@ export class FileDatabase {
     });
     const end = endOf(transaction);
     try {
-      for (const [path, change] of changes) saveFile(transaction, path, files.get(path), change);
+      for (const [path, change] of changes) saveFile(transaction, path, files.fileAt(path), change);
       // A transaction that writes nothing may not have the drive write out the ones before it.
       if (durability === 'strict') transaction.objectStore(FLUSHES).put(0, 0);
       transaction.commit();
@@ -97,7 +97,7 @@ export class FileDatabase {
 function saveFile(
   transaction: IDBTransaction,
   path: string,
-  file: StoredFile | undefined,
+  file: MemoryFile | undefined,
   { blocks, obsoleteFrom }: FileChanges,
 ): void {
   const savedFiles = transaction.objectStore(FILES);

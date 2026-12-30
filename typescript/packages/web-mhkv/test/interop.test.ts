@@ -4,7 +4,6 @@ import { createMHKV, type MHKVClient, Mode } from 'mhkv-core';
 import { expect, test } from 'vitest';
 import { interopValues } from '../../../test-support/interop.js';
 import { FileSystem } from '../src/files/file-system.js';
-import { MemoryVolume } from '../src/files/memory-volume.js';
 import { instantiate } from '../src/wasm/module.js';
 import { module } from './support/module.js';
 
@@ -19,21 +18,19 @@ function openInterop(mhkv: MHKVClient, id: string, encrypted: boolean) {
   });
 }
 
-/** Copies the files that Swift wrote into a volume, as a browser has no other way to get them. */
-function volumeWithSwiftStores(): MemoryVolume {
-  const volume = new MemoryVolume();
-  for (const name of fs.readdirSync(directory!)) {
-    if (!name.startsWith('written-by-swift')) continue;
-    const contents = fs.readFileSync(path.join(directory!, name));
-    volume.create(`stores/${name}`).write(contents, 0);
-  }
-  return volume;
-}
+/** Copies the files that Swift wrote, as a browser has no other way to get them. */
+const swiftStores = (): FileSystem =>
+  new FileSystem(
+    fs
+      .readdirSync(directory!)
+      .filter((name) => name.startsWith('written-by-swift'))
+      .map((name) => [`stores/${name}`, fs.readFileSync(path.join(directory!, name))]),
+  );
 
-function copyToSwift(volume: MemoryVolume, prefix: string): void {
-  for (const [file, stored] of volume.files) {
-    const name = path.basename(file);
+function copyToSwift(files: FileSystem, prefix: string): void {
+  for (const [name] of files.list('/stores')) {
     if (!name.startsWith(prefix)) continue;
+    const stored = files.fileAt(`/stores/${name}`)!;
     const contents = new Uint8Array(stored.size);
     stored.read(contents, 0);
     fs.writeFileSync(path.join(directory!, name), contents);
@@ -41,8 +38,8 @@ function copyToSwift(volume: MemoryVolume, prefix: string): void {
 }
 
 test.skipIf(!directory)('reads what Swift wrote and writes the same for Swift to read', async () => {
-  const volume = volumeWithSwiftStores();
-  const mhkv = createMHKV(await instantiate(module, new FileSystem(volume)));
+  const files = swiftStores();
+  const mhkv = createMHKV(await instantiate(module, files));
   for (const encrypted of [false, true]) {
     using fromSwift = openInterop(mhkv, 'written-by-swift', encrypted);
     using toSwift = openInterop(mhkv, 'written-by-web', encrypted);
@@ -53,5 +50,5 @@ test.skipIf(!directory)('reads what Swift wrote and writes the same for Swift to
     expect(fromSwift.count).toBe(interopValues.length);
     expect(toSwift.count).toBe(interopValues.length);
   }
-  copyToSwift(volume, 'written-by-web');
+  copyToSwift(files, 'written-by-web');
 });
