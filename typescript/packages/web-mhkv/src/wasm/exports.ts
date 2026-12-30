@@ -1,6 +1,7 @@
 import type { MHKVRaw } from 'mhkv-core/raw';
 
-type Call = (...parameters: (number | bigint)[]) => number | bigint | void;
+/** A function that the module exports. */
+export type Call = (...parameters: (number | bigint)[]) => number | bigint | void;
 
 /** The functions that swift/Wasm adds, each of which returns a pointer to one of its callbacks. */
 type CallbackPointer =

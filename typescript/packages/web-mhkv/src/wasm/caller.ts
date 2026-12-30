@@ -1,5 +1,5 @@
 import type { MHKVRaw } from 'mhkv-core/raw';
-import type { Exports } from './exports.js';
+import type { Call, Exports } from './exports.js';
 import type { Memory } from './memory.js';
 import type { Parameter } from './parameters.js';
 import type { Scratch } from './scratch.js';
@@ -37,6 +37,9 @@ const FIRST_CAPACITY = 1024;
 /** The size and count that a read reports through `out_` parameters. */
 const REPORT_SIZE = 8;
 
+/** Makes the function of the raw layer that has the name of one of the module. */
+export type Binding<A extends unknown[], T> = (name: Name) => (...values: A) => T;
+
 /** Makes functions of the raw layer out of those of the module that have the same shape. */
 export class Caller {
   readonly exports: Exports;
@@ -50,83 +53,75 @@ export class Caller {
   }
 
   /** A function that returns a value. */
-  returning<A extends unknown[], T>(
-    name: Name,
+  readonly returning = <A extends unknown[], T>(
     parameters: Parameters<A>,
     convert: Result<T>,
-  ): (...values: A) => T {
-    return (...values) =>
-      this.scratch.scope(() =>
-        convert(this.exports[name](...this.#convert(parameters, values))),
-      );
-  }
+  ): Binding<A, T> => this.#binding(parameters, (call) => convert(call()));
 
   /** A function that returns whether it wrote a value through an `out_` parameter. */
-  finding<A extends unknown[], T>(
-    name: Name,
+  readonly finding = <A extends unknown[], T>(
     parameters: Parameters<A>,
     reader: Reader<T>,
-  ): (...values: A) => T | undefined {
-    return (...values) =>
-      this.scratch.scope(() => {
-        const converted = this.#convert(parameters, values);
-        const out = this.scratch.allocate(REPORT_SIZE);
-        const found = this.exports[name](...converted, out);
-        return found ? reader(this.memory.view, out) : undefined;
-      });
-  }
+  ): Binding<A, T | undefined> =>
+    this.#binding(parameters, (call) => {
+      const out = this.scratch.allocate(REPORT_SIZE);
+      return call(out) ? reader(this.memory.view, out) : undefined;
+    });
 
   /** A function that returns a status, and writes a value through an `out_` parameter. */
-  reporting<A extends unknown[], Field extends string, T>(
-    name: Name,
+  readonly reporting = <A extends unknown[], Field extends string, T>(
     parameters: Parameters<A>,
     field: Field,
     reader: Reader<T>,
-  ): (...values: A) => { readonly status: number } & { readonly [Key in Field]: T } {
-    return (...values) =>
-      this.scratch.scope(() => {
-        const converted = this.#convert(parameters, values);
-        const out = this.scratch.allocate(REPORT_SIZE);
-        // Nothing is written unless there is something to report.
-        this.memory.slice(out, REPORT_SIZE).fill(0);
-        const status = Number(this.exports[name](...converted, out));
-        const reported = { [field]: reader(this.memory.view, out) } as { [Key in Field]: T };
-        return { status, ...reported };
-      });
-  }
+  ): Binding<A, { readonly status: number } & { readonly [Key in Field]: T }> =>
+    this.#binding(parameters, (call) => {
+      const out = this.scratch.allocate(REPORT_SIZE);
+      // Nothing is written unless there is something to report.
+      this.memory.slice(out, REPORT_SIZE).fill(0);
+      const status = Number(call(out));
+      const reported = { [field]: reader(this.memory.view, out) } as { [Key in Field]: T };
+      return { status, ...reported };
+    });
 
   /**
    * A function that copies a value of no fixed size into a buffer, as "Buffers" in `mhkv.h`
-   * describes. `terminator` is the room it needs after the value. One that returns nothing always
-   * has a value.
+   * describes. `terminator` is the room it needs after the value.
    */
-  copying<A extends unknown[], T>(
-    name: Name,
+  readonly copying = <A extends unknown[], T>(
     parameters: Parameters<A>,
     terminator: 0 | 1,
-    convert: (pointer: number, size: number, count: number) => T,
-  ): (...values: A) => T | undefined {
-    return (...values) =>
-      this.scratch.scope(() => {
-        const converted = this.#convert(parameters, values);
-        const report = this.scratch.allocate(REPORT_SIZE);
-        const attempt = (capacity: number) =>
-          this.scratch.scope(() => {
-            const buffer = this.scratch.allocate(capacity);
-            const found = this.exports[name](...converted, buffer, capacity, report, report + 4);
-            const size = this.memory.view.getUint32(report, true);
-            const count = this.memory.view.getUint32(report + 4, true);
-            if (found === 0) return { value: undefined };
-            if (size + terminator > capacity) return { needed: size + terminator };
-            return { value: convert(buffer, size, count) };
-          });
-        let outcome = attempt(FIRST_CAPACITY);
-        while (outcome.needed !== undefined) outcome = attempt(outcome.needed);
-        return outcome.value;
-      });
-  }
+    convert: (pointer: number, size: number) => T,
+  ): Binding<A, T | undefined> =>
+    this.#binding(parameters, (call) => {
+      const report = this.scratch.allocate(REPORT_SIZE);
+      const attempt = (capacity: number) =>
+        this.scratch.scope(() => {
+          const buffer = this.scratch.allocate(capacity);
+          const found = call(buffer, capacity, report, report + 4);
+          const size = this.memory.view.getUint32(report, true);
+          if (found === 0) return { value: undefined };
+          if (size + terminator > capacity) return { needed: size + terminator };
+          return { value: convert(buffer, size) };
+        });
+      let outcome = attempt(FIRST_CAPACITY);
+      while (outcome.needed !== undefined) outcome = attempt(outcome.needed);
+      return outcome.value;
+    });
 
-  #convert<A extends unknown[]>(parameters: Parameters<A>, values: A): (number | bigint)[] {
-    return parameters.flatMap((convert, index) => convert(values[index], this.scratch));
+  /** Gives `body` what calls the function with the converted values, and what it adds to them. */
+  #binding<A extends unknown[], T>(
+    parameters: Parameters<A>,
+    body: (call: Call) => T,
+  ): Binding<A, T> {
+    return (name) =>
+      (...values) =>
+        this.scratch.scope(() => {
+          const converted: (number | bigint)[] = [];
+          // A loop, as every call comes through here and `flatMap` is slower.
+          for (let index = 0; index < parameters.length; index++) {
+            converted.push(...parameters[index]!(values[index], this.scratch));
+          }
+          return body((...rest) => this.exports[name](...converted, ...rest));
+        });
   }
 }
