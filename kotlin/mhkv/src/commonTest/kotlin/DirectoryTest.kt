@@ -118,8 +118,8 @@ class DirectoryTest : StoreTest() {
         this.open("encrypted $number") { encryption = Encryption.aes256("other") }.close()
       }.exceptionOrNull()
     }.map { (it as MMKVException).status }
-    subscription.cancel()
-    subscription.cancel()
+    subscription.close()
+    subscription.close()
 
     assertTrue(statuses.isNotEmpty())
     assertEquals(setOf(Status.WrongEncryptionKey), statuses.toSet())

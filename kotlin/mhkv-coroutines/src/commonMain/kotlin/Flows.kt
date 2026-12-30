@@ -35,7 +35,7 @@ public fun MMKVStore.changes(): Flow<ChangeBatch> {
     }
     // A store that was closed before that tells a listener nothing.
     if (store.isClosed) this.close()
-    this.awaitClose { subscription.cancel() }
+    this.awaitClose { subscription.close() }
   }.buffer(Channel.UNLIMITED)
 }
 
@@ -80,7 +80,7 @@ public fun <R> MMKVStore.values(
     }
     this.trySend(Unit)
     if (store.isClosed) this.close()
-    this.awaitClose { subscription.cancel() }
+    this.awaitClose { subscription.close() }
   }.conflate()
   return changed.transform {
     // The lock is not taken while the store is suspended or closed, when every key reads as missing.

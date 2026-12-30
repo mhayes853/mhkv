@@ -122,11 +122,11 @@ class LifetimeTest : StoreTest() {
   }
 
   @Test
-  fun threadsSubscribeAndCancelWhileOthersWriteAndOneCloses() {
+  fun threadsOpenAndCloseSubscriptionsWhileOthersWriteAndOneClosesTheStore() {
     val store = this.open()
     runOnThreads(8) { thread ->
       repeat(200) { index ->
-        if (thread % 2 == 0) store.set("key", index) else store.subscribe { it.store.getInt("key") }.cancel()
+        if (thread % 2 == 0) store.set("key", index) else store.subscribe { it.store.getInt("key") }.close()
         if (thread == 7 && index == 150) store.close()
       }
     }

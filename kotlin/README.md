@@ -291,15 +291,16 @@ store.subscribe(Settings.volume, Settings.theme) { batch -> println(batch.keys) 
 store.subscribeUnder("drafts") { batch -> println(batch.keys) }
 store.observe(Settings.volume) { volume -> println(volume) } // now, and after each change
 
-subscription.cancel()
+subscription.close()
 ```
 
 A listener is told once for each operation, on the thread that made or noticed the change, and may use
 the store. `batch.hasChangeCandidate(key)` and `batch.hasChangeCandidatesUnder(prefix)` say whether a
 key may have changed, which every key may have after a change to the whole store.
 
-Cancelling a subscription twice is harmless. One that is let go of carries on until its store is
-closed.
+`Subscription` is `AutoCloseable`. Call `close()` to stop listening, or scope the listener to a block
+with `use { }`. Closing twice is harmless. If you drop the subscription, the listener stays active
+until the store closes.
 
 What a listener throws does not reach the write that called it. It goes where an exception that nothing
 catches does. On the JVM that is the thread's `UncaughtExceptionHandler`. On Kotlin/Native it is the
@@ -366,8 +367,8 @@ keep busy from `Dispatchers.IO` rather than from a thread that must not wait.
 
 ## Departures from BINDINGS.md
 
-[`BINDINGS.md`](../BINDINGS.md) lists what every binding should offer. This is a first version, and
-lacks some of it:
+[`BINDINGS.md`](../BINDINGS.md) recommends keeping Swift names. Kotlin uses `Subscription.close()`
+for Swift's `MMKVSubscription.cancel()` so subscriptions and stores both work with `use { }`.
 
 - **No integration with a UI framework.** `Flow.collectAsState()` turns `values()` into Compose state.
 - **No Android, iOS, or JavaScript.** The API is written for them, and has nothing in it that they
