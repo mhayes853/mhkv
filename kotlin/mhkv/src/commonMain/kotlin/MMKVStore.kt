@@ -323,8 +323,7 @@ public class MMKVStore private constructor(
   // Changes
 
   /**
-   * Calls [onChange] once for each change to the store, until the subscription is cancelled or the
-   * store is closed.
+   * Calls [onChange] once per change until you close the subscription or the store.
    *
    * It runs on the thread that made or noticed the change, after the operation is done, and may read
    * and write the store. An exception it throws does not reach that operation. It goes where one that
@@ -380,7 +379,7 @@ public class MMKVStore private constructor(
     try {
       onValue(this[key])
     } catch (error: Throwable) {
-      subscription.cancel()
+      subscription.close()
       throw error
     }
     return subscription

@@ -142,12 +142,12 @@ class ChangeTest : StoreTest() {
   }
 
   @Test
-  fun aListenerMayCancelItsOwnSubscriptionAndAnother() {
+  fun aListenerMayCloseItsOwnSubscriptionAndAnother() {
     lateinit var first: Subscription
     lateinit var second: Subscription
     var calls = 0
-    first = this.store.subscribe { calls += 1; first.cancel(); second.cancel() }
-    second = this.store.subscribe { calls += 1; first.cancel(); second.cancel() }
+    first = this.store.subscribe { calls += 1; first.close(); second.close() }
+    second = this.store.subscribe { calls += 1; first.close(); second.close() }
     this.store.set("key", 1)
     val callsForTheFirst = calls
     assertTrue(callsForTheFirst in 1..2)
@@ -156,10 +156,10 @@ class ChangeTest : StoreTest() {
   }
 
   @Test
-  fun aSubscriptionCanBeCancelledTwiceAndAfterItsStoreIsClosed() {
-    val cancelled = this.store.subscribe { this.batches += it }
-    cancelled.cancel()
-    cancelled.close()
+  fun aSubscriptionCanBeClosedTwiceAndAfterItsStoreIsClosed() {
+    val detached = this.store.subscribe { this.batches += it }
+    detached.close()
+    detached.close()
     this.store.set("key", 1)
     assertTrue(this.batches.isEmpty())
 
@@ -167,9 +167,9 @@ class ChangeTest : StoreTest() {
     this.store.close()
     this.store.set("key", 2)
     assertEquals(1, this.batches.size)
-    attached.cancel()
-    attached.cancel()
-    this.store.subscribe { this.batches += it }.cancel()
+    attached.close()
+    attached.close()
+    this.store.subscribe { this.batches += it }.close()
   }
 
   @Test
@@ -199,7 +199,7 @@ class ChangeTest : StoreTest() {
       assertTrue(this.store.set("key", 1))
       assertEquals(4, this.store.withExclusiveLock { this.store.set("key", 2); 4 })
     }
-    failing.forEach { it.cancel() }
+    failing.forEach { it.close() }
     assertEquals(
       listOf("listener", "listener", "listener of keys", "listener of keys"),
       errors.map { it.message!! }.sorted()
@@ -211,11 +211,11 @@ class ChangeTest : StoreTest() {
   fun observingAKeyGivesItsValueAtOnceAndAfterEachChange() {
     val volume = Key.double("volume", 0.5)
     val values = mutableListOf<Double>()
-    val subscription = this.store.observe(volume) { values += it }
-    this.store[volume] = 1.0
-    this.store.set("other", 1)
-    this.store.remove(volume)
-    subscription.cancel()
+    this.store.observe(volume) { values += it }.use {
+      this.store[volume] = 1.0
+      this.store.set("other", 1)
+      this.store.remove(volume)
+    }
     this.store[volume] = 2.0
     assertEquals(listOf(0.5, 1.0, 0.5), values)
   }

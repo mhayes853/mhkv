@@ -120,24 +120,20 @@ private fun String.isAtOrUnder(prefix: String, separator: String): Boolean {
 }
 
 /**
- * A listener that is being told about changes, until [cancel].
+ * A listener registration. Call [close] to stop listening, or scope the listener to a block with [use].
  *
- * Letting go of a subscription does not cancel it. A listener that lasts as long as its store needs
- * nothing to hold its subscription.
+ * Dropping the reference does not close the subscription.
  */
 @OptIn(ExperimentalAtomicApi::class)
 public class Subscription internal constructor(handle: Long) : AutoCloseable {
   private val handle = AtomicLong(handle)
 
   /**
-   * Stops the listener from being called. Cancelling twice does nothing more. A call that another
+   * Stops the listener from being called. Closing twice does nothing more. A call that another
    * thread already has under way may still finish afterwards.
    */
-  public fun cancel() {
+  override fun close() {
     // The library ignores a handle of zero.
     raw.mhkv_subscription_cancel(this.handle.exchange(0))
   }
-
-  /** Calls [cancel], for `use` and whatever else takes an [AutoCloseable]. */
-  override fun close(): Unit = this.cancel()
 }
