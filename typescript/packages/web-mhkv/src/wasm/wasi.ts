@@ -1,7 +1,7 @@
 // The part of WASI preview 1 that mhkv.wasm imports, over a `FileSystem`. The names and layouts are
 // those of https://github.com/WebAssembly/WASI/blob/main/legacy/preview1/docs.md.
 
-import { Directory, MemoryFile } from '../files/entries.js';
+import { Directory, type Entry, type MemoryFile } from '../files/entries.js';
 import { Errno, errnoOf, FileError } from '../files/file-error.js';
 import type { FileSystem } from '../files/file-system.js';
 import type { Memory } from './memory.js';
@@ -18,7 +18,6 @@ const RANDOM_LIMIT = 65_536;
 const ROOT = 3;
 const ROOT_PATH = '/';
 
-type Entry = Directory | MemoryFile;
 type Listing = readonly (readonly [name: string, Entry])[];
 
 /** Where messages go. */
@@ -49,6 +48,10 @@ function byLine(print: (line: string) => void): (text: string) => void {
     rest = lines.pop()!;
     lines.forEach(print);
   };
+}
+
+function unsupported(): never {
+  throw new FileError(Errno.NOTSUP);
 }
 
 const opened = (entry: Entry, path: string): OpenFile | OpenDirectory =>
@@ -88,27 +91,26 @@ export function createWASI(files: FileSystem, getMemory: () => Memory): WebAssem
     return `${descriptorOf(directory, 'directory').path}/${getMemory().text(pointer, size)}`;
   }
 
-  /** The buffers of a call that reads or writes several at once. */
-  function buffers(pointer: number, count: number): Uint8Array[] {
-    const { view } = getMemory();
-    return Array.from({ length: count }, (_, index) => {
-      const start = view.getUint32(pointer + index * 8, true);
-      return getMemory().slice(start, view.getUint32(pointer + index * 8 + 4, true));
-    });
+  function writeUint32(pointer: number, value: number): void {
+    getMemory().view.setUint32(pointer, value, true);
   }
 
-  /** Runs `transfer` on each buffer until one is not used up, and returns the bytes it moved. */
+  /** Runs `transfer` on each buffer of a list until one is not used up. Writes the bytes it moved. */
   function transferAll(
-    [pointer, count]: readonly [number, number],
+    list: number,
+    count: number,
+    movedPointer: number,
     transfer: (buffer: Uint8Array, offset: number) => number,
-  ): number {
-    let total = 0;
-    for (const buffer of buffers(pointer, count)) {
-      const size = transfer(buffer, total);
-      total += size;
-      if (size < buffer.length) break;
+  ): void {
+    const { view } = getMemory();
+    let moved = 0;
+    for (let item = list; item < list + count * 8; item += 8) {
+      const size = view.getUint32(item + 4, true);
+      const transferred = transfer(getMemory().slice(view.getUint32(item, true), size), moved);
+      moved += transferred;
+      if (transferred < size) break;
     }
-    return total;
+    writeUint32(movedPointer, moved);
   }
 
   function writeStatus(entry: Entry, pointer: number): void {
@@ -123,8 +125,8 @@ export function createWASI(files: FileSystem, getMemory: () => Memory): WebAssem
   const calls = {
     // The module has no arguments, and an empty environment.
     environ_sizes_get(countPointer: number, sizePointer: number) {
-      getMemory().view.setUint32(countPointer, 0, true);
-      getMemory().view.setUint32(sizePointer, 0, true);
+      writeUint32(countPointer, 0);
+      writeUint32(sizePointer, 0);
     },
     environ_get() {},
 
@@ -138,9 +140,6 @@ export function createWASI(files: FileSystem, getMemory: () => Memory): WebAssem
       for (let at = pointer; at < end; at += RANDOM_LIMIT) {
         crypto.getRandomValues(getMemory().slice(at, Math.min(RANDOM_LIMIT, end - at)));
       }
-    },
-    poll_oneoff() {
-      throw new FileError(Errno.NOTSUP);
     },
     proc_exit(code: number) {
       throw new Error(`mhkv.wasm stopped with code ${code}`);
@@ -169,18 +168,16 @@ export function createWASI(files: FileSystem, getMemory: () => Memory): WebAssem
     },
     fd_pread(number: number, list: number, count: number, offset: bigint, pointer: number) {
       const { entry } = descriptorOf(number, 'file');
-      const read = transferAll([list, count], (buffer, done) =>
+      transferAll(list, count, pointer, (buffer, done) =>
         entry.read(buffer, Number(offset) + done),
       );
-      getMemory().view.setUint32(pointer, read, true);
     },
     fd_pwrite(number: number, list: number, count: number, offset: bigint, pointer: number) {
       const { entry } = descriptorOf(number, 'file');
-      const written = transferAll([list, count], (buffer, done) => {
+      transferAll(list, count, pointer, (buffer, done) => {
         entry.write(buffer, Number(offset) + done);
         return buffer.length;
       });
-      getMemory().view.setUint32(pointer, written, true);
     },
     fd_sync(number: number) {
       // The files are in memory. What saves them says when they are on disk.
@@ -189,20 +186,16 @@ export function createWASI(files: FileSystem, getMemory: () => Memory): WebAssem
     // A store reads and writes at positions it gives, so just messages are written without one.
     fd_write(number: number, list: number, count: number, pointer: number) {
       const { write } = descriptorOf(number, 'output');
-      const written = transferAll([list, count], (buffer) => {
+      transferAll(list, count, pointer, (buffer) => {
         write(getMemory().text(buffer.byteOffset, buffer.length));
         return buffer.length;
       });
-      getMemory().view.setUint32(pointer, written, true);
-    },
-    fd_seek() {
-      throw new FileError(Errno.NOTSUP);
     },
 
     fd_prestat_get(number: number, pointer: number) {
       if (number !== ROOT) throw new FileError(Errno.BADF);
-      getMemory().view.setUint32(pointer, 0, true);
-      getMemory().view.setUint32(pointer + 4, ROOT_PATH.length, true);
+      writeUint32(pointer, 0);
+      writeUint32(pointer + 4, ROOT_PATH.length);
     },
     fd_prestat_dir_name(_number: number, pointer: number, size: number) {
       getMemory().writeText(ROOT_PATH, pointer, size);
@@ -214,7 +207,7 @@ export function createWASI(files: FileSystem, getMemory: () => Memory): WebAssem
       const remaining = directory.listing.slice(Number(cookie));
       const listing = encodeEntries(remaining, Number(cookie)).subarray(0, size);
       getMemory().slice(buffer, size).set(listing);
-      getMemory().view.setUint32(pointer, listing.length, true);
+      writeUint32(pointer, listing.length);
     },
 
     path_open(
@@ -237,7 +230,7 @@ export function createWASI(files: FileSystem, getMemory: () => Memory): WebAssem
       if (flags & OpenFlag.DIRECTORY && !(entry instanceof Directory)) {
         throw new FileError(Errno.NOTDIR);
       }
-      getMemory().view.setUint32(pointer, add(opened(entry, path)), true);
+      writeUint32(pointer, add(opened(entry, path)));
     },
     path_filestat_get(
       directory: number,
@@ -259,12 +252,11 @@ export function createWASI(files: FileSystem, getMemory: () => Memory): WebAssem
       // It exists, and is not a link.
       throw new FileError(Errno.INVAL);
     },
-    path_link() {
-      throw new FileError(Errno.NOTSUP);
-    },
-    path_rename() {
-      throw new FileError(Errno.NOTSUP);
-    },
+
+    poll_oneoff: unsupported,
+    fd_seek: unsupported,
+    path_link: unsupported,
+    path_rename: unsupported,
   };
 
   return {

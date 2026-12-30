@@ -2,19 +2,17 @@ import type { FileChanges } from './file-changes.js';
 
 let lastInode = 0n;
 
-/** What a path leads to. */
-abstract class Entry {
+abstract class Inode {
   /** Tells an entry from every other one, whatever path it is reached by. */
   readonly inode = ++lastInode;
-  abstract readonly size: number;
 }
 
-export class Directory extends Entry {
+export class Directory extends Inode {
   readonly size = 0;
 }
 
 /** The contents of a file, which can be used where it is open after it was removed. */
-export class MemoryFile extends Entry {
+export class MemoryFile extends Inode {
   readonly #changes: () => FileChanges | undefined;
   #size: number;
   // Has room to spare, so that a file that grows a little at a time is not copied each time.
@@ -63,3 +61,6 @@ export class MemoryFile extends Entry {
     this.#size = size;
   }
 }
+
+/** What a path leads to. */
+export type Entry = Directory | MemoryFile;

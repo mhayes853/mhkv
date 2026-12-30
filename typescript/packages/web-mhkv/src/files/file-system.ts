@@ -1,4 +1,4 @@
-import { Directory, MemoryFile } from './entries.js';
+import { Directory, type Entry, MemoryFile } from './entries.js';
 import type { FileChanges } from './file-changes.js';
 import { Errno, FileError } from './file-error.js';
 
@@ -35,7 +35,7 @@ const parentOf = (path: string): string => path.slice(0, Math.max(path.lastIndex
  */
 export class FileSystem {
   // By path, without a leading slash.
-  readonly #entries = new Map<string, Directory | MemoryFile>([
+  readonly #entries = new Map<string, Entry>([
     [ROOT, new Directory()],
     [TEMPORARY, new Directory()],
   ]);
@@ -53,7 +53,7 @@ export class FileSystem {
     }
   }
 
-  find(path: string): Directory | MemoryFile {
+  find(path: string): Entry {
     const entry = this.#entries.get(normalize(path));
     if (!entry) throw new FileError(Errno.NOENT);
     return entry;
@@ -65,14 +65,14 @@ export class FileSystem {
   }
 
   /** What is in a directory, by name. */
-  list(path: string): [name: string, Directory | MemoryFile][] {
+  list(path: string): [name: string, Entry][] {
     const directory = normalize(path);
     return [...this.#entries]
       .filter(([child]) => child !== ROOT && parentOf(child) === directory)
       .map(([child, entry]) => [child.slice(child.lastIndexOf('/') + 1), entry]);
   }
 
-  open(path: string, { create, exclusive, truncate }: OpenOptions): Directory | MemoryFile {
+  open(path: string, { create, exclusive, truncate }: OpenOptions): Entry {
     const name = normalize(path);
     const existing = this.#entries.get(name);
     if (!existing) {
