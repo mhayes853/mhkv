@@ -19,7 +19,7 @@ test('stores are there again after a reload', async () => {
   expect(reopened.getString('name')).toBe('blob');
   expect(reopened.getBytes('large')).toStrictEqual(new Uint8Array(300_000).fill(7));
   expect(second.createMMKV().getBoolean('compatible')).toBe(true);
-  expect(second.directory('/mmkv').containsStore('kept')).toBe(true);
+  expect(second.existsMMKV('kept')).toBe(true);
 });
 
 test('a store that grew and shrank between saves is there as it was last', async () => {
@@ -79,6 +79,7 @@ test('temporary and removed stores leave nothing behind', async () => {
   const browser = new FakeBrowser();
   const mhkv = await browser.load();
   for (const store of Array.from({ length: 20 }, () => mhkv.openTemporary())) {
+    expect(store.directory).toMatch(/^\/tmp\//);
     expect(store.setString('key', 'value')).toBe(true);
   }
   await mhkv.flush();

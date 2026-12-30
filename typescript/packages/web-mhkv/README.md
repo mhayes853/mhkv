@@ -178,4 +178,5 @@ The concepts are those of [`BINDINGS.md`](../../../BINDINGS.md).
 npm test -- packages/web-mhkv    # in typescript/, over an IndexedDB in memory
 ```
 
+[`test-support/binding`](../../test-support/binding) has the tests that `node-mhkv` passes too, and
 [`E2E/Browser`](../../../E2E/Browser) runs the package in browsers.

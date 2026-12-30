@@ -10,7 +10,6 @@ interface Aborting extends IDBTransaction {
 }
 
 interface SavedBlock {
-  readonly index: number;
   readonly bytes: Uint8Array;
 }
 
@@ -54,13 +53,12 @@ export class FakeBrowser {
     return this.#blocks((store) => store.count());
   }
 
-  /** Changes a byte at the start of every file. */
-  async corrupt(at: number): Promise<void> {
-    const blocks = (await this.#blocks((store) => store.getAll())) as SavedBlock[];
-    for (const block of blocks.filter(({ index }) => index === 0)) {
-      block.bytes[at]! ^= 0xff;
-      await this.#blocks((store) => store.put(block));
-    }
+  /** Changes a byte near the start of a file that is saved. */
+  async corrupt(path: string, at: number): Promise<void> {
+    const key = [path.slice(1), 0];
+    const block = (await this.#blocks((store) => store.get(key))) as SavedBlock;
+    block.bytes[at]! ^= 0xff;
+    await this.#blocks((store) => store.put(block));
   }
 
   async #blocks<Value>(use: (store: IDBObjectStore) => IDBRequest<Value>): Promise<Value> {
