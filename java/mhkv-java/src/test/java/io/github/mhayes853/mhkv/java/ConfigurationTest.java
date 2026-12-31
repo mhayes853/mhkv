@@ -15,6 +15,9 @@ class ConfigurationTest {
     var config = builder.build();
     builder.id("other");
     assertEquals("shared", config.id());
+    assertTrue(config.opportunisticCompaction().isEmpty());
+    var idle = Duration.ofSeconds(5);
+    assertEquals(idle, builder.opportunisticCompaction(idle).build().opportunisticCompaction().orElseThrow());
     var a = MMKVStore.open(config);
     try (var b = MMKVStore.open(config)) {
       a.suspend();

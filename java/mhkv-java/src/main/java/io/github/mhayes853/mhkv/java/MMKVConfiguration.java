@@ -6,6 +6,7 @@ import static io.github.mhayes853.mhkv.jni.MHKVConstants.*;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Immutable options for opening a store. The first opener selects the shared settings. */
 public final class MMKVConfiguration {
@@ -58,7 +59,10 @@ public final class MMKVConfiguration {
   public boolean readOnly() { return readOnly; }
   public Encryption encryption() { return encryption; }
   public long expectedCapacity() { return expectedCapacity; }
-  public Duration opportunisticCompaction() { return opportunisticCompaction; }
+  /** Empty when the store only compacts on demand. */
+  public Optional<Duration> opportunisticCompaction() {
+    return Optional.ofNullable(opportunisticCompaction);
+  }
   public Recovery recovery() { return recovery; }
   public FileProtection fileProtection() { return fileProtection; }
   public boolean compareBeforeSet() { return compareBeforeSet; }
@@ -128,58 +132,69 @@ public final class MMKVConfiguration {
       this.mode = Objects.requireNonNull(mode);
     }
 
+    /** Names the store inside its directory. Defaults to {@code mmkv.default}. */
     public Builder id(String value) {
       id = Objects.requireNonNull(value);
       return this;
     }
 
+    /** All handles to an open store must agree on this setting. */
     public Builder readOnly(boolean value) {
       readOnly = value;
       return this;
     }
 
+    /** Selects the cipher and key for opening the store. Use rekey to change them later. */
     public Builder encryption(Encryption value) {
       encryption = Objects.requireNonNull(value);
       return this;
     }
 
+    /** Initial file size in bytes. Zero selects one memory page. */
     public Builder expectedCapacity(long value) {
       if (value < 0) throw new IllegalArgumentException("Negative byte count");
       expectedCapacity = value;
       return this;
     }
 
+    /** Also compact after this much idle time on writable single-process stores. */
     public Builder opportunisticCompaction(Duration value) {
       opportunisticCompaction = Objects.requireNonNull(value);
       return this;
     }
 
+    /** Selects how to handle a failed integrity check. */
     public Builder recovery(Recovery value) {
       recovery = Objects.requireNonNull(value);
       return this;
     }
 
+    /** Sets file protection on supported platforms when opening a writable store. */
     public Builder fileProtection(FileProtection value) {
       fileProtection = Objects.requireNonNull(value);
       return this;
     }
 
+    /** Skip identical writes when encryption and expiry are both disabled. */
     public Builder compareBeforeSet(boolean value) {
       compareBeforeSet = value;
       return this;
     }
 
+    /** Maximum key-value pair size in bytes. Zero leaves the size unlimited. */
     public Builder itemSizeLimit(long value) {
       if (value < 0) throw new IllegalArgumentException("Negative byte count");
       itemSizeLimit = value;
       return this;
     }
 
+    /** Applies to future writes that omit expiry. Passing Expiry.DEFAULT fails at open. */
     public Builder defaultExpiry(Expiry value) {
       defaultExpiry = Objects.requireNonNull(value);
       return this;
     }
 
+    /** Selects how multi-process stores detect writes from other processes. */
     public Builder externalChanges(ExternalChanges value) {
       externalChanges = Objects.requireNonNull(value);
       return this;
