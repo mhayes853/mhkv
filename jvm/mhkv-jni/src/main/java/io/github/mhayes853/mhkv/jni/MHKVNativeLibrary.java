@@ -29,6 +29,11 @@ public class MHKVNativeLibrary {
     String installed = System.getProperty("mhkv.library.path");
     File directory = installed == null ? copyLibraries() : new File(installed);
     for (String name : LIBRARY_NAMES) System.load(new File(directory, name).getAbsolutePath());
+    int version = new MHKVNativeLibrary().mhkv_abi_version();
+    if (version != MHKVConstants.MHKV_ABI_VERSION) {
+      throw new UnsatisfiedLinkError(
+        "Expected mhkv ABI " + MHKVConstants.MHKV_ABI_VERSION + ", found " + version);
+    }
   }
 
   // Version

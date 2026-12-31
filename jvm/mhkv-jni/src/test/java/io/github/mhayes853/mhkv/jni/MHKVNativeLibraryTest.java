@@ -38,6 +38,21 @@ class MHKVNativeLibraryTest {
   }
 
   @Test
+  void constantsMatchTheHeader() throws ReflectiveOperationException, IOException {
+    var definitions = Files.readAllLines(Path.of(System.getProperty("mhkv.header")));
+    int count = 0;
+    for (String line : definitions) {
+      if (!line.startsWith("#define MHKV_") || line.equals("#define MHKV_H")) continue;
+      String[] parts = line.split(" ", 3);
+      long value = Long.parseLong(parts[2].replaceAll("[()UL]", ""));
+      assertEquals(value, MHKVConstants.class.getField(parts[1]).getLong(null), parts[1]);
+      count++;
+    }
+    assertEquals(MHKVConstants.class.getFields().length, count);
+    assertEquals(MHKVConstants.MHKV_ABI_VERSION, this.library.mhkv_abi_version());
+  }
+
+  @Test
   void worksWithoutKotlin() {
     assertThrows(ClassNotFoundException.class, () -> Class.forName("kotlin.Unit"));
 
