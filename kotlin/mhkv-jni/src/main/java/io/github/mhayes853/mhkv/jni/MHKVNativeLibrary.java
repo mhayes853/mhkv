@@ -1,5 +1,13 @@
 package io.github.mhayes853.mhkv.jni;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.function.ObjIntConsumer;
 
 /**
@@ -25,8 +33,19 @@ import java.util.function.ObjIntConsumer;
  * of its own. The object has no state.
  */
 public class MHKVNativeLibrary {
+  /** The second library links the first, which the system then finds already loaded. */
+  private static final List<String> LIBRARY_NAMES =
+    List.of(System.mapLibraryName("mhkv"), System.mapLibraryName("mhkv_jni"));
+
+  private static final String RESOURCES = "/io/github/mhayes853/mhkv/native/";
+
+  private static final Map<String, String> PROCESSOR_NAMES =
+    Map.of("amd64", "x64", "x86_64", "x64", "aarch64", "arm64");
+
   static {
-    NativeLibraries.load();
+    String installed = System.getProperty("mhkv.library.path");
+    File directory = installed == null ? copyLibraries() : new File(installed);
+    for (String name : LIBRARY_NAMES) System.load(new File(directory, name).getAbsolutePath());
   }
 
   // Version
@@ -214,4 +233,41 @@ public class MHKVNativeLibrary {
   public final native long mhkv_subscribe_to_integrity_failures(
     ObjIntConsumer<byte[]> onFailure
   );
+
+  private static File copyLibraries() {
+    try {
+      File directory = Files.createTempDirectory("mhkv").toFile();
+      // Files are deleted in the reverse of the order they are registered in, so the directory is
+      // empty by the time its turn comes.
+      directory.deleteOnExit();
+      for (String name : LIBRARY_NAMES) {
+        File file = new File(directory, name);
+        file.deleteOnExit();
+        try (InputStream source = openLibrary(name)) {
+          Files.copy(source, file.toPath());
+        }
+      }
+      return directory;
+    } catch (IOException error) {
+      throw new UncheckedIOException(error);
+    }
+  }
+
+  private static InputStream openLibrary(String name) {
+    String platform = platform();
+    InputStream source =
+      MHKVNativeLibrary.class.getResourceAsStream(RESOURCES + platform + "/" + name);
+    if (source == null) {
+      throw new UnsatisfiedLinkError("This build of mhkv has no library for " + platform + ".");
+    }
+    return source;
+  }
+
+  /** The operating system and the processor, in the names that the build's {@code Host} gives them. */
+  private static String platform() {
+    String system = System.getProperty("os.name").toLowerCase(Locale.ROOT);
+    String processor = System.getProperty("os.arch").toLowerCase(Locale.ROOT);
+    return (system.startsWith("mac") ? "macos" : system)
+      + "-" + PROCESSOR_NAMES.getOrDefault(processor, processor);
+  }
 }
