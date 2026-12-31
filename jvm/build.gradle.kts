@@ -47,6 +47,7 @@ subprojects {
 
   tasks.withType<JavaCompile>().configureEach {
     options.release.set(11)
+    options.encoding = "UTF-8"
     options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
   }
 
