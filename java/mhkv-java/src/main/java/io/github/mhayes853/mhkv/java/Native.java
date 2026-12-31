@@ -1,5 +1,9 @@
 package io.github.mhayes853.mhkv.java;
 
+import static io.github.mhayes853.mhkv.jni.MHKVConstants.*;
+
+import io.github.mhayes853.mhkv.java.ChangeBatch.*;
+import java.util.LinkedHashSet;
 import io.github.mhayes853.mhkv.jni.MHKVNativeLibrary;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -53,5 +57,29 @@ final class Native {
       }
     }
     return java.util.List.copyOf(list);
+  }
+
+  static void callback(Runnable action) {
+    try {
+      action.run();
+    } catch (Throwable failure) {
+      Thread thread = Thread.currentThread();
+      try {
+        thread.getUncaughtExceptionHandler().uncaughtException(thread, failure);
+      } catch (Throwable ignored) {
+        // An exception handler must never unwind through a native callback either.
+      }
+    }
+  }
+
+  static ChangeBatch copyBatch(MMKVStore store, int kind, int reason, boolean external, byte[] packed) {
+    if (kind == MHKV_CHANGE_LOCAL_KEYS) return new LocalKeys(store, new LinkedHashSet<>(unpack(packed)));
+    if (kind == MHKV_CHANGE_EXTERNAL_KEYS) return new ExternalKeys(store, new LinkedHashSet<>(unpack(packed)));
+    return new WholeStore(store, switch (reason) {
+      case MHKV_WHOLE_STORE_REASON_RESUMED -> Reason.RESUMED;
+      case MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP -> Reason.RESTORED_FROM_BACKUP;
+      case MHKV_WHOLE_STORE_REASON_CLOSED -> Reason.CLOSED;
+      default -> Reason.EXTERNAL_CHANGE;
+    }, external);
   }
 }

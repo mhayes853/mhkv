@@ -2,6 +2,8 @@ package io.github.mhayes853.mhkv.java;
 
 import static io.github.mhayes853.mhkv.java.Native.*;
 
+import io.github.mhayes853.mhkv.jni.ChangeCallback;
+import java.util.function.ToLongFunction;
 import java.lang.ref.Cleaner;
 import java.lang.ref.Reference;
 import java.nio.file.Path;
@@ -395,4 +397,62 @@ public final class MMKVStore implements AutoCloseable {
       return s.set(key, next.get(), expiry);
     }).orElse(false);
   }
+
+  /** Listens on the thread that made or noticed each change. Close the result to unsubscribe. */
+  public Subscription subscribe(Consumer<ChangeBatch> listener) {
+    return listen(listener, cb -> access(h -> LIB.mhkv_store_subscribe(h, cb)));
+  }
+
+  public Subscription subscribe(String key, Consumer<ChangeBatch> listener) {
+    return listen(listener, cb -> access(h -> LIB.mhkv_store_subscribe_key(h, cString(key), cb)));
+  }
+
+  public Subscription subscribe(StoreKey<?> key, Consumer<ChangeBatch> listener) {
+    return subscribe(key.name(), listener);
+  }
+
+  public Subscription subscribeUnder(String prefix, Consumer<ChangeBatch> listener) {
+    return subscribeUnder(prefix, ".", listener);
+  }
+
+  public Subscription subscribeUnder(String prefix, String separator, Consumer<ChangeBatch> listener) {
+    return listen(listener, cb -> access(h ->
+      LIB.mhkv_store_subscribe_under(h, cString(prefix), cString(separator), cb)));
+  }
+
+  private Subscription listen(Consumer<ChangeBatch> listener, ToLongFunction<ChangeCallback> register) {
+    Objects.requireNonNull(listener);
+    var sub = new Subscription();
+    sub.attach(register.applyAsLong((address, kind, reason, external, packed) -> callback(() -> {
+      var batch = copyBatch(this, kind, reason, external, packed);
+      if (batch instanceof ChangeBatch.WholeStore all && all.reason() == ChangeBatch.Reason.CLOSED) {
+        sub.close();
+      }
+      listener.accept(batch);
+    })));
+    if (isClosed()) sub.close();
+    return sub;
+  }
+
+  /** Delivers the current value immediately and again on each candidate change. */
+  public <T> Subscription observe(Key<T> key, Consumer<Optional<T>> listener) {
+    return observe(key, () -> listener.accept(get(key)));
+  }
+
+  public <T> Subscription observe(DefaultedKey<T> key, Consumer<T> listener) {
+    return observe(key, () -> listener.accept(get(key)));
+  }
+
+  private Subscription observe(StoreKey<?> key, Runnable action) {
+    var sub = subscribe(key, batch -> action.run());
+    try {
+      action.run();
+      return sub;
+    } catch (Throwable error) {
+      sub.close();
+      throw error;
+    }
+  }
+
+  public void checkForExternalChanges() { perform(LIB::mhkv_store_check_for_external_changes); }
 }
