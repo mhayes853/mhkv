@@ -214,6 +214,40 @@ export function testStores(load: LoadBinding): void {
     expect(directory.removeAllStores()).toBe(1);
   });
 
+  test('a store and a directory are backed up, and restored', async () => {
+    const { mhkv, newDirectory } = await load();
+    const stores = mhkv.directory(newDirectory());
+    const backup = mhkv.directory(newDirectory());
+    const encryption = { cipher: 'aes256', key: 'secret' } as const;
+    const store = mhkv.open(at(stores.path, 'store', { encryption }));
+    // The backup is made, then replaced with a larger one, and with one that is smaller again.
+    for (const size of [1, 500_000, 2]) {
+      store.setBytes('key', new Uint8Array(size));
+      store.trim();
+      store.backUp(backup);
+      expect(backup.isStoreValid('store')).toBe(true);
+      store.setBytes('key', new Uint8Array());
+      expect(store.restore(backup)).toBe(true);
+      expect(store.getBytes('key')).toHaveLength(size);
+    }
+    using opened = mhkv.open(at(backup.path, 'store', { encryption }));
+    expect(opened.getBytes('key')).toStrictEqual(new Uint8Array(2));
+    expect(() => store.backUp(backup)).toThrow(failsWith('store-is-open'));
+    expect(() => stores.backUpAllStores(backup)).toThrow(failsWith('stores-are-open'));
+    opened.close();
+    store.close();
+
+    expect(stores.backUpStore('another', backup)).toBe(false);
+    expect(stores.backUpStore('store', backup)).toBe(true);
+    expect(stores.removeStore('store')).toBe(true);
+    expect(stores.restoreStore('store', backup)).toBe(true);
+    expect(stores.containsStore('store')).toBe(true);
+    expect(stores.backUpAllStores(backup)).toBe(1);
+    expect(stores.removeAllStores()).toBe(1);
+    expect(stores.restoreAllStores(backup)).toBe(1);
+    expect(stores.isStoreValid('store')).toBe(true);
+  });
+
   test('a configuration that is not valid fails the open', async () => {
     const { mhkv, newDirectory } = await load();
     const directory = newDirectory();

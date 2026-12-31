@@ -36,6 +36,27 @@ export function testChanges(load: LoadBinding): void {
     expect(heard).toHaveLength(1);
   });
 
+  test('changes() keeps a restore that waits with other changes', async () => {
+    const { mhkv, newDirectory } = await load();
+    const backup = newDirectory();
+    using store = mhkv.openTemporary();
+    store.setString('a', 'backed up');
+    store.backUp(backup);
+
+    const iter = store.changes()[Symbol.asyncIterator]();
+    store.setString('a', 'later');
+    expect(store.restore(backup)).toBe(true);
+    const local = await iter.next();
+    expect(local.value.kind).toBe('local-keys');
+    expect(local.value.keys).toStrictEqual(['a']);
+    const restored = await iter.next();
+    expect(restored.value.kind).toBe('whole-store');
+    expect(restored.value.reason).toBe('restored-from-backup');
+    expect(restored.value.keys).toStrictEqual([]);
+    expect(restored.value.isExternal).toBe(false);
+    expect(restored.value.getString('a')).toBe('backed up');
+  });
+
   test('listeners of a key and of a prefix hear only of theirs', async () => {
     const { mhkv } = await load();
     using store = mhkv.openTemporary();

@@ -3,7 +3,7 @@ import { Worker } from 'node:worker_threads';
 import { expect, test } from 'vitest';
 import { summary } from '../../../test-support/binding/index.js';
 import { temporaryDirectory } from '../../../test-support/temporary.js';
-import { Mode, open, openTemporary } from '../src/index.js';
+import { Mode, open } from '../src/index.js';
 
 const indexUrl = new URL('../dist/index.js', import.meta.url).href;
 
@@ -20,26 +20,6 @@ function writeFromAnotherProcess(directory: string, key: string): void {
 }
 
 const sleep = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
-
-test('changes() keeps a restore that waits with other changes', async () => {
-  const backup = temporaryDirectory();
-  using store = openTemporary();
-  store.setString('a', 'backed up');
-  store.backUp(backup);
-
-  const iter = store.changes()[Symbol.asyncIterator]();
-  store.setString('a', 'later');
-  expect(store.restore(backup)).toBe(true);
-  const local = await iter.next();
-  expect(local.value.kind).toBe('local-keys');
-  expect(local.value.keys).toStrictEqual(['a']);
-  const restored = await iter.next();
-  expect(restored.value.kind).toBe('whole-store');
-  expect(restored.value.reason).toBe('restored-from-backup');
-  expect(restored.value.keys).toStrictEqual([]);
-  expect(restored.value.isExternal).toBe(false);
-  expect(restored.value.getString('a')).toBe('backed up');
-});
 
 test('a change by another process names its keys without checking for one', async () => {
   const dir = temporaryDirectory();
