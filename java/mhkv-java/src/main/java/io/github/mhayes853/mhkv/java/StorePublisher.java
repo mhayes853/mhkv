@@ -13,8 +13,7 @@ abstract class StorePublisher<T> implements Flow.Subscription {
   private final Flow.Subscriber<? super T> subscriber;
   private Subscription listener;
   private long demand;
-  private boolean ready;
-  private boolean draining;
+  private boolean draining = true; // Until start finishes.
   boolean closed;
   private boolean cancelled;
   private Throwable error;
@@ -77,7 +76,7 @@ abstract class StorePublisher<T> implements Flow.Subscription {
       throw thrown;
     }
     synchronized (this) {
-      ready = true;
+      draining = false;
       schedule();
     }
   }
@@ -105,7 +104,7 @@ abstract class StorePublisher<T> implements Flow.Subscription {
   }
 
   private void schedule() {
-    if (ready && !draining && !cancelled && (error != null || closed || (demand > 0 && hasNext()))) {
+    if (!draining && !cancelled && (error != null || closed || (demand > 0 && hasNext()))) {
       draining = true;
       ForkJoinPool.commonPool().execute(this::drain);
     }
