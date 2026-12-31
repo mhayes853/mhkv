@@ -425,14 +425,9 @@ public final class MMKVStore implements AutoCloseable {
 
   private Subscription listen(Consumer<ChangeBatch> listener, ToLongFunction<ChangeCallback> register) {
     Objects.requireNonNull(listener);
-    var sub = new Subscription();
-    sub.attach(register.applyAsLong((address, kind, reason, external, packed) -> callback(() -> {
-      var batch = copyBatch(this, kind, reason, external, packed);
-      if (batch instanceof ChangeBatch.WholeStore all && all.reason() == ChangeBatch.Reason.CLOSED) {
-        sub.close();
-      }
-      listener.accept(batch);
-    })));
+    var sub = new Subscription(register.applyAsLong((address, kind, reason, external, packed) ->
+      callback(() -> listener.accept(copyBatch(this, kind, reason, external, packed)))));
+    // A closed store tells its listeners nothing, so let go of this one.
     if (isClosed()) sub.close();
     return sub;
   }
@@ -509,9 +504,7 @@ public final class MMKVStore implements AutoCloseable {
   /** Process-wide. A failure listener runs under the native lock and must not access stores. */
   public static Subscription subscribeToIntegrityFailures(Consumer<IntegrityFailure> listener) {
     Objects.requireNonNull(listener);
-    var sub = new Subscription();
-    sub.attach(LIB.mhkv_subscribe_to_integrity_failures((id, kind) ->
+    return new Subscription(LIB.mhkv_subscribe_to_integrity_failures((id, kind) ->
       callback(() -> listener.accept(IntegrityFailure.of(id, kind)))));
-    return sub;
   }
 }
