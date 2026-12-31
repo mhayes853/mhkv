@@ -67,6 +67,10 @@ export class Scratch {
     return pointer;
   }
 
+  words(words: readonly number[]): number {
+    return this.bytes(new Uint8Array(Uint32Array.from(words).buffer));
+  }
+
   #malloc(size: number): number {
     const pointer = this.#allocator.malloc(size);
     if (pointer === 0) throw new RangeError('Out of memory');

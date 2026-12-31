@@ -6,7 +6,8 @@ import type {
   SubscriptionHandle,
 } from 'mhkv-core/raw';
 import { type Binding, type Caller, read, type Reader, result, type Result } from './caller.js';
-import { type Callbacks, CHANGE_BATCH } from './callbacks.js';
+import type { Callbacks } from './callbacks.js';
+import { changeBatch } from './change-batch.js';
 import { configurationKind, type HandleKind, storeKind, subscriptionKind } from './handles.js';
 import {
   bool,
@@ -56,24 +57,6 @@ export function createBindings(caller: Caller, callbacks: Callbacks): MHKVRaw {
     (callback) => [callbacks.add(callback), pointer, callbackPointers.release];
   const onChange: Parameter<(batch: RawChangeBatch) => void> = listener(callbackPointers.change);
   const onLog = listener(callbackPointers.log);
-
-  /** A change batch, written out for the length of one call. */
-  const changeBatch: Parameter<RawChangeBatch> = (batch) => {
-    if (typeof batch?.kind !== 'number' || !Array.isArray(batch.keys)) {
-      throw new TypeError('Expected a change batch');
-    }
-    const keys = batch.keys.map((key) => text(key, scratch)[0] as number);
-    const list = scratch.allocate(keys.length * 4);
-    const pointer = scratch.allocate(CHANGE_BATCH.size);
-    const { view } = memory;
-    keys.forEach((key, index) => view.setUint32(list + index * 4, key, true));
-    view.setUint32(pointer + CHANGE_BATCH.kind, batch.kind, true);
-    view.setInt32(pointer + CHANGE_BATCH.wholeStoreReason, batch.wholeStoreReason, true);
-    view.setUint8(pointer + CHANGE_BATCH.isExternal, Number(batch.isExternal));
-    view.setUint32(pointer + CHANGE_BATCH.keys, list, true);
-    view.setUint32(pointer + CHANGE_BATCH.keyCount, keys.length, true);
-    return [pointer];
-  };
 
   const asText = (pointer: number, length: number) => memory.text(pointer, length);
   const asBytes = (pointer: number, length: number) => memory.slice(pointer, length).slice();

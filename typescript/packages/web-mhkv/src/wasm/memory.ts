@@ -27,6 +27,11 @@ export class Memory {
     return this.bytes.subarray(pointer, pointer + size);
   }
 
+  /** Integers of 32 bits. Whatever has a browser is little-endian, as WebAssembly is. */
+  words(pointer: number, count: number): Uint32Array {
+    return new Uint32Array(this.#memory.buffer, pointer, count);
+  }
+
   text(pointer: number, size: number): string {
     return decoder.decode(this.slice(pointer, size));
   }

@@ -1,15 +1,6 @@
-import type { RawChangeBatch, RawLogMessage } from 'mhkv-core/raw';
+import type { RawLogMessage } from 'mhkv-core/raw';
+import { readChangeBatch } from './change-batch.js';
 import type { Memory } from './memory.js';
-
-/** Where the fields of `mhkv_change_batch` are, for reading one and for making one. */
-export const CHANGE_BATCH = {
-  kind: 0,
-  wholeStoreReason: 4,
-  isExternal: 8,
-  keys: 12,
-  keyCount: 16,
-  size: 20,
-} as const;
 
 type Callback = (...parameters: never[]) => void;
 
@@ -40,7 +31,8 @@ export class Callbacks {
 
   /** What the module imports as `mhkv`, which swift/Wasm declares. */
   readonly imports: WebAssembly.ModuleImports = {
-    change: (context: number, batch: number) => this.#call(context, this.#readBatch(batch)),
+    change: (context: number, batch: number) =>
+      this.#call(context, readChangeBatch(this.#memory, batch)),
     locked: (context: number) => this.#call(context),
     log: (
       context: number,
@@ -72,20 +64,5 @@ export class Callbacks {
       // An error must not unwind the module's own calls, which would leave its locks held. The Node
       // backend also drops the errors of listeners.
     }
-  }
-
-  #readBatch(pointer: number): RawChangeBatch {
-    const memory = this.#memory;
-    const { view } = memory;
-    const keys = view.getUint32(pointer + CHANGE_BATCH.keys, true);
-    const count = view.getUint32(pointer + CHANGE_BATCH.keyCount, true);
-    return {
-      kind: view.getUint32(pointer + CHANGE_BATCH.kind, true),
-      wholeStoreReason: view.getInt32(pointer + CHANGE_BATCH.wholeStoreReason, true),
-      isExternal: view.getUint8(pointer + CHANGE_BATCH.isExternal) !== 0,
-      keys: Array.from({ length: count }, (_, index) =>
-        memory.terminatedText(view.getUint32(keys + index * 4, true)),
-      ),
-    };
   }
 }
