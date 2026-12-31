@@ -9,14 +9,12 @@ public final class Encryption {
   public static final Encryption NONE = new Encryption(MHKV_ENCRYPTION_NONE, new byte[0]);
 
   final int cipher;
-  private final byte[] key;
+  final byte[] key;
 
   private Encryption(int cipher, byte[] key) {
     this.cipher = cipher;
     this.key = key.clone();
   }
-
-  byte[] key() { return key.clone(); }
 
   public static Encryption aes128(byte[] key) { return new Encryption(MHKV_ENCRYPTION_AES128, key); }
   public static Encryption aes256(byte[] key) { return new Encryption(MHKV_ENCRYPTION_AES256, key); }

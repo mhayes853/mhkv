@@ -493,7 +493,7 @@ public final class MMKVStore implements AutoCloseable {
 
   /** Use Encryption.NONE to decrypt the store. */
   public void rekey(Encryption encryption) {
-    MMKVException.check(access(h -> LIB.mhkv_store_rekey(h, encryption.cipher, encryption.key())));
+    MMKVException.check(access(h -> LIB.mhkv_store_rekey(h, encryption.cipher, encryption.key)));
   }
 
   public void backUp(MMKVDirectory to) {

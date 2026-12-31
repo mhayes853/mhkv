@@ -82,7 +82,7 @@ public final class MMKVConfiguration {
     try {
       LIB.mhkv_configuration_set_id(config, cString(id));
       LIB.mhkv_configuration_set_read_only(config, readOnly);
-      LIB.mhkv_configuration_set_encryption(config, encryption.cipher, encryption.key());
+      LIB.mhkv_configuration_set_encryption(config, encryption.cipher, encryption.key);
       LIB.mhkv_configuration_set_expected_capacity(config, expectedCapacity);
       if (opportunisticCompaction != null) {
         LIB.mhkv_configuration_set_opportunistic_compaction(config, seconds(opportunisticCompaction));
