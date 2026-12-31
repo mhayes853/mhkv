@@ -19,7 +19,7 @@ for (module in listOf("mhkv", "mhkv-coroutines", "mhkv-serialization")) {
   project(":$module").projectDir = file("../kotlin/$module")
 }
 
-for (module in listOf("mhkv-java", "mhkv-java-jackson")) {
+for (module in listOf("mhkv-java", "mhkv-java-jackson", "mhkv-java-gson")) {
   include(":$module")
   project(":$module").projectDir = file("../java/$module")
 }
