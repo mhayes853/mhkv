@@ -505,4 +505,13 @@ public final class MMKVStore implements AutoCloseable {
     MMKVException.check(access(h -> LIB.mhkv_store_restore(h, from.bytes(), restored)));
     return restored[0];
   }
+
+  /** Process-wide. A failure listener runs under the native lock and must not access stores. */
+  public static Subscription subscribeToIntegrityFailures(Consumer<IntegrityFailure> listener) {
+    Objects.requireNonNull(listener);
+    var sub = new Subscription();
+    sub.attach(LIB.mhkv_subscribe_to_integrity_failures((id, kind) ->
+      callback(() -> listener.accept(IntegrityFailure.of(id, kind)))));
+    return sub;
+  }
 }
