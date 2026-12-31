@@ -2,7 +2,7 @@ plugins {
   `java-library`
 }
 
-val jniLibrary = layout.buildDirectory.file("jni/libmhkv_jni.${Host.libraryExtension}")
+val jniLibrary = layout.buildDirectory.file("jni/${System.mapLibraryName("mhkv_jni")}")
 
 val buildJniLibrary = tasks.register<Exec>("buildJniLibrary") {
   description = "Builds the library that joins the store to the JVM."
@@ -27,7 +27,7 @@ val buildJniLibrary = tasks.register<Exec>("buildJniLibrary") {
 tasks.processResources {
   into("io/github/mhayes853/mhkv/native/${Host.platform}") {
     from(buildJniLibrary)
-    from(store) { include("*.${Host.libraryExtension}") }
+    from(store) { include(System.mapLibraryName("mhkv")) }
   }
 }
 
