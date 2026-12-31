@@ -12,7 +12,7 @@ internal actual fun destroyWhenUnreachable(owner: MMKVStore, handle: Long): Any 
 
 /** Reads a field that the compiler must not assume the value of, which takes the store itself. */
 internal actual fun keepReachable(store: MMKVStore) {
-  store.reachabilityFence
+  store.cleaner
 }
 
 @OptIn(ExperimentalNativeApi::class)

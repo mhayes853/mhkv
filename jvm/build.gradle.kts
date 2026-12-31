@@ -12,14 +12,17 @@ allprojects {
 }
 
 // Every binding ships the libraries that this script builds.
-tasks.register<Exec>("buildStore") {
-  description = "Builds the store as a shared and as a static library."
+fun registerStore(name: String, library: String, vararg options: String) = tasks.register<Exec>(name) {
   val script = repository.resolve("Scripts/build-c-library.sh")
-  val directory = file(layout.buildDirectory.dir("store"))
   inputs.files(script, repository.resolve("Package.swift"), repository.resolve("swift/Sources"))
-  outputs.dir(directory)
-  val build = "'$script' --output '$directory'"
-  commandLine("sh", "-ec", "$build; $build --static")
+  outputs.file(storeDirectory.resolve(library))
+  commandLine(listOf(script.path, "--output", storeDirectory.path) + options)
+}
+
+val buildSharedStore = registerStore("buildSharedStore", System.mapLibraryName("mhkv"))
+registerStore("buildStaticStore", "libmhkv.a", "--static").configure {
+  // Both build in the same directory of SwiftPM's.
+  mustRunAfter(buildSharedStore)
 }
 
 // What every module has in common.
@@ -58,7 +61,20 @@ subprojects {
 
   tasks.withType<JavaCompile>().configureEach {
     options.release.set(if (javaBinding) 17 else 11)
+    options.encoding = "UTF-8"
     options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
+  }
+
+  tasks.withType<Test>().configureEach {
+    systemProperty("mhkv.header", storeHeader.path)
+    inputs.file(storeHeader)
+  }
+
+  // The files that the interop tests share with Swift's are not inputs that Gradle knows of. The
+  // tests of Kotlin/Native are not a `Test`.
+  tasks.withType<AbstractTestTask>().configureEach {
+    val interopDirectory = providers.environmentVariable("MHKV_INTEROP_DIRECTORY")
+    outputs.upToDateWhen { !interopDirectory.isPresent }
   }
 
   // `-PtestJava=11` runs the tests on another version of Java than the one that builds.

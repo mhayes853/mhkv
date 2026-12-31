@@ -104,7 +104,7 @@ internal interface RawLibrary {
   fun mhkv_store_import_all(store: Long, source: Long): Long
 
   // Exclusive access
-  fun mhkv_store_with_exclusive_lock(store: Long, body: LockedCallback)
+  fun mhkv_store_with_exclusive_lock(store: Long, body: () -> Unit)
   fun mhkv_store_lock_exclusive(store: Long): Boolean
   fun mhkv_store_unlock_exclusive(store: Long): Boolean
 
@@ -167,8 +167,8 @@ internal interface RawLibrary {
   fun mhkv_log_set_minimum_level(level: Int)
   fun mhkv_log_set_handler(handler: LogCallback?)
 
-  // Integrity failures
-  fun mhkv_subscribe_to_integrity_failures(onFailure: IntegrityFailureCallback): Long
+  // Integrity failures. The identifier is UTF-8, without a terminator.
+  fun mhkv_subscribe_to_integrity_failures(onFailure: (id: ByteArray, kind: Int) -> Unit): Long
 }
 
 /*
@@ -176,11 +176,6 @@ internal interface RawLibrary {
  * the platforms take care of. None of them may throw: nothing can carry an exception through the
  * library to whoever is on the other side of it.
  */
-
-/** `mhkv_locked_callback`. */
-internal fun interface LockedCallback {
-  fun run()
-}
 
 /** `mhkv_change_callback`. */
 internal fun interface ChangeCallback {
@@ -196,11 +191,6 @@ internal fun interface ChangeCallback {
 /** `mhkv_log_callback`. The strings are UTF-8, without a terminator. */
 internal fun interface LogCallback {
   fun onMessage(level: Int, text: ByteArray, file: ByteArray, function: ByteArray, line: Int)
-}
-
-/** `mhkv_integrity_failure_callback`. The identifier is UTF-8, without a terminator. */
-internal fun interface IntegrityFailureCallback {
-  fun onFailure(id: ByteArray, kind: Int)
 }
 
 /** The library this platform reaches, whose version has been checked. */

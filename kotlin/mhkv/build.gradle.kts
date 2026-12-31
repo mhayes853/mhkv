@@ -41,7 +41,7 @@ kotlin.targets.withType<KotlinNativeTarget>().all {
     includeDirs(storeHeader.parentFile)
     // Cinterop does not track what a definition names.
     tasks.named(interopProcessingTaskName) {
-      inputs.files(store)
+      inputs.files(staticStore)
       if (!Host.isMac) inputs.files(buildCompatibility)
     }
   }
@@ -51,16 +51,4 @@ kotlin {
   sourceSets {
     jvmMain.dependencies { implementation(project(":mhkv-jni")) }
   }
-}
-
-tasks.withType<Test>().configureEach {
-  systemProperty("mhkv.header", storeHeader.path)
-  inputs.file(storeHeader)
-}
-
-// The files that the interop tests share with Swift's are not inputs that Gradle knows of. The tests
-// of Kotlin/Native are not a `Test`.
-tasks.withType<AbstractTestTask>().configureEach {
-  val interopDirectory = providers.environmentVariable("MHKV_INTEROP_DIRECTORY")
-  outputs.upToDateWhen { !interopDirectory.isPresent }
 }

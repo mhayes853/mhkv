@@ -75,11 +75,8 @@ public interface Converter<T : Any> {
     )
 
     /** A constant of an enum, stored as its name. A name the enum lacks reads as missing. */
-    public inline fun <reified E : Enum<E>> enum(): Converter<E> = enum(E::class, enumEntries<E>())
-
-    @PublishedApi
-    internal fun <E : Enum<E>> enum(type: KClass<E>, constants: List<E>): Converter<E> =
-      EnumConverter(type, constants)
+    public inline fun <reified E : Enum<E>> enum(): Converter<E> =
+      EnumConverter(E::class, enumEntries<E>())
   }
 }
 
@@ -123,7 +120,8 @@ private class BuiltIn<T : Any>(
   override fun toString(): String = "Converter.${this.name}"
 }
 
-private class EnumConverter<E : Enum<E>>(
+@PublishedApi
+internal class EnumConverter<E : Enum<E>>(
   private val type: KClass<E>, private val constants: List<E>
 ) : Converter<E> {
   override fun read(reader: ValueReader): E? =
