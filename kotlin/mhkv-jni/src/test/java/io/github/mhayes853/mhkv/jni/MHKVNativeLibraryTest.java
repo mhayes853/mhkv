@@ -19,7 +19,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
-/** What a binding relies on. The tests of the Kotlin binding cover what each function does. */
 class MHKVNativeLibraryTest {
   private final MHKVNativeLibrary library = new MHKVNativeLibrary();
 

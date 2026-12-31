@@ -11,29 +11,12 @@ import java.util.Map;
 import java.util.function.ObjIntConsumer;
 
 /**
- * The functions of {@code mhkv.h}, under their own names, for the bindings that run on the JVM to be
- * written against. It is not for the users of a binding, and can change in any version.
- *
- * <p>The header is the contract, and defines what each function does. {@code jni.c} implements them
- * all. Java has no pointers, so the header's types become these:
- *
- * <ul>
- *   <li>A handle is its address, and NULL is zero.
- *   <li>A string that is passed in is its UTF-8 and a terminator.
- *   <li>Bytes and packed lists that are passed in are one array, which holds the pointer and the size.
- *   <li>A buffer is an array, whose size is its capacity.
- *   <li>An {@code out_} parameter is an array of one element.
- *   <li>Unsigned integers, {@code size_t}, {@code mhkv_expiry} and {@code mhkv_external_changes} are
- *       the signed type with the same bits.
- * </ul>
- *
- * <p>An array or a callback can be {@code null} where the header lets it be NULL.
- *
- * <p>The functions belong to an object, so that a binding can extend this to implement an interface
- * of its own. The object has no state.
+ * Internal JNI API for JVM bindings. See {@code mhkv.h} for the contract.
+ * Handles are addresses (zero for NULL), and out parameters use single-element arrays.
+ * Pass NUL-terminated UTF-8 strings. Callbacks receive unterminated strings and must not throw.
  */
 public class MHKVNativeLibrary {
-  /** The second library links the first, which the system then finds already loaded. */
+  // Load the store before the JNI library that links it.
   private static final List<String> LIBRARY_NAMES =
     List.of(System.mapLibraryName("mhkv"), System.mapLibraryName("mhkv_jni"));
 
@@ -237,8 +220,7 @@ public class MHKVNativeLibrary {
   private static File copyLibraries() {
     try {
       File directory = Files.createTempDirectory("mhkv").toFile();
-      // Files are deleted in the reverse of the order they are registered in, so the directory is
-      // empty by the time its turn comes.
+      // deleteOnExit runs in reverse order.
       directory.deleteOnExit();
       for (String name : LIBRARY_NAMES) {
         File file = new File(directory, name);
@@ -263,7 +245,7 @@ public class MHKVNativeLibrary {
     return source;
   }
 
-  /** The operating system and the processor, in the names that the build's {@code Host} gives them. */
+  // Must match Host.platform in the build.
   private static String platform() {
     String system = System.getProperty("os.name").toLowerCase(Locale.ROOT);
     String processor = System.getProperty("os.arch").toLowerCase(Locale.ROOT);

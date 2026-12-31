@@ -1,10 +1,4 @@
-// Implements `MHKVNativeLibrary` with the functions of `mhkv.h`. That class says how the types of the
-// header become types of the JVM.
-//
-// Every function here is the one of the header without its `mhkv_`, and does three things: it
-// copies its arrays in, calls the header's function, and copies what that wrote back out. Arrays
-// are copied, and not pinned with `GetPrimitiveArrayCritical`, because most of these functions
-// can wait for a lock or call back into the JVM, which a critical section must not.
+// Copy arrays because a call may block or reenter the JVM, both forbidden by GetPrimitiveArrayCritical.
 
 #include <jni.h>
 #include <pthread.h>

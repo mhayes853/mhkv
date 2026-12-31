@@ -7,10 +7,7 @@ import java.util.function.ObjIntConsumer
 
 internal actual val raw: RawLibrary = JniLibrary.checkingVersion()
 
-/**
- * Calls the library through JNI. [MHKVNativeLibrary] has every function, and only those that take a callback
- * are here as well: its callbacks are types of Java, which common code cannot name.
- */
+// Adapt the common Kotlin callbacks to their Java counterparts.
 @Suppress("FunctionName")
 internal object JniLibrary : MHKVNativeLibrary(), RawLibrary {
   override fun mhkv_store_with_exclusive_lock(store: Long, body: LockedCallback) =
