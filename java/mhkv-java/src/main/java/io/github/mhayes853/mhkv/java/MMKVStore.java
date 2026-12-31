@@ -16,6 +16,7 @@ import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.concurrent.Flow;
 import java.util.function.LongFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -455,4 +456,27 @@ public final class MMKVStore implements AutoCloseable {
   }
 
   public void checkForExternalChanges() { perform(LIB::mhkv_store_check_for_external_changes); }
+
+  /** A fresh subscription per subscriber. Pending changes merge by kind, as in Swift. */
+  public Flow.Publisher<ChangeBatch> changes() { return changes(BufferingPolicy.merging()); }
+
+  public Flow.Publisher<ChangeBatch> changes(BufferingPolicy policy) {
+    return StorePublisher.changes(this, policy);
+  }
+
+  /** Publishes the current value on demand, skipping intermediate values if the reader falls behind. */
+  public <T> Flow.Publisher<Optional<T>> values(Key<T> key) {
+    return values(List.of(key), store -> store.get(key));
+  }
+
+  public <T> Flow.Publisher<T> values(DefaultedKey<T> key) {
+    return values(List.of(key), store -> store.get(key));
+  }
+
+  /** Reads the watched keys together under exclusive access. The result must be non-null. */
+  public <T> Flow.Publisher<T> values(
+    List<? extends StoreKey<?>> keys, Function<MMKVStore, T> read
+  ) {
+    return StorePublisher.values(this, keys, read);
+  }
 }
