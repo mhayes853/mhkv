@@ -5,6 +5,7 @@ serialization = "1.13.0"
 junit = "5.14.5"
 
 [libraries]
+protobuf = "com.google.protobuf:protobuf-java:4.37.1"
 gson = "com.google.code.gson:gson:2.15.0"
 jackson = "com.fasterxml.jackson.core:jackson-databind:2.23.1"
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
