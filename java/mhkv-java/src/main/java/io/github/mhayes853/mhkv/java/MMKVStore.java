@@ -479,4 +479,30 @@ public final class MMKVStore implements AutoCloseable {
   ) {
     return StorePublisher.values(this, keys, read);
   }
+
+  public long byteSize() { return access(LIB::mhkv_store_byte_size); }
+  public long usedByteSize() { return access(LIB::mhkv_store_used_byte_size); }
+  public void trim() { perform(LIB::mhkv_store_trim); }
+  public void releaseMemory() { perform(LIB::mhkv_store_release_memory); }
+
+  /** Flushes to disk or throws MMKVException if durability could not be confirmed. */
+  public void sync() { MMKVException.check(access(LIB::mhkv_store_sync)); }
+
+  public boolean isExpiryEnabled() { return access(LIB::mhkv_store_is_expiry_enabled); }
+  public void disableExpiry() { MMKVException.check(access(LIB::mhkv_store_disable_expiry)); }
+
+  /** Use Encryption.NONE to decrypt the store. */
+  public void rekey(Encryption encryption) {
+    MMKVException.check(access(h -> LIB.mhkv_store_rekey(h, encryption.cipher, encryption.key())));
+  }
+
+  public void backUp(MMKVDirectory to) {
+    MMKVException.check(access(h -> LIB.mhkv_store_back_up(h, to.bytes())));
+  }
+
+  public boolean restore(MMKVDirectory from) {
+    boolean[] restored = new boolean[1];
+    MMKVException.check(access(h -> LIB.mhkv_store_restore(h, from.bytes(), restored)));
+    return restored[0];
+  }
 }
