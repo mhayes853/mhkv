@@ -1,5 +1,7 @@
 package io.github.mhayes853.mhkv.java;
 
+import static io.github.mhayes853.mhkv.java.BuiltInConverter.boxed;
+
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Objects;
@@ -24,107 +26,18 @@ public interface Converter<T> {
     };
   }
 
-  Converter<Boolean> BOOLEAN = new Converter<>() {
-    public Optional<Boolean> read(MMKVStore store, String key) {
-      return store.getBoolean(key);
-    }
-
-    public boolean write(MMKVStore store, String key, Boolean value, Expiry expiry) {
-      return store.set(key, value, expiry);
-    }
-  };
-
-  Converter<Integer> INT = new Converter<>() {
-    public Optional<Integer> read(MMKVStore store, String key) {
-      var value = store.getInt(key);
-      return value.isPresent() ? Optional.of(value.orElseThrow()) : Optional.empty();
-    }
-
-    public boolean write(MMKVStore store, String key, Integer value, Expiry expiry) {
-      return store.set(key, value, expiry);
-    }
-  };
-
-  Converter<Long> LONG = new Converter<>() {
-    public Optional<Long> read(MMKVStore store, String key) {
-      var value = store.getLong(key);
-      return value.isPresent() ? Optional.of(value.orElseThrow()) : Optional.empty();
-    }
-
-    public boolean write(MMKVStore store, String key, Long value, Expiry expiry) {
-      return store.set(key, value, expiry);
-    }
-  };
-
-  Converter<Long> UINT = new Converter<>() {
-    public Optional<Long> read(MMKVStore store, String key) {
-      var value = store.getUInt(key);
-      return value.isPresent() ? Optional.of(value.orElseThrow()) : Optional.empty();
-    }
-
-    public boolean write(MMKVStore store, String key, Long value, Expiry expiry) {
-      return store.setUInt(key, value, expiry);
-    }
-  };
-
-  Converter<BigInteger> ULONG = new Converter<>() {
-    public Optional<BigInteger> read(MMKVStore store, String key) {
-      return store.getULong(key);
-    }
-
-    public boolean write(MMKVStore store, String key, BigInteger value, Expiry expiry) {
-      return store.setULong(key, value, expiry);
-    }
-  };
-
-  Converter<Float> FLOAT = new Converter<>() {
-    public Optional<Float> read(MMKVStore store, String key) {
-      return store.getFloat(key);
-    }
-
-    public boolean write(MMKVStore store, String key, Float value, Expiry expiry) {
-      return store.set(key, value, expiry);
-    }
-  };
-
-  Converter<Double> DOUBLE = new Converter<>() {
-    public Optional<Double> read(MMKVStore store, String key) {
-      var value = store.getDouble(key);
-      return value.isPresent() ? Optional.of(value.orElseThrow()) : Optional.empty();
-    }
-
-    public boolean write(MMKVStore store, String key, Double value, Expiry expiry) {
-      return store.set(key, value, expiry);
-    }
-  };
-
-  Converter<byte[]> BYTES = new Converter<>() {
-    public Optional<byte[]> read(MMKVStore store, String key) {
-      return store.getBytes(key);
-    }
-
-    public boolean write(MMKVStore store, String key, byte[] value, Expiry expiry) {
-      return store.set(key, value, expiry);
-    }
-  };
-
-  Converter<String> STRING = new Converter<>() {
-    public Optional<String> read(MMKVStore store, String key) {
-      return store.getString(key);
-    }
-
-    public boolean write(MMKVStore store, String key, String value, Expiry expiry) {
-      return store.set(key, value, expiry);
-    }
-  };
-
-  Converter<List<String>> STRINGS = new Converter<>() {
-    public Optional<List<String>> read(MMKVStore store, String key) {
-      return store.getStrings(key);
-    }
-
-    public boolean write(MMKVStore store, String key, List<String> value, Expiry expiry) {
-      return store.set(key, value, expiry);
-    }
-  };
+  Converter<Boolean> BOOLEAN = new BuiltInConverter<>(MMKVStore::getBoolean, MMKVStore::set);
+  Converter<Integer> INT =
+    new BuiltInConverter<>((store, key) -> boxed(store.getInt(key)), MMKVStore::set);
+  Converter<Long> LONG =
+    new BuiltInConverter<>((store, key) -> boxed(store.getLong(key)), MMKVStore::set);
+  Converter<Long> UINT =
+    new BuiltInConverter<>((store, key) -> boxed(store.getUInt(key)), MMKVStore::setUInt);
+  Converter<BigInteger> ULONG = new BuiltInConverter<>(MMKVStore::getULong, MMKVStore::setULong);
+  Converter<Float> FLOAT = new BuiltInConverter<>(MMKVStore::getFloat, MMKVStore::set);
+  Converter<Double> DOUBLE =
+    new BuiltInConverter<>((store, key) -> boxed(store.getDouble(key)), MMKVStore::set);
+  Converter<byte[]> BYTES = new BuiltInConverter<>(MMKVStore::getBytes, MMKVStore::set);
+  Converter<String> STRING = new BuiltInConverter<>(MMKVStore::getString, MMKVStore::set);
+  Converter<List<String>> STRINGS = new BuiltInConverter<>(MMKVStore::getStrings, MMKVStore::set);
 }
