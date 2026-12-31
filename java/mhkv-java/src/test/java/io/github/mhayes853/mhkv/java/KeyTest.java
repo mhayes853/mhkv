@@ -2,11 +2,8 @@ package io.github.mhayes853.mhkv.java;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import java.nio.file.Path;
-
 import java.util.UUID;
+import org.junit.jupiter.api.Test;
 
 class KeyTest {
   @Test void fallbackDoesNotWrite() {

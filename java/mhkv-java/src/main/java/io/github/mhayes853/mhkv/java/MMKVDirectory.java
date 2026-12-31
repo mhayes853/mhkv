@@ -1,7 +1,7 @@
 package io.github.mhayes853.mhkv.java;
 
-import static io.github.mhayes853.mhkv.java.Native.*;
 import static io.github.mhayes853.mhkv.java.MMKVException.check;
+import static io.github.mhayes853.mhkv.java.Native.*;
 
 import java.nio.file.Path;
 import java.util.Objects;

@@ -2,15 +2,12 @@ package io.github.mhayes853.mhkv.java.gson;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import java.nio.file.Path;
-
 import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
 import com.google.gson.reflect.TypeToken;
 import io.github.mhayes853.mhkv.java.*;
 import java.util.List;
+import org.junit.jupiter.api.Test;
 
 class GsonTest {
   record User(String name) {}

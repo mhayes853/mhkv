@@ -3,12 +3,11 @@ package io.github.mhayes853.mhkv.java;
 import static io.github.mhayes853.mhkv.java.Native.*;
 
 import io.github.mhayes853.mhkv.jni.ChangeCallback;
-import java.util.function.ToLongFunction;
 import java.lang.ref.Cleaner;
 import java.lang.ref.Reference;
-import java.nio.file.Path;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -17,11 +16,12 @@ import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.Flow;
-import java.util.function.LongFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.UnaryOperator;
 import java.util.function.LongConsumer;
+import java.util.function.LongFunction;
+import java.util.function.ToLongFunction;
+import java.util.function.UnaryOperator;
 
 /**
  * Thread-safe handle to a store. Closing any handle closes the shared store for all of them.

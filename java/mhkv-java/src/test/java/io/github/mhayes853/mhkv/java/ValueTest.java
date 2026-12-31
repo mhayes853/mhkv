@@ -2,14 +2,11 @@ package io.github.mhayes853.mhkv.java;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import java.nio.file.Path;
-
-import java.util.List;
-import java.util.Set;
 import java.math.BigInteger;
 import java.time.Duration;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
 
 class ValueTest {
   @Test void missingEmptyAndLargeValues() {

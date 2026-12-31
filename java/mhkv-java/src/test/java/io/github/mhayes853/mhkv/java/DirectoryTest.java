@@ -1,15 +1,13 @@
 package io.github.mhayes853.mhkv.java;
 
+import static io.github.mhayes853.mhkv.java.ConfigurationTest.fails;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import java.nio.file.Path;
-
-import static io.github.mhayes853.mhkv.java.ConfigurationTest.fails;
-
-import java.nio.file.Files;
-import java.time.Instant;
 
 class DirectoryTest {
   @Test void maintenanceAndBackups(@TempDir Path root) {

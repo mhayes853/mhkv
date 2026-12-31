@@ -2,13 +2,10 @@ package io.github.mhayes853.mhkv.java.protobuf;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import java.nio.file.Path;
-
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.StringValue;
 import io.github.mhayes853.mhkv.java.*;
+import org.junit.jupiter.api.Test;
 
 class ProtobufTest {
   @Test void binaryMessages() {

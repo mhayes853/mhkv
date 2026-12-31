@@ -2,11 +2,10 @@ package io.github.mhayes853.mhkv.java;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.nio.file.Path;
+import java.util.ArrayList;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import java.nio.file.Path;
-
-import java.util.ArrayList;
 
 class LoggingTest {
   @Test void logsFailuresAndReportsTheStoreId(@TempDir Path root) {

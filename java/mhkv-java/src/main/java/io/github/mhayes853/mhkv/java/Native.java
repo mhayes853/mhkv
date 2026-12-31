@@ -3,11 +3,11 @@ package io.github.mhayes853.mhkv.java;
 import static io.github.mhayes853.mhkv.jni.MHKVConstants.*;
 
 import io.github.mhayes853.mhkv.java.ChangeBatch.*;
-import java.util.LinkedHashSet;
 import io.github.mhayes853.mhkv.jni.MHKVNativeLibrary;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.function.BiPredicate;
 
 final class Native {
