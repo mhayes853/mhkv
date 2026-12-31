@@ -2,7 +2,7 @@ import { Effect, Schema } from 'effect';
 import { AtomRegistry, Reactivity } from 'effect/reactivity';
 import { createStore } from 'jotai/vanilla';
 import { atomWithStorage, RESET } from 'jotai/vanilla/utils';
-import { Key, KeyCodingError, type MHKVClient, type MMKVStore, type StandardSchemaV1 } from 'mhkv-core';
+import { Expiry, Key, KeyCodingError, type MHKVClient, type MMKVStore, Mode, type StandardSchemaV1 } from 'mhkv-core';
 import { fromStore, schemaFields, schemaKey } from 'mhkv-effect';
 import * as MhkvAtom from 'mhkv-effect/Atom';
 import * as MhkvReactivity from 'mhkv-effect/Reactivity';
@@ -20,14 +20,16 @@ import type { Check } from './run';
 /** What a binding exports of the client, whether or not it makes it when the module loads. */
 export type Binding = Pick<
   MHKVClient<MMKVStore>,
-  'createMMKV' | 'deleteMMKV' | 'existsMMKV' | 'openTemporary'
+  'createMMKV' | 'deleteMMKV' | 'directory' | 'existsMMKV' | 'open' | 'openTemporary'
 >;
 
 /** What the TypeScript bindings do alike on every platform, and so do the packages built on them. */
 export const sharedChecks = ({
   createMMKV,
   deleteMMKV,
+  directory,
   existsMMKV,
+  open,
   openTemporary,
 }: Binding): Check[] => [
   [
@@ -61,6 +63,40 @@ export const sharedChecks = ({
       expectEqual(existsMMKV(id), true, 'existsMMKV');
       expectEqual(deleteMMKV(id), true, 'deleteMMKV');
       expectEqual(existsMMKV(id), false, 'existsMMKV after delete');
+    },
+  ],
+  [
+    'Encryption, rekeying, expiry, backing up, and restoring',
+    () => {
+      const id = 'e2e.backup';
+      // Each platform has its own directory for stores that do not name one.
+      const probe = createMMKV({ id });
+      const base = directory(probe.directory);
+      probe.close();
+      base.removeStore(id);
+      const backup = directory(`${base.path}-e2e-backup`);
+      const store = open({
+        directory: base.path,
+        mode: Mode.SINGLE_PROCESS,
+        id,
+        encryption: { cipher: 'aes256', key: 'secret' },
+      });
+      try {
+        store.setString('kept', 'v1', { expiry: Expiry.after(60) });
+        expectEqual(store.isExpiryEnabled, true, 'expiry');
+        store.backUp(backup);
+        expectEqual(backup.isStoreValid(id), true, 'backup');
+        store.setString('kept', 'v2');
+        expectEqual(store.restore(backup), true, 'restoring');
+        expectEqual(store.getString('kept'), 'v1', 'after restoring');
+        store.rekey({ cipher: 'none' });
+        expectEqual(store.isEncrypted, false, 'decrypting');
+        expectEqual(store.getString('kept'), 'v1', 'after decrypting');
+      } finally {
+        store.close();
+        base.removeStore(id);
+        backup.removeStore(id);
+      }
     },
   ],
   [

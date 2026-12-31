@@ -7,9 +7,9 @@ import {
   sharedChecks,
 } from 'mhkv-e2e-checks';
 import * as mhkv from 'react-native-mhkv';
-import { defaultDirectory, directory, Expiry, Mode, open, openTemporary } from 'react-native-mhkv';
+import { Mode, openTemporary } from 'react-native-mhkv';
 
-/** What only an app on a device has: other processes, and links between files for backups. */
+/** What only an app on a device has, which is other processes. */
 const nativeChecks: Check[] = [
   [
     'External changes, compaction, and what a change batch says',
@@ -41,34 +41,6 @@ const nativeChecks: Check[] = [
         'invalid-argument',
         'compaction interval',
       );
-    },
-  ],
-  [
-    'Encryption, rekey, expiry, backup, and restore',
-    () => {
-      const base = defaultDirectory();
-      const backupDir = `${base}-e2e-backup`;
-      const store = open({
-        directory: base,
-        mode: Mode.SINGLE_PROCESS,
-        id: 'rn-e2e.backup',
-        encryption: { cipher: 'aes256', key: 'secret-1' },
-      });
-      try {
-        store.removeAll();
-        store.setString('keep', 'v1', { expiry: Expiry.never() });
-        store.backUp(backupDir);
-        store.setString('keep', 'v2');
-        expectEqual(store.restore(backupDir), true, 'restore');
-        expectEqual(store.getString('keep'), 'v1', 'restored value');
-        store.rekey({ cipher: 'none' });
-        expectEqual(store.isEncrypted, false, 'decrypted');
-        expectEqual(store.getString('keep'), 'v1', 'after decrypt');
-      } finally {
-        store.close();
-        directory(base).removeStore('rn-e2e.backup');
-        directory(backupDir).removeStore('rn-e2e.backup');
-      }
     },
   ],
 ];
