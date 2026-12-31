@@ -1,6 +1,5 @@
 package io.github.mhayes853.mhkv
 
-import io.github.mhayes853.mhkv.raw.MHKV_EXPIRY_DEFAULT
 import io.github.mhayes853.mhkv.raw.raw
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
@@ -47,6 +46,3 @@ public class Expiry private constructor(internal val bits: Long, private val des
     }
   }
 }
-
-/** The expiry as the library takes it. `null` is the store's `defaultExpiry`. */
-internal fun Expiry?.bitsOrDefault(): Long = this?.bits ?: MHKV_EXPIRY_DEFAULT
