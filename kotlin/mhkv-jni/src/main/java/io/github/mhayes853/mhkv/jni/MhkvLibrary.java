@@ -143,7 +143,7 @@ public class MhkvLibrary {
   public final native long mhkv_store_import_all(long store, long source);
 
   // Exclusive access
-  public final native void mhkv_store_with_exclusive_lock(long store, LockedCallback body);
+  public final native void mhkv_store_with_exclusive_lock(long store, Runnable body);
   public final native boolean mhkv_store_lock_exclusive(long store);
   public final native boolean mhkv_store_unlock_exclusive(long store);
 

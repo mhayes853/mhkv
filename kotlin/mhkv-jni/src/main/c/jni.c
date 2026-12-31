@@ -843,7 +843,7 @@ static const JNINativeMethod methods[] = {
   METHOD(store_remove_under, "(J[B[B)V"),
   METHOD(store_remove_all, "(JZ)V"),
   METHOD(store_import_all, "(JJ)J"),
-  METHOD(store_with_exclusive_lock, "(JL" RAW_PACKAGE "LockedCallback;)V"),
+  METHOD(store_with_exclusive_lock, "(JLjava/lang/Runnable;)V"),
   METHOD(store_lock_exclusive, "(J)Z"),
   METHOD(store_unlock_exclusive, "(J)Z"),
   METHOD(change_batch_has_change_candidate, "(J[B)Z"),
@@ -895,7 +895,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *loading_vm, void *reserved) {
   if ((*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
   if (pthread_key_create(&attachment, detach) != 0) return JNI_ERR;
 
-  run_locked = method_of(env, RAW_PACKAGE "LockedCallback", "run", "()V");
+  run_locked = method_of(env, "java/lang/Runnable", "run", "()V");
   if (run_locked == NULL) return JNI_ERR;
   receive_change = method_of(env, RAW_PACKAGE "ChangeCallback", "onChange", "(JIIZ[B)V");
   if (receive_change == NULL) return JNI_ERR;

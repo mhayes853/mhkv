@@ -2,7 +2,6 @@ package io.github.mhayes853.mhkv.raw
 
 import io.github.mhayes853.mhkv.jni.ChangeCallback as JniChangeCallback
 import io.github.mhayes853.mhkv.jni.IntegrityFailureCallback as JniIntegrityFailureCallback
-import io.github.mhayes853.mhkv.jni.LockedCallback as JniLockedCallback
 import io.github.mhayes853.mhkv.jni.LogCallback as JniLogCallback
 import io.github.mhayes853.mhkv.jni.MhkvLibrary
 
@@ -15,7 +14,7 @@ internal actual val raw: RawLibrary = JniLibrary.checkingVersion()
 @Suppress("FunctionName")
 internal object JniLibrary : MhkvLibrary(), RawLibrary {
   override fun mhkv_store_with_exclusive_lock(store: Long, body: LockedCallback) =
-    this.mhkv_store_with_exclusive_lock(store, JniLockedCallback(body::run))
+    this.mhkv_store_with_exclusive_lock(store, Runnable(body::run))
 
   override fun mhkv_store_subscribe(store: Long, onChange: ChangeCallback): Long =
     this.mhkv_store_subscribe(store, JniChangeCallback(onChange::onChange))
