@@ -74,17 +74,7 @@ public final class MMKVConfiguration {
 
   /** A single-process configuration with a fresh directory under the system temporary directory. */
   public static Builder temporary() {
-    long config = LIB.mhkv_configuration_create_temporary();
-    try {
-      byte[] path = readBytes((buffer, length) -> {
-        LIB.mhkv_configuration_directory(config, buffer, length);
-        length[0]++; // The path needs room for the trailing NUL.
-        return true;
-      });
-      return builder(Path.of(new String(path, 0, path.length - 1, java.nio.charset.StandardCharsets.UTF_8)), Mode.SINGLE_PROCESS);
-    } finally {
-      LIB.mhkv_configuration_destroy(config);
-    }
+    return builder(MMKVDirectory.temporary().path(), Mode.SINGLE_PROCESS);
   }
 
   long open() {

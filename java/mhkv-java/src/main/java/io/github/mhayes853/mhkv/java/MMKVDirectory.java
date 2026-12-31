@@ -2,6 +2,7 @@ package io.github.mhayes853.mhkv.java;
 
 import static io.github.mhayes853.mhkv.java.Native.*;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Objects;
 
@@ -10,7 +11,17 @@ public record MMKVDirectory(Path path) {
   public MMKVDirectory { Objects.requireNonNull(path); }
 
   public static MMKVDirectory temporary() {
-    return new MMKVDirectory(MMKVConfiguration.temporary().build().directory());
+    long config = LIB.mhkv_configuration_create_temporary();
+    try {
+      byte[] path = readBytes((buffer, length) -> {
+        LIB.mhkv_configuration_directory(config, buffer, length);
+        length[0]++; // The path needs room for the trailing NUL.
+        return true;
+      });
+      return new MMKVDirectory(Path.of(new String(path, 0, path.length - 1, StandardCharsets.UTF_8)));
+    } finally {
+      LIB.mhkv_configuration_destroy(config);
+    }
   }
 
   byte[] bytes() { return cString(path.toString()); }
