@@ -69,3 +69,16 @@ subprojects {
     }
   }
 }
+
+// Keep JNI in both language suites. Unqualified check and publishToMavenLocal still cover all modules.
+for (binding in listOf("Java", "Kotlin")) {
+  val modules = subprojects.filter {
+    it.name == "mhkv-jni" || it.projectDir.parentFile.name == binding.lowercase()
+  }
+  tasks.register("check${binding}Bindings") {
+    dependsOn(modules.map { "${it.path}:check" })
+  }
+  tasks.register("publish${binding}BindingsToMavenLocal") {
+    dependsOn(modules.map { "${it.path}:publishToMavenLocal" })
+  }
+}

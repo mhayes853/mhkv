@@ -167,10 +167,19 @@ jobs:
             -scheme mhkv-Package \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest'
 
-  # The Kotlin binding, on the JVM and Kotlin/Native. The Swift tests and the Kotlin tests also read
-  # stores the other wrote, which BINDINGS.md asks of every binding.
-  kotlin-linux:
-    name: Kotlin (Linux)
+  # Each binding exchanges stores with Swift on both hosts. Kotlin also tests Kotlin/Native.
+  jvm-linux:
+    name: ${{ matrix.binding }} (Linux)
+    strategy: &jvm-strategy
+      fail-fast: false
+      matrix:
+        include:
+          - binding: Kotlin
+            jdk: 21
+            stores: written-by-kotlin-jvm,written-by-kotlin-native
+          - binding: Java
+            jdk: 17
+            stores: written-by-java
     runs-on: ubuntu-latest
     container: swift:6.3.3
     env:
@@ -187,7 +196,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: ${{ matrix.jdk }}
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -195,11 +204,12 @@ jobs:
       - name: Test, share stores with Swift, and publish to the local Maven repository
         working-directory: jvm
         run: |
-          ../Scripts/test-binding-interop.sh written-by-kotlin-jvm,written-by-kotlin-native \
-            ./gradlew check publishToMavenLocal --continue
+          ../Scripts/test-binding-interop.sh ${{ matrix.stores }} \
+            ./gradlew check${{ matrix.binding }}Bindings publish${{ matrix.binding }}BindingsToMavenLocal --continue
 
       # For the job without Swift.
       - uses: actions/upload-artifact@v4
+        if: matrix.binding == 'Kotlin'
         with:
           name: kotlin-store-linux
           path: jvm/build/store
@@ -209,7 +219,7 @@ jobs:
   # the oldest Java that the package supports.
   kotlin-linux-without-swift:
     name: Kotlin (Linux without Swift, Java 11)
-    needs: kotlin-linux
+    needs: jvm-linux
     runs-on: ubuntu-latest
     container: ubuntu:24.04
     steps:
@@ -237,10 +247,11 @@ jobs:
 
       - name: Test
         working-directory: jvm
-        run: MHKV_LIB_DIR="$GITHUB_WORKSPACE/store" ./gradlew check --continue -PtestJava=11
+        run: MHKV_LIB_DIR="$GITHUB_WORKSPACE/store" ./gradlew checkKotlinBindings --continue -PtestJava=11
 
-  kotlin-macos:
-    name: Kotlin (macOS)
+  jvm-macos:
+    name: ${{ matrix.binding }} (macOS)
+    strategy: *jvm-strategy
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
@@ -252,7 +263,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: ${{ matrix.jdk }}
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -260,8 +271,8 @@ jobs:
       - name: Test, share stores with Swift, and publish to the local Maven repository
         working-directory: jvm
         run: |
-          ../Scripts/test-binding-interop.sh written-by-kotlin-jvm,written-by-kotlin-native \
-            ./gradlew check publishToMavenLocal --continue
+          ../Scripts/test-binding-interop.sh ${{ matrix.stores }} \
+            ./gradlew check${{ matrix.binding }}Bindings publish${{ matrix.binding }}BindingsToMavenLocal --continue
 
   test-wasm:
     name: WebAssembly
