@@ -185,7 +185,6 @@ export function createWASI(files: FileSystem, memory: Memory): WebAssembly.Modul
     poll_oneoff: unsupported,
     fd_seek: unsupported,
     path_link: unsupported,
-    path_rename: unsupported,
   };
 
   return {

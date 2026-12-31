@@ -22,6 +22,25 @@ test('stores are there again after a reload', async () => {
   expect(second.existsMMKV('kept')).toBe(true);
 });
 
+test('a backup, and the one that replaces it, are there after a reload', async () => {
+  const browser = new FakeBrowser();
+  for (const value of ['first', 'second']) {
+    const mhkv = await browser.load();
+    const store = mhkv.createMMKV();
+    store.setString('key', value);
+    store.backUp('/backup');
+    store.setString('key', 'later');
+    await mhkv.close();
+
+    const next = await browser.load();
+    const reopened = next.createMMKV();
+    expect(reopened.getString('key')).toBe('later');
+    expect(reopened.restore('/backup')).toBe(true);
+    expect(reopened.getString('key')).toBe(value);
+    await next.close();
+  }
+});
+
 test('a store that grew and shrank between saves is there as it was last', async () => {
   const browser = new FakeBrowser();
   for (let round = 0; round < 6; round++) {

@@ -44,8 +44,10 @@ links a C program with each kind, which is the place to look for a working comma
 
 The module exports every function of the header, `malloc` and `free`, and is a reactor: call its
 `_initialize` once before anything else. Its host provides WASI preview 1, with a file system that
-answers synchronously. A host cannot always make a C function pointer out of a function of its own, so
-the module imports one function for each callback, and
+answers synchronously. It **must** save everything that a call writes at once or not at all, for
+example in one transaction after the call. The module writes a backup in place, over the one before
+it, so a host that can stop between two writes can lose both. A host cannot always make a C function
+pointer out of a function of its own, so the module imports one function for each callback, and
 [`callbacks.c`](swift/Wasm/Sources/MHKVWasm/callbacks.c) exports pointers to them.
 
 ## Two layers

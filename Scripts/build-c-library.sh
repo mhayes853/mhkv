@@ -15,7 +15,8 @@
 # which a shared library asks for by itself, and a static one leaves to whoever links it.
 #
 # The module is built with Embedded Swift, and carries what it needs of the Swift runtime. It exports
-# every function of mhkv.h, malloc and free, and the callbacks of swift/Wasm. It needs a Swift
+# every function of mhkv.h, malloc and free, and the callbacks of swift/Wasm. Its host has to save
+# everything that a call writes at once or not at all, which backups rely on. It needs a Swift
 # toolchain and its Swift SDK for WebAssembly, in version 6.3.2 or later. Set SWIFT to use a
 # toolchain other than the default one, and SWIFT_SDK to use another Swift SDK than the one of the
 # toolchain's version, such as swift-6.3.2-RELEASE_wasm-embedded.
@@ -46,6 +47,9 @@ if [ "$kind" = wasm ]; then
     --package-path "$root/swift/Wasm" --scratch-path "$root/.build/wasm-library-build"
     --configuration release
     --swift-sdk "${SWIFT_SDK:-swift-$version-RELEASE_wasm-embedded}"
+    # A host such as a browser saves what a call writes in one transaction, so that a backup is just
+    # written in place.
+    -Xswiftc -DMHKV_HOST_SAVES_ATOMICALLY
     # Names that only a debugger reads are most of the module's size.
     -Xlinker --strip-all
   )

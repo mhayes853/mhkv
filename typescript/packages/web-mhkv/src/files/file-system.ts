@@ -30,7 +30,7 @@ const parentOf = (path: string): string => path.slice(0, Math.max(path.lastIndex
  * The files and directories that a store sees, which are in memory. It tells of each change to
  * them, but for those in `/tmp`, where temporary stores go.
  *
- * It has no links and does not rename, which only backing up a store asks for.
+ * It has no links and does not rename, which mhkv.wasm does without.
  */
 export class FileSystem {
   // By path, without a leading slash.

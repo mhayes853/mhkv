@@ -6,16 +6,12 @@ import { FakeBrowser } from './support/browser.js';
 
 test('what a browser does not have fails with an error', async () => {
   const mhkv = await new FakeBrowser().load();
-  const directory = mhkv.directory('/mmkv');
   using store = mhkv.createMMKV({ id: 'open' });
   store.setString('key', 'value');
   // WASI has no processes to share a store with.
   expect(() => mhkv.createMMKV({ mode: Mode.MULTI_PROCESS })).toThrow(
     failsWith('invalid-argument'),
   );
-  // Backing up links and renames files, which the file system cannot do yet. See the README.
-  expect(() => store.backUp('/backup')).toThrow(failsWith('backup-failed'));
-  expect(() => directory.backUpAllStores('/backup')).toThrow(failsWith('stores-not-backed-up'));
   expect(() => mhkv.directory('/mmkv/open').removeAllStores()).toThrow(
     failsWith('directory-unreadable'),
   );

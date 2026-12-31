@@ -38,7 +38,6 @@ export const browserChecks = (mhkv: MHKVClient<MMKVStore>): Check[] => [
       const store = mhkv.openTemporary();
       try {
         expectEqual('sync' in store, false, 'syncing');
-        expectThrowsCode(() => store.backUp('/backup'), 'backup-failed', 'backing up');
         expectThrowsCode(
           () => mhkv.openTemporary({ mode: Mode.MULTI_PROCESS }),
           'invalid-argument',

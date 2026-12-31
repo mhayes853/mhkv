@@ -89,7 +89,7 @@ await flush();
   save while the caller waits. Code for every platform takes an `MMKVStore`, and one that has `sync()` is
   a `SyncableMMKVStore`.
 - **A save that fails**, for example because the origin is out of space, does not fail the write, which
-  returns `true` and is in memory. The same goes for rekeying and restoring. `flush()` rejects, and a save
+  returns `true` and is in memory. The same goes for rekeying, backing up and restoring. `flush()` rejects, and a save
   that nobody awaits is logged to the console. The next write tries again.
 - **Every saved store is in memory**, whether or not it is open. A load reads all of them, which takes
   about 10 to 30 ms for 1 MB, and 80 to 120 ms for 10 MB.
@@ -116,6 +116,26 @@ stores of its own another database, with `loadMHKV({ storage: 'worker' })`.
 Browsers may delete the data of a site when space is short. Ask them not to with
 [`navigator.storage.persist()`](https://developer.mozilla.org/en-US/docs/Web/API/StorageManager/persist).
 What is stored in a private window is gone once it is closed.
+
+## Backups
+
+A backup goes to another directory, which is in the same database as the stores. It is saved as any
+write is, all of it or none, so await `flush()` before relying on it:
+
+```ts
+storage.backUp('/mmkv-backup');
+await flush();
+migrate(storage);
+
+storage.restore('/mmkv-backup');  // If the migration went wrong
+```
+
+- **A backup is gone when the data of the site is.** It is for undoing a change, and not a copy to keep
+  elsewhere.
+- **It counts as a store does**, in the space that the site uses, and in what each load reads into memory.
+  Remove one that is no longer needed with `directory('/mmkv-backup').removeAllStores()`.
+- **Replacing a backup writes over it.** If the package fails half way through, for example because the
+  tab is out of memory, the old backup can be lost. The store itself is not touched.
 
 ## Options
 
@@ -158,13 +178,11 @@ The concepts are those of [`BINDINGS.md`](../../../BINDINGS.md).
 | Exclusive lock | As in the other packages. Only one thread has the store, so it is never waited for |
 | Changes and subscriptions | As in the other packages. Listeners run before the write returns, and no change is external |
 | Directories and maintenance | As in the other packages, with `await flush()` in place of `sync()` |
-| Backup | Backups can be restored, but not made yet. See below |
+| Backup | As in the other packages, to a directory of the same database. See [backups](#backups) |
 | Logging and integrity failures | `log` and `subscribeToIntegrityFailures`. Without a handler, messages go to the console |
 
 ### What is missing
 
-- **Backing up** throws `backup-failed`, or `stores-not-backed-up` for a whole directory. A backup is put
-  together by renaming files, which the file system here does not do yet.
 - **`Mode.MULTI_PROCESS`** throws `invalid-argument`, as WebAssembly has no file locks. `externalChanges`
   has nothing to do.
 - **Other threads** cannot use a store. A store that is needed on several belongs in a worker, with
