@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Flow;
 import java.util.concurrent.ForkJoinPool;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -33,7 +34,7 @@ abstract class StorePublisher<T> implements Flow.Subscription {
         var next = Optional.of(pending.take());
         return () -> next;
       }
-    }.start(store);
+    }.start(store, store::subscribe);
   }
 
   static <R> Flow.Publisher<R> values(
@@ -42,6 +43,9 @@ abstract class StorePublisher<T> implements Flow.Subscription {
     var watched = List.copyOf(keys);
     if (watched.isEmpty()) throw new IllegalArgumentException("Provide at least one key");
     Objects.requireNonNull(read);
+    // One key is left to the library to filter, which then only calls back when it may have changed.
+    Function<Consumer<ChangeBatch>, Subscription> subscribe = watched.size() == 1
+      ? listener -> store.subscribe(watched.get(0), listener) : store::subscribe;
     return subscriber -> new StorePublisher<R>(subscriber) {
       private boolean dirty = true;
 
@@ -54,7 +58,7 @@ abstract class StorePublisher<T> implements Flow.Subscription {
         dirty = false;
         return () -> store.tryWithExclusiveLock(read);
       }
-    }.start(store);
+    }.start(store, subscribe);
   }
 
   // These methods run under the monitor. Invoke the returned reader outside it.
@@ -62,8 +66,8 @@ abstract class StorePublisher<T> implements Flow.Subscription {
   abstract boolean hasNext();
   abstract Supplier<Optional<T>> take();
 
-  final void start(MMKVStore store) {
-    var registration = store.subscribe(this::changed);
+  final void start(MMKVStore store, Function<Consumer<ChangeBatch>, Subscription> subscribe) {
+    var registration = subscribe.apply(this::changed);
     boolean alreadyClosed = store.isClosed();
     synchronized (this) {
       listener = registration;
