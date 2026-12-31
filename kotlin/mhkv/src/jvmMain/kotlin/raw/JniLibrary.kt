@@ -10,8 +10,8 @@ internal actual val raw: RawLibrary = JniLibrary.checkingVersion()
 // Adapt the common Kotlin callbacks to their Java counterparts.
 @Suppress("FunctionName")
 internal object JniLibrary : MHKVNativeLibrary(), RawLibrary {
-  override fun mhkv_store_with_exclusive_lock(store: Long, body: LockedCallback) =
-    this.mhkv_store_with_exclusive_lock(store, Runnable(body::run))
+  override fun mhkv_store_with_exclusive_lock(store: Long, body: () -> Unit) =
+    this.mhkv_store_with_exclusive_lock(store, Runnable(body))
 
   override fun mhkv_store_subscribe(store: Long, onChange: ChangeCallback): Long =
     this.mhkv_store_subscribe(store, JniChangeCallback(onChange::onChange))
@@ -28,6 +28,7 @@ internal object JniLibrary : MHKVNativeLibrary(), RawLibrary {
   override fun mhkv_log_set_handler(handler: LogCallback?) =
     this.mhkv_log_set_handler(handler?.let { JniLogCallback(it::onMessage) })
 
-  override fun mhkv_subscribe_to_integrity_failures(onFailure: IntegrityFailureCallback): Long =
-    this.mhkv_subscribe_to_integrity_failures(ObjIntConsumer(onFailure::onFailure))
+  override fun mhkv_subscribe_to_integrity_failures(
+    onFailure: (id: ByteArray, kind: Int) -> Unit
+  ): Long = this.mhkv_subscribe_to_integrity_failures(ObjIntConsumer(onFailure))
 }

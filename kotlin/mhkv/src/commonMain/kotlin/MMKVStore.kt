@@ -1,8 +1,6 @@
 package io.github.mhayes853.mhkv
 
 import io.github.mhayes853.mhkv.raw.ChangeCallback
-import io.github.mhayes853.mhkv.raw.IntegrityFailureCallback
-import io.github.mhayes853.mhkv.raw.LockedCallback
 import io.github.mhayes853.mhkv.raw.MHKV_ENCRYPTION_NONE
 import io.github.mhayes853.mhkv.raw.raw
 import io.github.mhayes853.mhkv.raw.readBytes
@@ -295,7 +293,7 @@ public class MMKVStore private constructor(
     // a virtual thread where it is.
     var result: Result<R>? = null
     this.withHandle {
-      raw.mhkv_store_with_exclusive_lock(it, LockedCallback { result = runCatching { block(this) } })
+      raw.mhkv_store_with_exclusive_lock(it) { result = runCatching { block(this) } }
     }
     return checkNotNull(result) { "The library did not run the block." }.getOrThrow()
   }
@@ -528,12 +526,12 @@ public class MMKVStore private constructor(
      * It runs on the thread that was loading the file, while the library holds the store's lock. It
      * must not read or write a store.
      */
-    public fun subscribeToIntegrityFailures(onFailure: (IntegrityFailure) -> Unit): Subscription {
-      val callback = IntegrityFailureCallback { id, kind ->
-        reportingUncaught { onFailure(IntegrityFailure(id.decodeToString(), failureKindOf(kind))) }
-      }
-      return Subscription(raw.mhkv_subscribe_to_integrity_failures(callback))
-    }
+    public fun subscribeToIntegrityFailures(onFailure: (IntegrityFailure) -> Unit): Subscription =
+      Subscription(
+        raw.mhkv_subscribe_to_integrity_failures { id, kind ->
+          reportingUncaught { onFailure(IntegrityFailure(id.decodeToString(), failureKindOf(kind))) }
+        }
+      )
 
     private fun failureKindOf(code: Int): IntegrityFailure.Kind =
       IntegrityFailure.Kind.entries.find { it.code == code } ?: IntegrityFailure.Kind.Checksum
