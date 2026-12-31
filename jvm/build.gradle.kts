@@ -54,6 +54,18 @@ subprojects {
     options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
   }
 
+  tasks.withType<Test>().configureEach {
+    systemProperty("mhkv.header", storeHeader.path)
+    inputs.file(storeHeader)
+  }
+
+  // The files that the interop tests share with Swift's are not inputs that Gradle knows of. The
+  // tests of Kotlin/Native are not a `Test`.
+  tasks.withType<AbstractTestTask>().configureEach {
+    val interopDirectory = providers.environmentVariable("MHKV_INTEROP_DIRECTORY")
+    outputs.upToDateWhen { !interopDirectory.isPresent }
+  }
+
   // `-PtestJava=11` runs the tests on another version of Java than the one that builds.
   providers.gradleProperty("testJava").orNull?.let { version ->
     tasks.withType<Test>().configureEach {
