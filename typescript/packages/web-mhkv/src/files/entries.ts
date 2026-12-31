@@ -1,3 +1,6 @@
+/** What WASI calls the types of what can be open. */
+export const FileType = { CHARACTER_DEVICE: 2, DIRECTORY: 3, REGULAR_FILE: 4 } as const;
+
 let lastInode = 0n;
 
 abstract class Inode {
@@ -6,11 +9,13 @@ abstract class Inode {
 }
 
 export class Directory extends Inode {
+  readonly type = FileType.DIRECTORY;
   readonly size = 0;
 }
 
 /** The contents of a file, which can be used where it is open after it was removed. */
 export class MemoryFile extends Inode {
+  readonly type = FileType.REGULAR_FILE;
   readonly #willChange: (at: number, length: number) => void;
   #size: number;
   // Has room to spare, so that a file that grows a little at a time is not copied each time.
