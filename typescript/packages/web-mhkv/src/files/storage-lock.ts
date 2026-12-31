@@ -13,7 +13,7 @@ export class StorageInUseError extends Error {
 }
 
 /** How long a page that was just reloaded can take to let go of what it had. */
-export const RELOAD_TIMEOUT = 2000;
+const RELOAD_TIMEOUT = 2000;
 
 /**
  * Takes the lock that says who has a storage's files open, and returns what gives it up. The browser

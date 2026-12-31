@@ -43,9 +43,8 @@ export class SavedFiles {
   }
 
   /** Has the drive write out everything that was written so far. */
-  async flush(): Promise<void> {
-    if (this.#closing) return this.#closing;
-    await this.#save('strict');
+  flush(): Promise<void> {
+    return this.#closing ?? this.#save('strict');
   }
 
   /** Lets go of the files, after saving them, so that another page or worker can open them. */
@@ -61,7 +60,7 @@ export class SavedFiles {
   }
 
   #noteChange(path: string, at: number, length: number): void {
-    if (this.#closing) throw new FileError(Errno.IO, 'The storage is closed');
+    if (this.#closing) throw new FileError(Errno.IO);
     this.#saveSoon();
     const blocks = this.#changed.get(path) ?? new Set();
     this.#changed.set(path, blocks);

@@ -2,7 +2,7 @@
 // those of https://github.com/WebAssembly/WASI/blob/main/legacy/preview1/docs.md.
 
 import { Directory, type Entry, MemoryFile } from '../files/entries.js';
-import { Errno, errnoOf, FileError } from '../files/file-error.js';
+import { Errno, FileError } from '../files/file-error.js';
 import type { FileSystem } from '../files/file-system.js';
 import { Descriptors, OpenDirectory, Output, ROOT, ROOT_PATH } from './descriptors.js';
 import type { Memory } from './memory.js';
@@ -207,7 +207,7 @@ function reportingErrno(call: Call): (...parameters: never[]) => Errno {
       call(...parameters);
       return Errno.SUCCESS;
     } catch (error) {
-      return errnoOf(error);
+      return error instanceof FileError ? error.errno : Errno.IO;
     }
   };
 }

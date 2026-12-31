@@ -16,14 +16,8 @@ export type Errno = (typeof Errno)[keyof typeof Errno];
 export class FileError extends Error {
   readonly errno: Errno;
 
-  constructor(errno: Errno, message = `File error ${errno}`) {
-    super(message);
-    this.name = 'FileError';
+  constructor(errno: Errno) {
+    super(`File error ${errno}`);
     this.errno = errno;
   }
-}
-
-/** The number of any error thrown while working on a file. */
-export function errnoOf(error: unknown): Errno {
-  return error instanceof FileError ? error.errno : Errno.IO;
 }
