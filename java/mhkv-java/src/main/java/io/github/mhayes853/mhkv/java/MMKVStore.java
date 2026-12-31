@@ -15,6 +15,9 @@ import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.LongFunction;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.function.LongConsumer;
 
 /**
@@ -321,4 +324,75 @@ public final class MMKVStore implements AutoCloseable {
 
   public boolean contains(StoreKey<?> key) { return contains(key.name()); }
   public boolean remove(StoreKey<?> key) { return remove(key.name()); }
+
+  /**
+   * Runs the block synchronously, batching changes until the outermost lock returns.
+   * As in Swift, an unavailable store still runs the block but rejects its operations.
+   */
+  public <R> R withExclusiveLock(Function<MMKVStore, R> block) {
+    // Keep the native frame on the stack for the whole block, including on virtual threads.
+    // Deliver exceptions only after returning from C.
+    class Body implements Runnable {
+      R result;
+      Throwable failure;
+      boolean ran;
+
+      @Override public void run() {
+        ran = true;
+        try {
+          result = block.apply(MMKVStore.this);
+        } catch (Throwable error) {
+          failure = error;
+        }
+      }
+    }
+    var body = new Body();
+    perform(h -> LIB.mhkv_store_with_exclusive_lock(h, body));
+    if (!body.ran) throw new IllegalStateException("Missing lock callback");
+    if (body.failure instanceof RuntimeException exception) throw exception;
+    if (body.failure instanceof Error error) throw error;
+    if (body.failure != null) throw new IllegalStateException(body.failure);
+    return body.result;
+  }
+
+  public void runWithExclusiveLock(Consumer<MMKVStore> block) {
+    withExclusiveLock(s -> { block.accept(s); return null; });
+  }
+
+  /** Skips the block when access is unavailable. The block must return a non-null result. */
+  public <R> Optional<R> tryWithExclusiveLock(Function<MMKVStore, R> block) {
+    return withExclusiveLock(store -> {
+      // A recursive acquisition distinguishes an unavailable store from a successful lock.
+      if (!access(LIB::mhkv_store_lock_exclusive)) return Optional.empty();
+      try {
+        return Optional.of(block.apply(store));
+      } finally {
+        if (!access(LIB::mhkv_store_unlock_exclusive)) {
+          throw new IllegalStateException("Exclusive lock released on a different thread");
+        }
+      }
+    });
+  }
+
+  /** Reads and replaces a value under one lock, using the store's default expiry. */
+  public <T> boolean update(DefaultedKey<T> key, UnaryOperator<T> transform) {
+    return update(key, Expiry.DEFAULT, transform);
+  }
+
+  public <T> boolean update(DefaultedKey<T> key, Expiry expiry, UnaryOperator<T> transform) {
+    return tryWithExclusiveLock(s -> s.set(key, transform.apply(s.get(key)), expiry)).orElse(false);
+  }
+
+  /** Returning an empty optional removes the key. */
+  public <T> boolean update(Key<T> key, UnaryOperator<Optional<T>> transform) {
+    return update(key, Expiry.DEFAULT, transform);
+  }
+
+  public <T> boolean update(Key<T> key, Expiry expiry, UnaryOperator<Optional<T>> transform) {
+    return tryWithExclusiveLock(s -> {
+      var next = transform.apply(s.get(key));
+      if (next.isEmpty()) return !s.contains(key) || s.remove(key);
+      return s.set(key, next.get(), expiry);
+    }).orElse(false);
+  }
 }
