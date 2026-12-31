@@ -12,14 +12,17 @@ allprojects {
 }
 
 // Every binding ships the libraries that this script builds.
-tasks.register<Exec>("buildStore") {
-  description = "Builds the store as a shared and as a static library."
+fun registerStore(name: String, library: String, vararg options: String) = tasks.register<Exec>(name) {
   val script = repository.resolve("Scripts/build-c-library.sh")
-  val directory = file(layout.buildDirectory.dir("store"))
   inputs.files(script, repository.resolve("Package.swift"), repository.resolve("swift/Sources"))
-  outputs.dir(directory)
-  val build = "'$script' --output '$directory'"
-  commandLine("sh", "-ec", "$build; $build --static")
+  outputs.file(storeDirectory.resolve(library))
+  commandLine(listOf(script.path, "--output", storeDirectory.path) + options)
+}
+
+val buildSharedStore = registerStore("buildSharedStore", System.mapLibraryName("mhkv"))
+registerStore("buildStaticStore", "libmhkv.a", "--static").configure {
+  // Both build in the same directory of SwiftPM's.
+  mustRunAfter(buildSharedStore)
 }
 
 // What every module has in common.

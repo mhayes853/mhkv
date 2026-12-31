@@ -13,7 +13,7 @@ val buildJniLibrary = tasks.register<Exec>("buildJniLibrary") {
     "-I$javaHome/include/darwin", "-mmacosx-version-min=13.0",
     "-Wl,-rpath,@loader_path", "-Wl,-install_name,@rpath/libmhkv_jni.dylib"
   ) else listOf("-I$javaHome/include/linux", "-Wl,-rpath,\$ORIGIN", "-Wl,--no-undefined")
-  inputs.files(source, storeHeader, store)
+  inputs.files(source, storeHeader, sharedStore)
   outputs.file(jniLibrary)
   commandLine(
     listOf(
@@ -27,7 +27,7 @@ val buildJniLibrary = tasks.register<Exec>("buildJniLibrary") {
 tasks.processResources {
   into("io/github/mhayes853/mhkv/native/${Host.platform}") {
     from(buildJniLibrary)
-    from(store) { include(System.mapLibraryName("mhkv")) }
+    from(sharedStore)
   }
 }
 

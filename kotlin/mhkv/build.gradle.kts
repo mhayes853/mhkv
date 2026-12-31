@@ -41,7 +41,7 @@ kotlin.targets.withType<KotlinNativeTarget>().all {
     includeDirs(storeHeader.parentFile)
     // Cinterop does not track what a definition names.
     tasks.named(interopProcessingTaskName) {
-      inputs.files(store)
+      inputs.files(staticStore)
       if (!Host.isMac) inputs.files(buildCompatibility)
     }
   }

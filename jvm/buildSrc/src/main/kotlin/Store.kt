@@ -16,15 +16,19 @@ private val Project.prebuiltStore: String?
 /**
  * The directory that holds the store as a shared and as a static library.
  *
- * The task `buildStore` puts them there. Setting `MHKV_LIB_DIR` to a directory that holds both builds
- * without Swift.
+ * Setting `MHKV_LIB_DIR` to a directory that holds both builds without Swift.
  */
 val Project.storeDirectory: File
   get() = this.rootProject.file(this.prebuiltStore ?: this.rootProject.layout.buildDirectory.dir("store"))
 
-/** [storeDirectory], as an input of the tasks that need what is in it. */
-val Project.store: FileCollection
-  get() {
-    val files = this.files(this.storeDirectory)
-    return if (this.prebuiltStore == null) files.builtBy(":buildStore") else files
-  }
+/** The shared library, which the JVM loads. */
+val Project.sharedStore: FileCollection
+  get() = this.storeLibrary(System.mapLibraryName("mhkv"), ":buildSharedStore")
+
+/** The static library, which Kotlin/Native links. */
+val Project.staticStore: FileCollection get() = this.storeLibrary("libmhkv.a", ":buildStaticStore")
+
+private fun Project.storeLibrary(name: String, task: String): FileCollection {
+  val library = this.files(this.storeDirectory.resolve(name))
+  return if (this.prebuiltStore == null) library.builtBy(task) else library
+}
