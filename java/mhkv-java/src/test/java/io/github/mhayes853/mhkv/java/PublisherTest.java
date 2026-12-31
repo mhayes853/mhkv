@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Flow;
@@ -61,18 +62,16 @@ class PublisherTest {
 
   @Test void eachBufferingPolicyKeepsItsOwnOrder() throws Exception {
     try (var store = MMKVStore.openTemporary()) {
-      for (var policy : List.of(BufferingPolicy.unlimited(), BufferingPolicy.bufferingNewest(2),
-                                 BufferingPolicy.bufferingOldest(2))) {
+      var expected = Map.of(
+        BufferingPolicy.unlimited(), List.of("a", "b", "c"),
+        BufferingPolicy.bufferingNewest(2), List.of("b", "c"),
+        BufferingPolicy.bufferingOldest(2), List.of("a", "b"));
+      for (var policy : expected.keySet()) {
         var probe = new Probe<ChangeBatch>();
         store.changes(policy).subscribe(probe);
         for (String key : List.of("a", "b", "c")) store.set(key, 1);
         probe.subscription.request(Long.MAX_VALUE);
-        var expected = switch (policy.kind) {
-          case NEWEST -> List.of("b", "c");
-          case OLDEST -> List.of("a", "b");
-          default -> List.of("a", "b", "c");
-        };
-        for (String key : expected) assertEquals(Set.of(key), ((ChangeBatch) probe.next()).keys());
+        for (String key : expected.get(policy)) assertEquals(Set.of(key), ((ChangeBatch) probe.next()).keys());
         probe.subscription.cancel();
       }
     }
