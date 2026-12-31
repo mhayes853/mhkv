@@ -45,13 +45,24 @@ subprojects {
     }
   }
 
+  val javaBinding = name.startsWith("mhkv-java")
+  plugins.withId("java-library") {
+    configure<JavaPluginExtension> { withSourcesJar() }
+    configure<TestingExtension> {
+      suites.named<JvmTestSuite>("test") { useJUnitJupiter(rootProject.libs.versions.junit) }
+    }
+    configure<PublishingExtension> {
+      publications.create<MavenPublication>("maven") { from(components["java"]) }
+    }
+  }
+
   tasks.withType<JavaCompile>().configureEach {
-    options.release.set(11)
+    options.release.set(if (javaBinding) 17 else 11)
     options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
   }
 
   // `-PtestJava=11` runs the tests on another version of Java than the one that builds.
-  providers.gradleProperty("testJava").orNull?.let { version ->
+  if (!javaBinding) providers.gradleProperty("testJava").orNull?.let { version ->
     tasks.withType<Test>().configureEach {
       val toolchains = project.the<JavaToolchainService>()
       javaLauncher = toolchains.launcherFor { languageVersion = JavaLanguageVersion.of(version) }
