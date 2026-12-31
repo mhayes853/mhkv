@@ -1,4 +1,4 @@
-// Implements `MhkvLibrary` with the functions of `mhkv.h`. That class says how the types of the
+// Implements `MHKVNativeLibrary` with the functions of `mhkv.h`. That class says how the types of the
 // header become types of the JVM.
 //
 // Every function here is the one of the header without its `mhkv_`, and does three things: it
@@ -905,7 +905,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *loading_vm, void *reserved) {
     method_of(env, "java/util/function/ObjIntConsumer", "accept", "(Ljava/lang/Object;I)V");
   if (receive_integrity_failure == NULL) return JNI_ERR;
 
-  jclass library = (*env)->FindClass(env, RAW_PACKAGE "MhkvLibrary");
+  jclass library = (*env)->FindClass(env, RAW_PACKAGE "MHKVNativeLibrary");
   if (library == NULL) return JNI_ERR;
   if ((*env)->RegisterNatives(env, library, methods, sizeof methods / sizeof methods[0]) != 0) {
     return JNI_ERR;

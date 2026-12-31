@@ -20,8 +20,8 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /** What a binding relies on. The tests of the Kotlin binding cover what each function does. */
-class MhkvLibraryTest {
-  private final MhkvLibrary library = new MhkvLibrary();
+class MHKVNativeLibraryTest {
+  private final MHKVNativeLibrary library = new MHKVNativeLibrary();
 
   @Test
   void hasEveryFunctionOfTheHeader() throws IOException {
@@ -30,7 +30,7 @@ class MhkvLibraryTest {
       .compile("^(?!typedef)\\w.*?\\b(mhkv_\\w+)\\(", Pattern.MULTILINE)
       .matcher(header).results().map(match -> match.group(1))
       .collect(Collectors.toCollection(TreeSet::new));
-    TreeSet<String> wrapped = Arrays.stream(MhkvLibrary.class.getDeclaredMethods())
+    TreeSet<String> wrapped = Arrays.stream(MHKVNativeLibrary.class.getDeclaredMethods())
       .filter(method -> Modifier.isNative(method.getModifiers())).map(Method::getName)
       .collect(Collectors.toCollection(TreeSet::new));
 

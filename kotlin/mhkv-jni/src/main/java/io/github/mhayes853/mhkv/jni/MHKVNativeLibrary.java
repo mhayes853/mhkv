@@ -24,7 +24,7 @@ import java.util.function.ObjIntConsumer;
  * <p>The functions belong to an object, so that a binding can extend this to implement an interface
  * of its own. The object has no state.
  */
-public class MhkvLibrary {
+public class MHKVNativeLibrary {
   static {
     NativeLibraries.load();
   }
