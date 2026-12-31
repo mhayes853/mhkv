@@ -34,7 +34,7 @@ Nothing is published yet. Build the library from a checkout of this repository, 
 repository of your own machine:
 
 ```sh
-cd kotlin
+cd jvm
 ./gradlew publishToMavenLocal
 ```
 
@@ -382,7 +382,7 @@ of a store's file, and listing the stores in a directory.
 ## Developing
 
 ```sh
-cd kotlin
+cd jvm
 ./gradlew check
 ```
 
@@ -395,9 +395,9 @@ on each of them.
 | `mhkv/src/commonMain/kotlin` | The API, which only uses the raw layer |
 | `mhkv/src/jvmMain` | The raw layer over `mhkv-jni` |
 | `mhkv/src/nativeMain` | The raw layer over cinterop |
-| `mhkv-jni` | The functions of `mhkv.h` in Java, over JNI |
+| `../jvm/mhkv-jni` | The functions of `mhkv.h` in Java, over JNI |
 | `mhkv-coroutines`, `mhkv-serialization` | The optional modules |
-| `buildSrc` | What the builds of the modules share, such as building the store |
+| `../jvm/buildSrc` | What the builds of the modules share, such as building the store |
 
 `mhkv-jni` holds nothing of Kotlin's, so that a binding for Java can be written against it too. It is
 published because `mhkv` needs it on the JVM, and is not meant to be used directly.

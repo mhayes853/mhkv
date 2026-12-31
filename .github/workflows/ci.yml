@@ -193,7 +193,7 @@ jobs:
 
       # Publishing also compiles what the targets share, which testing does not.
       - name: Test, share stores with Swift, and publish to the local Maven repository
-        working-directory: kotlin
+        working-directory: jvm
         run: |
           ../Scripts/test-binding-interop.sh written-by-kotlin-jvm,written-by-kotlin-native \
             ./gradlew check publishToMavenLocal --continue
@@ -202,7 +202,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: kotlin-store-linux
-          path: kotlin/build/store
+          path: jvm/build/store
           if-no-files-found: error
 
   # The same library on a machine that has never had Swift on it, which is what a user has, and on
@@ -236,7 +236,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Test
-        working-directory: kotlin
+        working-directory: jvm
         run: MHKV_LIB_DIR="$GITHUB_WORKSPACE/store" ./gradlew check --continue -PtestJava=11
 
   kotlin-macos:
@@ -258,7 +258,7 @@ jobs:
 
       # Publishing also compiles what the targets share, which testing does not.
       - name: Test, share stores with Swift, and publish to the local Maven repository
-        working-directory: kotlin
+        working-directory: jvm
         run: |
           ../Scripts/test-binding-interop.sh written-by-kotlin-jvm,written-by-kotlin-native \
             ./gradlew check publishToMavenLocal --continue
