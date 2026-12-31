@@ -275,15 +275,6 @@ static void configuration_directory(
   store_long(env, out_length, (jlong)length);
 }
 
-static void configuration_set_mode(JNIEnv *env, jobject self, jlong configuration, jint mode) {
-  mhkv_configuration_set_mode(HANDLE(mhkv_configuration, configuration), mode);
-}
-
-static void configuration_set_read_only(
-  JNIEnv *env, jobject self, jlong configuration, jboolean read_only) {
-  mhkv_configuration_set_read_only(HANDLE(mhkv_configuration, configuration), read_only);
-}
-
 static void configuration_set_encryption(
   JNIEnv *env, jobject self, jlong configuration, jint encryption, jbyteArray key) {
   INPUT(key_input, key, return);
@@ -291,52 +282,36 @@ static void configuration_set_encryption(
     HANDLE(mhkv_configuration, configuration), encryption, key_input.bytes, key_input.count);
 }
 
-static void configuration_set_expected_capacity(
-  JNIEnv *env, jobject self, jlong configuration, jlong bytes) {
-  mhkv_configuration_set_expected_capacity(
-    HANDLE(mhkv_configuration, configuration), (size_t)bytes);
-}
+// Defines `configuration_set_<name>`, for an option that is one value.
+#define OPTION(name, java_type) \
+  static void configuration_set_##name( \
+    JNIEnv *env, jobject self, jlong configuration, java_type value) { \
+    mhkv_configuration_set_##name(HANDLE(mhkv_configuration, configuration), value); \
+  }
 
-static void configuration_set_opportunistic_compaction(
-  JNIEnv *env, jobject self, jlong configuration, jdouble idle_seconds) {
-  mhkv_configuration_set_opportunistic_compaction(
-    HANDLE(mhkv_configuration, configuration), idle_seconds);
-}
-
-static void configuration_set_recovery(
-  JNIEnv *env, jobject self, jlong configuration, jint recovery) {
-  mhkv_configuration_set_recovery(HANDLE(mhkv_configuration, configuration), recovery);
-}
-
-static void configuration_set_file_protection(
-  JNIEnv *env, jobject self, jlong configuration, jint protection) {
-  mhkv_configuration_set_file_protection(HANDLE(mhkv_configuration, configuration), protection);
-}
-
-static void configuration_set_compare_before_set(
-  JNIEnv *env, jobject self, jlong configuration, jboolean enabled) {
-  mhkv_configuration_set_compare_before_set(HANDLE(mhkv_configuration, configuration), enabled);
-}
-
-static void configuration_set_item_size_limit(
-  JNIEnv *env, jobject self, jlong configuration, jlong bytes) {
-  mhkv_configuration_set_item_size_limit(
-    HANDLE(mhkv_configuration, configuration), (size_t)bytes);
-}
-
-static void configuration_set_default_expiry(
-  JNIEnv *env, jobject self, jlong configuration, jlong expiry) {
-  mhkv_configuration_set_default_expiry(
-    HANDLE(mhkv_configuration, configuration), (mhkv_expiry)expiry);
-}
-
-static void configuration_set_external_changes(
-  JNIEnv *env, jobject self, jlong configuration, jlong external_changes) {
-  mhkv_configuration_set_external_changes(
-    HANDLE(mhkv_configuration, configuration), (mhkv_external_changes)external_changes);
-}
+OPTION(mode, jint)
+OPTION(read_only, jboolean)
+OPTION(expected_capacity, jlong)
+OPTION(opportunistic_compaction, jdouble)
+OPTION(recovery, jint)
+OPTION(file_protection, jint)
+OPTION(compare_before_set, jboolean)
+OPTION(item_size_limit, jlong)
+OPTION(default_expiry, jlong)
+OPTION(external_changes, jlong)
 
 // Stores
+
+// Define `store_<name>`, for a function that is given nothing but the store.
+#define STORE_VALUE(name, java_type) \
+  static java_type store_##name(JNIEnv *env, jobject self, jlong store) { \
+    return (java_type)mhkv_store_##name(HANDLE(mhkv_store, store)); \
+  }
+
+#define STORE_ACTION(name) \
+  static void store_##name(JNIEnv *env, jobject self, jlong store) { \
+    mhkv_store_##name(HANDLE(mhkv_store, store)); \
+  }
 
 static jint store_open(JNIEnv *env, jobject self, jlong configuration, jlongArray out_store) {
   mhkv_store *store = NULL;
@@ -345,9 +320,7 @@ static jint store_open(JNIEnv *env, jobject self, jlong configuration, jlongArra
   return status;
 }
 
-static void store_destroy(JNIEnv *env, jobject self, jlong store) {
-  mhkv_store_destroy(HANDLE(mhkv_store, store));
-}
+STORE_ACTION(destroy)
 
 // Values of a fixed size
 
@@ -469,9 +442,7 @@ static jboolean store_contains(JNIEnv *env, jobject self, jlong store, jbyteArra
   return mhkv_store_contains(HANDLE(mhkv_store, store), key_input.bytes);
 }
 
-static jlong store_count(JNIEnv *env, jobject self, jlong store) {
-  return (jlong)mhkv_store_count(HANDLE(mhkv_store, store));
-}
+STORE_VALUE(count, jlong)
 
 static void store_keys(
   JNIEnv *env, jobject self, jlong store, jbyteArray buffer, jlongArray out_size,
@@ -535,13 +506,8 @@ static void store_with_exclusive_lock(JNIEnv *env, jobject self, jlong store, jo
   mhkv_store_with_exclusive_lock(HANDLE(mhkv_store, store), body, run_body);
 }
 
-static jboolean store_lock_exclusive(JNIEnv *env, jobject self, jlong store) {
-  return mhkv_store_lock_exclusive(HANDLE(mhkv_store, store));
-}
-
-static jboolean store_unlock_exclusive(JNIEnv *env, jobject self, jlong store) {
-  return mhkv_store_unlock_exclusive(HANDLE(mhkv_store, store));
-}
+STORE_VALUE(lock_exclusive, jboolean)
+STORE_VALUE(unlock_exclusive, jboolean)
 
 // Changes
 
@@ -589,63 +555,28 @@ static jlong store_subscribe_under(
     release_context);
 }
 
-static void store_check_for_external_changes(JNIEnv *env, jobject self, jlong store) {
-  mhkv_store_check_for_external_changes(HANDLE(mhkv_store, store));
-}
+STORE_ACTION(check_for_external_changes)
 
 // Suspension
 
-static jboolean store_is_suspended(JNIEnv *env, jobject self, jlong store) {
-  return mhkv_store_is_suspended(HANDLE(mhkv_store, store));
-}
-
-static void store_suspend(JNIEnv *env, jobject self, jlong store) {
-  mhkv_store_suspend(HANDLE(mhkv_store, store));
-}
-
-static void store_resume(JNIEnv *env, jobject self, jlong store) {
-  mhkv_store_resume(HANDLE(mhkv_store, store));
-}
+STORE_VALUE(is_suspended, jboolean)
+STORE_ACTION(suspend)
+STORE_ACTION(resume)
 
 // Closing
 
-static jboolean store_is_closed(JNIEnv *env, jobject self, jlong store) {
-  return mhkv_store_is_closed(HANDLE(mhkv_store, store));
-}
-
-static void store_close(JNIEnv *env, jobject self, jlong store) {
-  mhkv_store_close(HANDLE(mhkv_store, store));
-}
+STORE_VALUE(is_closed, jboolean)
+STORE_ACTION(close)
 
 // Maintenance
 
-static jlong store_byte_size(JNIEnv *env, jobject self, jlong store) {
-  return (jlong)mhkv_store_byte_size(HANDLE(mhkv_store, store));
-}
-
-static jlong store_used_byte_size(JNIEnv *env, jobject self, jlong store) {
-  return (jlong)mhkv_store_used_byte_size(HANDLE(mhkv_store, store));
-}
-
-static void store_trim(JNIEnv *env, jobject self, jlong store) {
-  mhkv_store_trim(HANDLE(mhkv_store, store));
-}
-
-static void store_release_memory(JNIEnv *env, jobject self, jlong store) {
-  mhkv_store_release_memory(HANDLE(mhkv_store, store));
-}
-
-static jint store_sync(JNIEnv *env, jobject self, jlong store) {
-  return mhkv_store_sync(HANDLE(mhkv_store, store));
-}
-
-static jboolean store_is_expiry_enabled(JNIEnv *env, jobject self, jlong store) {
-  return mhkv_store_is_expiry_enabled(HANDLE(mhkv_store, store));
-}
-
-static jint store_disable_expiry(JNIEnv *env, jobject self, jlong store) {
-  return mhkv_store_disable_expiry(HANDLE(mhkv_store, store));
-}
+STORE_VALUE(byte_size, jlong)
+STORE_VALUE(used_byte_size, jlong)
+STORE_ACTION(trim)
+STORE_ACTION(release_memory)
+STORE_VALUE(sync, jint)
+STORE_VALUE(is_expiry_enabled, jboolean)
+STORE_VALUE(disable_expiry, jint)
 
 static jint store_rekey(JNIEnv *env, jobject self, jlong store, jint encryption, jbyteArray key) {
   INPUT(key_input, key, return 0);
@@ -704,53 +635,34 @@ static jint directory_remove_all_stores(
   return status;
 }
 
-static jint directory_back_up_store(
-  JNIEnv *env, jobject self, jbyteArray directory, jbyteArray id, jbyteArray backup,
-  jbooleanArray out_backed_up) {
-  INPUT(directory_input, directory, return 0);
-  INPUT(id_input, id, return 0);
-  INPUT(backup_input, backup, return 0);
-  bool backed_up = false;
-  mhkv_status status = mhkv_directory_back_up_store(
-    directory_input.bytes, id_input.bytes, backup_input.bytes, &backed_up);
-  store_boolean(env, out_backed_up, backed_up);
-  return status;
-}
+// Defines `directory_<name>_store` and `directory_<name>_all_stores`.
+#define DIRECTORY_COPY(name) \
+  static jint directory_##name##_store( \
+    JNIEnv *env, jobject self, jbyteArray directory, jbyteArray id, jbyteArray backup, \
+    jbooleanArray out_copied) { \
+    INPUT(directory_input, directory, return 0); \
+    INPUT(id_input, id, return 0); \
+    INPUT(backup_input, backup, return 0); \
+    bool copied = false; \
+    mhkv_status status = mhkv_directory_##name##_store( \
+      directory_input.bytes, id_input.bytes, backup_input.bytes, &copied); \
+    store_boolean(env, out_copied, copied); \
+    return status; \
+  } \
+  \
+  static jint directory_##name##_all_stores( \
+    JNIEnv *env, jobject self, jbyteArray directory, jbyteArray backup, jlongArray out_count) { \
+    INPUT(directory_input, directory, return 0); \
+    INPUT(backup_input, backup, return 0); \
+    size_t count = 0; \
+    mhkv_status status = mhkv_directory_##name##_all_stores( \
+      directory_input.bytes, backup_input.bytes, &count); \
+    store_long(env, out_count, (jlong)count); \
+    return status; \
+  }
 
-static jint directory_back_up_all_stores(
-  JNIEnv *env, jobject self, jbyteArray directory, jbyteArray backup, jlongArray out_count) {
-  INPUT(directory_input, directory, return 0);
-  INPUT(backup_input, backup, return 0);
-  size_t count = 0;
-  mhkv_status status = mhkv_directory_back_up_all_stores(
-    directory_input.bytes, backup_input.bytes, &count);
-  store_long(env, out_count, (jlong)count);
-  return status;
-}
-
-static jint directory_restore_store(
-  JNIEnv *env, jobject self, jbyteArray directory, jbyteArray id, jbyteArray backup,
-  jbooleanArray out_restored) {
-  INPUT(directory_input, directory, return 0);
-  INPUT(id_input, id, return 0);
-  INPUT(backup_input, backup, return 0);
-  bool restored = false;
-  mhkv_status status = mhkv_directory_restore_store(
-    directory_input.bytes, id_input.bytes, backup_input.bytes, &restored);
-  store_boolean(env, out_restored, restored);
-  return status;
-}
-
-static jint directory_restore_all_stores(
-  JNIEnv *env, jobject self, jbyteArray directory, jbyteArray backup, jlongArray out_count) {
-  INPUT(directory_input, directory, return 0);
-  INPUT(backup_input, backup, return 0);
-  size_t count = 0;
-  mhkv_status status = mhkv_directory_restore_all_stores(
-    directory_input.bytes, backup_input.bytes, &count);
-  store_long(env, out_count, (jlong)count);
-  return status;
-}
+DIRECTORY_COPY(back_up)
+DIRECTORY_COPY(restore)
 
 // Logging
 
