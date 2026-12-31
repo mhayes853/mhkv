@@ -2,16 +2,15 @@ const encoder = new TextEncoder();
 // A string that starts with U+FEFF keeps it.
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 
-/** The memory of a module, whose views stop working each time it grows. */
+/** The memory of a module, whose views stop working each time it grows. It is empty until `attach`. */
 export class Memory {
-  readonly #memory: WebAssembly.Memory;
-  #bytes: Uint8Array<ArrayBuffer>;
-  #view: DataView;
+  #memory: { readonly buffer: ArrayBuffer } = { buffer: new ArrayBuffer(0) };
+  #bytes = new Uint8Array(this.#memory.buffer);
+  #view = new DataView(this.#memory.buffer);
 
-  constructor(memory: WebAssembly.Memory) {
+  /** Uses the memory of an instance, which only exists once its imports do, and they need this. */
+  attach(memory: WebAssembly.Memory): void {
     this.#memory = memory;
-    this.#bytes = new Uint8Array(memory.buffer);
-    this.#view = new DataView(memory.buffer);
   }
 
   get bytes(): Uint8Array<ArrayBuffer> {

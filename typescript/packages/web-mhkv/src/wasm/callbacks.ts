@@ -18,12 +18,12 @@ type Callback = (...parameters: never[]) => void;
  * given as a context.
  */
 export class Callbacks {
-  readonly #getMemory: () => Memory;
+  readonly #memory: Memory;
   readonly #functions = new Map<number, Callback>();
   #lastContext = 0;
 
-  constructor(getMemory: () => Memory) {
-    this.#getMemory = getMemory;
+  constructor(memory: Memory) {
+    this.#memory = memory;
   }
 
   /** Keeps `callback` until the module releases its context, and returns the context. */
@@ -50,7 +50,7 @@ export class Callbacks {
       functionName: number,
       line: number,
     ) => {
-      const memory = this.#getMemory();
+      const memory = this.#memory;
       this.#call(context, {
         level,
         text: memory.terminatedText(text),
@@ -60,7 +60,7 @@ export class Callbacks {
       } satisfies RawLogMessage);
     },
     integrity_failure: (context: number, id: number, kind: number) =>
-      this.#call(context, this.#getMemory().terminatedText(id), kind),
+      this.#call(context, this.#memory.terminatedText(id), kind),
     release: (context: number) => this.release(context),
   };
 
@@ -75,7 +75,7 @@ export class Callbacks {
   }
 
   #readBatch(pointer: number): RawChangeBatch {
-    const memory = this.#getMemory();
+    const memory = this.#memory;
     const { view } = memory;
     const keys = view.getUint32(pointer + CHANGE_BATCH.keys, true);
     const count = view.getUint32(pointer + CHANGE_BATCH.keyCount, true);

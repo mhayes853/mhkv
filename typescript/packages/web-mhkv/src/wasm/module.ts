@@ -28,15 +28,14 @@ export async function instantiate(
   module: WebAssembly.Module,
   files: FileSystem,
 ): Promise<MHKVRaw> {
-  // The imports need the memory of the instance that is made with them.
-  let memory!: Memory;
-  const callbacks = new Callbacks(() => memory);
+  const memory = new Memory();
+  const callbacks = new Callbacks(memory);
   const instance = await WebAssembly.instantiate(module, {
-    wasi_snapshot_preview1: createWASI(files, () => memory),
+    wasi_snapshot_preview1: createWASI(files, memory),
     mhkv: callbacks.imports,
   });
   const exports = instance.exports as unknown as Exports;
-  memory = new Memory(exports.memory);
+  memory.attach(exports.memory);
   exports._initialize();
   const caller = new Caller(exports, memory, new Scratch(memory, exports));
   return createBindings(caller, callbacks);
