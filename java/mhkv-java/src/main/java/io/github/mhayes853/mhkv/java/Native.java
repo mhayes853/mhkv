@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.function.BiPredicate;
+import java.util.function.ToIntFunction;
 
 final class Native {
   static final MHKVNativeLibrary LIB = new MHKVNativeLibrary();
@@ -39,6 +40,19 @@ final class Native {
       buffer = new byte[length];
     }
     return null;
+  }
+
+  /** Calls a function that reports a status and a boolean, and returns the boolean. */
+  static boolean booleanOut(ToIntFunction<boolean[]> call) {
+    boolean[] out = new boolean[1];
+    MMKVException.check(call.applyAsInt(out));
+    return out[0];
+  }
+
+  static long longOut(ToIntFunction<long[]> call) {
+    long[] out = new long[1];
+    MMKVException.check(call.applyAsInt(out));
+    return out[0];
   }
 
   static byte[] pack(Iterable<String> values) {

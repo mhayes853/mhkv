@@ -501,9 +501,7 @@ public final class MMKVStore implements AutoCloseable {
   }
 
   public boolean restore(MMKVDirectory from) {
-    boolean[] restored = new boolean[1];
-    MMKVException.check(access(h -> LIB.mhkv_store_restore(h, from.bytes(), restored)));
-    return restored[0];
+    return access(h -> booleanOut(out -> LIB.mhkv_store_restore(h, from.bytes(), out)));
   }
 
   /** Process-wide. A failure listener runs under the native lock and must not access stores. */

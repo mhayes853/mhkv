@@ -1,6 +1,5 @@
 package io.github.mhayes853.mhkv.java;
 
-import static io.github.mhayes853.mhkv.java.MMKVException.check;
 import static io.github.mhayes853.mhkv.java.Native.*;
 
 import java.nio.file.Path;
@@ -25,38 +24,26 @@ public record MMKVDirectory(Path path) {
   }
 
   public boolean removeStore(String id) {
-    boolean[] removed = new boolean[1];
-    check(LIB.mhkv_directory_remove_store(bytes(), cString(id), removed));
-    return removed[0];
+    return booleanOut(out -> LIB.mhkv_directory_remove_store(bytes(), cString(id), out));
   }
 
   public long removeAllStores() {
-    long[] count = new long[1];
-    check(LIB.mhkv_directory_remove_all_stores(bytes(), count));
-    return count[0];
+    return longOut(out -> LIB.mhkv_directory_remove_all_stores(bytes(), out));
   }
 
   public boolean backUpStore(String id, MMKVDirectory to) {
-    boolean[] copied = new boolean[1];
-    check(LIB.mhkv_directory_back_up_store(bytes(), cString(id), to.bytes(), copied));
-    return copied[0];
+    return booleanOut(out -> LIB.mhkv_directory_back_up_store(bytes(), cString(id), to.bytes(), out));
   }
 
   public long backUpAllStores(MMKVDirectory to) {
-    long[] count = new long[1];
-    check(LIB.mhkv_directory_back_up_all_stores(bytes(), to.bytes(), count));
-    return count[0];
+    return longOut(out -> LIB.mhkv_directory_back_up_all_stores(bytes(), to.bytes(), out));
   }
 
   public boolean restoreStore(String id, MMKVDirectory from) {
-    boolean[] restored = new boolean[1];
-    check(LIB.mhkv_directory_restore_store(bytes(), cString(id), from.bytes(), restored));
-    return restored[0];
+    return booleanOut(out -> LIB.mhkv_directory_restore_store(bytes(), cString(id), from.bytes(), out));
   }
 
   public long restoreAllStores(MMKVDirectory from) {
-    long[] count = new long[1];
-    check(LIB.mhkv_directory_restore_all_stores(bytes(), from.bytes(), count));
-    return count[0];
+    return longOut(out -> LIB.mhkv_directory_restore_all_stores(bytes(), from.bytes(), out));
   }
 }

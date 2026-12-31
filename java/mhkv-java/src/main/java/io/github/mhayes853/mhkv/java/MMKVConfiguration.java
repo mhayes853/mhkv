@@ -103,9 +103,7 @@ public final class MMKVConfiguration {
       LIB.mhkv_configuration_set_item_size_limit(config, itemSizeLimit);
       LIB.mhkv_configuration_set_default_expiry(config, defaultExpiry.bits);
       LIB.mhkv_configuration_set_external_changes(config, externalChanges.bits);
-      long[] store = new long[1];
-      MMKVException.check(LIB.mhkv_store_open(config, store));
-      return store[0];
+      return longOut(out -> LIB.mhkv_store_open(config, out));
     } finally {
       LIB.mhkv_configuration_destroy(config);
     }
