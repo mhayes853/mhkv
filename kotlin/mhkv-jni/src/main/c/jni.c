@@ -879,7 +879,7 @@ static const JNINativeMethod methods[] = {
   METHOD(log_minimum_level, "()I"),
   METHOD(log_set_minimum_level, "(I)V"),
   METHOD(log_set_handler, "(L" RAW_PACKAGE "LogCallback;)V"),
-  METHOD(subscribe_to_integrity_failures, "(L" RAW_PACKAGE "IntegrityFailureCallback;)J"),
+  METHOD(subscribe_to_integrity_failures, "(Ljava/util/function/ObjIntConsumer;)J"),
 };
 
 static jmethodID method_of(
@@ -902,7 +902,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *loading_vm, void *reserved) {
   receive_log_message = method_of(env, RAW_PACKAGE "LogCallback", "onMessage", "(I[B[B[BI)V");
   if (receive_log_message == NULL) return JNI_ERR;
   receive_integrity_failure =
-    method_of(env, RAW_PACKAGE "IntegrityFailureCallback", "onFailure", "([BI)V");
+    method_of(env, "java/util/function/ObjIntConsumer", "accept", "(Ljava/lang/Object;I)V");
   if (receive_integrity_failure == NULL) return JNI_ERR;
 
   jclass library = (*env)->FindClass(env, RAW_PACKAGE "MhkvLibrary");

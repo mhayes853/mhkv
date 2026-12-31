@@ -1,9 +1,9 @@
 package io.github.mhayes853.mhkv.raw
 
 import io.github.mhayes853.mhkv.jni.ChangeCallback as JniChangeCallback
-import io.github.mhayes853.mhkv.jni.IntegrityFailureCallback as JniIntegrityFailureCallback
 import io.github.mhayes853.mhkv.jni.LogCallback as JniLogCallback
 import io.github.mhayes853.mhkv.jni.MhkvLibrary
+import java.util.function.ObjIntConsumer
 
 internal actual val raw: RawLibrary = JniLibrary.checkingVersion()
 
@@ -32,5 +32,5 @@ internal object JniLibrary : MhkvLibrary(), RawLibrary {
     this.mhkv_log_set_handler(handler?.let { JniLogCallback(it::onMessage) })
 
   override fun mhkv_subscribe_to_integrity_failures(onFailure: IntegrityFailureCallback): Long =
-    this.mhkv_subscribe_to_integrity_failures(JniIntegrityFailureCallback(onFailure::onFailure))
+    this.mhkv_subscribe_to_integrity_failures(ObjIntConsumer(onFailure::onFailure))
 }

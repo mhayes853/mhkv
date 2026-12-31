@@ -1,5 +1,7 @@
 package io.github.mhayes853.mhkv.jni;
 
+import java.util.function.ObjIntConsumer;
+
 /**
  * The functions of {@code mhkv.h}, under their own names, for the bindings that run on the JVM to be
  * written against. It is not for the users of a binding, and can change in any version.
@@ -209,5 +211,7 @@ public class MhkvLibrary {
   public final native void mhkv_log_set_handler(LogCallback handler);
 
   // Integrity failures
-  public final native long mhkv_subscribe_to_integrity_failures(IntegrityFailureCallback onFailure);
+  public final native long mhkv_subscribe_to_integrity_failures(
+    ObjIntConsumer<byte[]> onFailure
+  );
 }
