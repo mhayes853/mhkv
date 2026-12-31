@@ -37,11 +37,9 @@ public class MMKVStore private constructor(
   public val configuration: MMKVConfiguration,
   private val handle: Long
 ) : AutoCloseable {
-  @Suppress("unused")
-  private val cleaner = destroyWhenUnreachable(this, this.handle)
-
+  // Volatile for `keepReachable`, which reads it on Kotlin/Native.
   @Volatile
-  internal var reachabilityFence: Boolean = false
+  internal var cleaner: Any = destroyWhenUnreachable(this, this.handle)
     private set
 
   /** Lends [body] the handle, which is not destroyed until [body] returns. */
