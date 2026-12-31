@@ -4,9 +4,11 @@ import static io.github.mhayes853.mhkv.jni.MHKVConstants.*;
 
 import io.github.mhayes853.mhkv.java.ChangeBatch.*;
 import io.github.mhayes853.mhkv.jni.MHKVNativeLibrary;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.function.BiPredicate;
 import java.util.function.ToIntFunction;
@@ -56,21 +58,21 @@ final class Native {
   }
 
   static byte[] pack(Iterable<String> values) {
-    var result = new java.io.ByteArrayOutputStream();
+    var result = new ByteArrayOutputStream();
     for (String value : values) result.writeBytes(cString(value));
     return result.toByteArray();
   }
 
-  static java.util.List<String> unpack(byte[] bytes) {
-    var list = new java.util.ArrayList<String>();
+  /** Adds the strings of a packed list to a collection, and returns it. */
+  static <C extends Collection<String>> C unpack(byte[] bytes, C into) {
     int start = 0;
     for (int i = 0; i < bytes.length; i++) {
       if (bytes[i] == 0) {
-        list.add(new String(bytes, start, i - start, StandardCharsets.UTF_8));
+        into.add(new String(bytes, start, i - start, StandardCharsets.UTF_8));
         start = i + 1;
       }
     }
-    return java.util.List.copyOf(list);
+    return into;
   }
 
   static void callback(Runnable action) {
@@ -87,8 +89,8 @@ final class Native {
   }
 
   static ChangeBatch copyBatch(MMKVStore store, int kind, int reason, boolean external, byte[] packed) {
-    if (kind == MHKV_CHANGE_LOCAL_KEYS) return new LocalKeys(store, new LinkedHashSet<>(unpack(packed)));
-    if (kind == MHKV_CHANGE_EXTERNAL_KEYS) return new ExternalKeys(store, new LinkedHashSet<>(unpack(packed)));
+    if (kind == MHKV_CHANGE_LOCAL_KEYS) return new LocalKeys(store, unpack(packed, new LinkedHashSet<>()));
+    if (kind == MHKV_CHANGE_EXTERNAL_KEYS) return new ExternalKeys(store, unpack(packed, new LinkedHashSet<>()));
     return new WholeStore(store, switch (reason) {
       case MHKV_WHOLE_STORE_REASON_RESUMED -> Reason.RESUMED;
       case MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP -> Reason.RESTORED_FROM_BACKUP;

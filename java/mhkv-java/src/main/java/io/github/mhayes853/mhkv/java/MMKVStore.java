@@ -8,6 +8,7 @@ import java.lang.ref.Reference;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -246,7 +247,8 @@ public final class MMKVStore implements AutoCloseable {
   public Optional<List<String>> getStrings(String key) {
     byte[] name = cString(key);
     return Optional.ofNullable(access(h -> readBytes((buffer, size) ->
-      LIB.mhkv_store_get_strings(h, name, buffer, size, new long[1])))).map(Native::unpack);
+      LIB.mhkv_store_get_strings(h, name, buffer, size, new long[1]))))
+      .map(bytes -> List.copyOf(unpack(bytes, new ArrayList<>())));
   }
 
   public List<String> getStringsOrDefault(String key, List<String> fallback) {
@@ -283,7 +285,7 @@ public final class MMKVStore implements AutoCloseable {
     return Set.copyOf(unpack(access(h -> readBytes((buffer, size) -> {
       LIB.mhkv_store_keys_under(h, name, split, buffer, size, new long[1]);
       return true;
-    }))));
+    })), new ArrayList<>()));
   }
 
   public boolean remove(String key) { return access(h -> LIB.mhkv_store_remove(h, cString(key))); }
