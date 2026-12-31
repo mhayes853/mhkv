@@ -1,11 +1,6 @@
-import {
-  assertBackendCompatible,
-  MHKV_OK,
-  MHKV_SYNC_FAILED,
-  type MHKVRaw,
-} from 'mhkv-core/raw';
+import { assertBackendCompatible, type MHKVRaw } from 'mhkv-core/raw';
+import { createBrowserRaw } from './browser-raw.js';
 import { SavedFiles } from './files/saved-files.js';
-import { OpenStores } from './open-stores.js';
 import { compile, instantiate, type ModuleSource } from './wasm/module.js';
 
 export * from 'mhkv-core/raw';
@@ -56,41 +51,24 @@ export async function loadWebBackend(options: WebBackendOptions = {}): Promise<W
     throw new Error('web-mhkv needs IndexedDB and Web Locks, which a browser has in a secure context');
   }
 
-  const openingFiles = SavedFiles.open(storage);
-  // Awaited once the module is there, which takes longer.
-  openingFiles.catch(() => {});
+  const compiling = compile(wasm);
+  // It is awaited once the files are there, and may fail before that.
+  compiling.catch(() => {});
+  const files = await SavedFiles.open(storage);
   try {
-    const module = await compile(wasm);
-    const files = await openingFiles;
-    const all = await instantiate(module, files.system);
-    assertBackendCompatible(all);
-    const stores = new OpenStores();
-    const raw = stores.track(withoutSync(all));
+    const module = await instantiate(await compiling, files.system);
+    assertBackendCompatible(module);
+    const { raw, closeStores } = createBrowserRaw(module);
     return {
       raw,
       flush: () => files.flush(),
       async close() {
-        stores.closeAll(raw);
+        closeStores();
         await files.close();
       },
     };
   } catch (error) {
-    await openingFiles.then((opened) => opened.close()).catch(() => {});
+    await files.close().catch(() => {});
     throw error;
   }
-}
-
-/** IndexedDB only saves asynchronously, so no call can say that a store has reached the disk. */
-function withoutSync(raw: MHKVRaw): MHKVRaw {
-  return {
-    ...raw,
-    mhkv_store_sync(store) {
-      const status = raw.mhkv_store_sync(store);
-      return status === MHKV_OK ? MHKV_SYNC_FAILED : status;
-    },
-    mhkv_status_message: (status) =>
-      status === MHKV_SYNC_FAILED
-        ? 'A browser saves files asynchronously. Await flush() instead.'
-        : raw.mhkv_status_message(status),
-  };
 }

@@ -150,6 +150,14 @@ test('a save that fails half way saves nothing', async () => {
   expect(await browser.includes('half saved')).toBe(true);
 });
 
+test('a load that fails lets go of the files', async () => {
+  const browser = new FakeBrowser();
+  await expect(browser.load({ wasm: new Uint8Array([1]) })).rejects.toThrow(
+    WebAssembly.CompileError,
+  );
+  await browser.load();
+});
+
 test('loading fails where there is no IndexedDB', async () => {
   const browser = new FakeBrowser();
   vi.stubGlobal('indexedDB', undefined);
