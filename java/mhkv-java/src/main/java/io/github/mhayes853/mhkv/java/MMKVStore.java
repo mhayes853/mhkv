@@ -5,6 +5,15 @@ import static io.github.mhayes853.mhkv.java.Native.*;
 import java.lang.ref.Cleaner;
 import java.lang.ref.Reference;
 import java.nio.file.Path;
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.LongFunction;
 import java.util.function.LongConsumer;
 
@@ -55,4 +64,242 @@ public final class MMKVStore implements AutoCloseable {
   public void resume() { perform(LIB::mhkv_store_resume); }
 
   @Override public void close() { perform(LIB::mhkv_store_close); }
+
+  /** Reads bool, returning empty when the key is missing. */
+  public Optional<Boolean> getBoolean(String key) {
+    boolean[] out = new boolean[1];
+    return access(h -> LIB.mhkv_store_get_bool(h, cString(key), out))
+      ? Optional.of(out[0]) : Optional.empty();
+  }
+
+  public boolean getBooleanOrDefault(String key, boolean fallback) {
+    return getBoolean(key).orElse(fallback);
+  }
+
+  public boolean set(String key, boolean value) {
+    return set(key, value, Expiry.DEFAULT);
+  }
+
+  public boolean set(String key, boolean value, Expiry expiry) {
+    return access(h -> LIB.mhkv_store_set_bool(h, cString(key), value, expiry.bits));
+  }
+
+  /** Reads int32, returning empty when the key is missing. */
+  public OptionalInt getInt(String key) {
+    int[] out = new int[1];
+    return access(h -> LIB.mhkv_store_get_int32(h, cString(key), out))
+      ? OptionalInt.of(out[0]) : OptionalInt.empty();
+  }
+
+  public int getIntOrDefault(String key, int fallback) {
+    return getInt(key).orElse(fallback);
+  }
+
+  public boolean set(String key, int value) {
+    return set(key, value, Expiry.DEFAULT);
+  }
+
+  public boolean set(String key, int value, Expiry expiry) {
+    return access(h -> LIB.mhkv_store_set_int32(h, cString(key), value, expiry.bits));
+  }
+
+  /** Reads int64, returning empty when the key is missing. */
+  public OptionalLong getLong(String key) {
+    long[] out = new long[1];
+    return access(h -> LIB.mhkv_store_get_int64(h, cString(key), out))
+      ? OptionalLong.of(out[0]) : OptionalLong.empty();
+  }
+
+  public long getLongOrDefault(String key, long fallback) {
+    return getLong(key).orElse(fallback);
+  }
+
+  public boolean set(String key, long value) {
+    return set(key, value, Expiry.DEFAULT);
+  }
+
+  public boolean set(String key, long value, Expiry expiry) {
+    return access(h -> LIB.mhkv_store_set_int64(h, cString(key), value, expiry.bits));
+  }
+
+  /** Reads uint32, returning empty when the key is missing. */
+  public OptionalLong getUInt(String key) {
+    int[] out = new int[1];
+    return access(h -> LIB.mhkv_store_get_uint32(h, cString(key), out))
+      ? OptionalLong.of(Integer.toUnsignedLong(out[0])) : OptionalLong.empty();
+  }
+
+  public long getUIntOrDefault(String key, long fallback) {
+    return getUInt(key).orElse(fallback);
+  }
+
+  public boolean setUInt(String key, long value) {
+    return setUInt(key, value, Expiry.DEFAULT);
+  }
+
+  public boolean setUInt(String key, long value, Expiry expiry) {
+    if (value < 0 || value > 0xffff_ffffL) return false;
+    return access(h -> LIB.mhkv_store_set_uint32(h, cString(key), (int) value, expiry.bits));
+  }
+
+  /** Reads uint64, returning empty when the key is missing. */
+  public Optional<BigInteger> getULong(String key) {
+    long[] out = new long[1];
+    return access(h -> LIB.mhkv_store_get_uint64(h, cString(key), out))
+      ? Optional.of(new BigInteger(Long.toUnsignedString(out[0]))) : Optional.empty();
+  }
+
+  public BigInteger getULongOrDefault(String key, BigInteger fallback) {
+    return getULong(key).orElse(fallback);
+  }
+
+  public boolean setULong(String key, BigInteger value) {
+    return setULong(key, value, Expiry.DEFAULT);
+  }
+
+  public boolean setULong(String key, BigInteger value, Expiry expiry) {
+    if (value.signum() < 0 || value.bitLength() > 64) return false;
+    return access(h -> LIB.mhkv_store_set_uint64(h, cString(key), value.longValue(), expiry.bits));
+  }
+
+  /** Reads float, returning empty when the key is missing. */
+  public Optional<Float> getFloat(String key) {
+    float[] out = new float[1];
+    return access(h -> LIB.mhkv_store_get_float(h, cString(key), out))
+      ? Optional.of(out[0]) : Optional.empty();
+  }
+
+  public float getFloatOrDefault(String key, float fallback) {
+    return getFloat(key).orElse(fallback);
+  }
+
+  public boolean set(String key, float value) {
+    return set(key, value, Expiry.DEFAULT);
+  }
+
+  public boolean set(String key, float value, Expiry expiry) {
+    return access(h -> LIB.mhkv_store_set_float(h, cString(key), value, expiry.bits));
+  }
+
+  /** Reads double, returning empty when the key is missing. */
+  public OptionalDouble getDouble(String key) {
+    double[] out = new double[1];
+    return access(h -> LIB.mhkv_store_get_double(h, cString(key), out))
+      ? OptionalDouble.of(out[0]) : OptionalDouble.empty();
+  }
+
+  public double getDoubleOrDefault(String key, double fallback) {
+    return getDouble(key).orElse(fallback);
+  }
+
+  public boolean set(String key, double value) {
+    return set(key, value, Expiry.DEFAULT);
+  }
+
+  public boolean set(String key, double value, Expiry expiry) {
+    return access(h -> LIB.mhkv_store_set_double(h, cString(key), value, expiry.bits));
+  }
+
+  /** Reads bytes, returning empty when the key is missing. */
+  public Optional<byte[]> getBytes(String key) {
+    byte[] name = cString(key);
+    return Optional.ofNullable(access(h -> readBytes((buffer, size) ->
+      LIB.mhkv_store_get_bytes(h, name, buffer, size))));
+  }
+
+  public byte[] getBytesOrDefault(String key, byte[] fallback) {
+    return getBytes(key).orElse(fallback);
+  }
+
+  public boolean set(String key, byte[] value) {
+    return set(key, value, Expiry.DEFAULT);
+  }
+
+  public boolean set(String key, byte[] value, Expiry expiry) {
+    return access(h -> LIB.mhkv_store_set_bytes(h, cString(key), Objects.requireNonNull(value), expiry.bits));
+  }
+
+  /** Reads string, returning empty when the key is missing. */
+  public Optional<String> getString(String key) {
+    return getBytes(key).map(Native::utf8);
+  }
+
+  public String getStringOrDefault(String key, String fallback) {
+    return getString(key).orElse(fallback);
+  }
+
+  public boolean set(String key, String value) {
+    return set(key, value, Expiry.DEFAULT);
+  }
+
+  public boolean set(String key, String value, Expiry expiry) {
+    return set(key, value.getBytes(StandardCharsets.UTF_8), expiry);
+  }
+
+  /** Reads strings, returning empty when the key is missing. */
+  public Optional<List<String>> getStrings(String key) {
+    byte[] name = cString(key);
+    return Optional.ofNullable(access(h -> readBytes((buffer, size) ->
+      LIB.mhkv_store_get_strings(h, name, buffer, size, new long[1])))).map(Native::unpack);
+  }
+
+  public List<String> getStringsOrDefault(String key, List<String> fallback) {
+    return getStrings(key).orElse(fallback);
+  }
+
+  public boolean set(String key, List<String> value) {
+    return set(key, value, Expiry.DEFAULT);
+  }
+
+  public boolean set(String key, List<String> value, Expiry expiry) {
+    return access(h -> LIB.mhkv_store_set_strings(h, cString(key), pack(value), expiry.bits));
+  }
+
+  public long count() { return access(LIB::mhkv_store_count); }
+
+  public boolean contains(String key) { return access(h -> LIB.mhkv_store_contains(h, cString(key))); }
+
+  /** Length of the UTF-8 or byte value, without copying it. */
+  public OptionalLong valueSize(String key) {
+    long[] size = new long[1];
+    return access(h -> LIB.mhkv_store_value_size(h, cString(key), size))
+      ? OptionalLong.of(size[0]) : OptionalLong.empty();
+  }
+
+  public Set<String> keys() { return keysUnder(""); }
+
+  public Set<String> keysUnder(String prefix) { return keysUnder(prefix, "."); }
+
+  /** Includes the prefix itself and its descendants, with their full names. */
+  public Set<String> keysUnder(String prefix, String separator) {
+    byte[] name = cString(prefix);
+    byte[] split = cString(separator);
+    return Set.copyOf(unpack(access(h -> readBytes((buffer, size) -> {
+      LIB.mhkv_store_keys_under(h, name, split, buffer, size, new long[1]);
+      return true;
+    }))));
+  }
+
+  public boolean remove(String key) { return access(h -> LIB.mhkv_store_remove(h, cString(key))); }
+
+  public void removeAll(Iterable<String> keys) {
+    perform(h -> LIB.mhkv_store_remove_many(h, pack(keys)));
+  }
+
+  public void removeUnder(String prefix) { removeUnder(prefix, "."); }
+
+  public void removeUnder(String prefix, String separator) {
+    perform(h -> LIB.mhkv_store_remove_under(h, cString(prefix), cString(separator)));
+  }
+
+  public void clear() { clear(false); }
+
+  public void clear(boolean keepCapacity) {
+    perform(h -> LIB.mhkv_store_remove_all(h, keepCapacity));
+  }
+
+  /** Copies all values, replacing matching keys. */
+  public long importAll(MMKVStore source) {
+    return source.access(from -> access(to -> LIB.mhkv_store_import_all(to, from)));
+  }
 }

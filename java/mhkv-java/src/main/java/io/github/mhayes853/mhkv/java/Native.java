@@ -36,4 +36,22 @@ final class Native {
     }
     return null;
   }
+
+  static byte[] pack(Iterable<String> values) {
+    var result = new java.io.ByteArrayOutputStream();
+    for (String value : values) result.writeBytes(cString(value));
+    return result.toByteArray();
+  }
+
+  static java.util.List<String> unpack(byte[] bytes) {
+    var list = new java.util.ArrayList<String>();
+    int start = 0;
+    for (int i = 0; i < bytes.length; i++) {
+      if (bytes[i] == 0) {
+        list.add(new String(bytes, start, i - start, StandardCharsets.UTF_8));
+        start = i + 1;
+      }
+    }
+    return java.util.List.copyOf(list);
+  }
 }
