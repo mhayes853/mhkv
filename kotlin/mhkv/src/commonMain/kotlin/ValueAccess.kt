@@ -1,5 +1,6 @@
 package io.github.mhayes853.mhkv
 
+import io.github.mhayes853.mhkv.raw.MHKV_EXPIRY_DEFAULT
 import io.github.mhayes853.mhkv.raw.raw
 import io.github.mhayes853.mhkv.raw.readBytes
 import io.github.mhayes853.mhkv.raw.toCString
@@ -69,7 +70,7 @@ public class ValueWriter internal constructor(
   private val store: MMKVStore, key: String, expiry: Expiry?
 ) {
   private val key = key.toCString()
-  private val expiry = expiry.bitsOrDefault()
+  private val expiry = expiry?.bits ?: MHKV_EXPIRY_DEFAULT
 
   public fun set(value: Boolean): Boolean =
     this.store.withHandle { raw.mhkv_store_set_bool(it, this.key, value, this.expiry) }
