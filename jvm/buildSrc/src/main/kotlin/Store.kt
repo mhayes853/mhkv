@@ -4,6 +4,9 @@ import org.gradle.api.file.FileCollection
 
 val Project.repository: File get() = this.rootDir.parentFile
 
+/** The directory of the repository that a module is in, which is `java`, `kotlin`, or `jvm` for both. */
+val Project.binding: String get() = this.projectDir.parentFile.name
+
 /** `mhkv.h`. */
 val Project.storeHeader: File get() = this.repository.resolve("swift/Sources/CMHKV/include/mhkv.h")
 

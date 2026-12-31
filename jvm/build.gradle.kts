@@ -48,7 +48,6 @@ subprojects {
     }
   }
 
-  val javaBinding = name.startsWith("mhkv-java")
   plugins.withId("java-library") {
     configure<JavaPluginExtension> { withSourcesJar() }
     configure<TestingExtension> {
@@ -60,7 +59,7 @@ subprojects {
   }
 
   tasks.withType<JavaCompile>().configureEach {
-    options.release.set(if (javaBinding) 17 else 11)
+    options.release.set(if (binding == "java") 17 else 11)
     options.encoding = "UTF-8"
     options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
   }
@@ -78,7 +77,7 @@ subprojects {
   }
 
   // `-PtestJava=11` runs the tests on another version of Java than the one that builds.
-  if (!javaBinding) providers.gradleProperty("testJava").orNull?.let { version ->
+  if (binding != "java") providers.gradleProperty("testJava").orNull?.let { version ->
     tasks.withType<Test>().configureEach {
       val toolchains = project.the<JavaToolchainService>()
       javaLauncher = toolchains.launcherFor { languageVersion = JavaLanguageVersion.of(version) }
@@ -87,14 +86,12 @@ subprojects {
 }
 
 // Keep JNI in both language suites. Unqualified check and publishToMavenLocal still cover all modules.
-for (binding in listOf("Java", "Kotlin")) {
-  val modules = subprojects.filter {
-    it.name == "mhkv-jni" || it.projectDir.parentFile.name == binding.lowercase()
-  }
-  tasks.register("check${binding}Bindings") {
+for (language in listOf("Java", "Kotlin")) {
+  val modules = subprojects.filter { it.binding == "jvm" || it.binding == language.lowercase() }
+  tasks.register("check${language}Bindings") {
     dependsOn(modules.map { "${it.path}:check" })
   }
-  tasks.register("publish${binding}BindingsToMavenLocal") {
+  tasks.register("publish${language}BindingsToMavenLocal") {
     dependsOn(modules.map { "${it.path}:publishToMavenLocal" })
   }
 }
