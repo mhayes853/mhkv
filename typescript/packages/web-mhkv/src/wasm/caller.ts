@@ -2,7 +2,7 @@ import type { MHKVRaw } from 'mhkv-core/raw';
 import type { Call, Exports } from './exports.js';
 import type { Memory } from './memory.js';
 import type { Parameter } from './parameters.js';
-import type { Scratch } from './scratch.js';
+import { Scratch } from './scratch.js';
 
 type Name = keyof MHKVRaw;
 type Parameters<A extends unknown[]> = { readonly [Index in keyof A]: Parameter<A[Index]> };
@@ -40,46 +40,55 @@ const REPORT_SIZE = 8;
 /** Makes the function of the raw layer that has the name of one of the module. */
 export type Binding<A extends unknown[], T> = (name: Name) => (...values: A) => T;
 
-/** Makes functions of the raw layer out of those of the module that have the same shape. */
-export class Caller {
-  readonly exports: Exports;
-  readonly memory: Memory;
-  readonly scratch: Scratch;
+/** What makes functions of the raw layer out of those of the module that have the same shape. */
+export function createCaller(exports: Exports, memory: Memory) {
+  const scratch = new Scratch(memory, exports);
 
-  constructor(exports: Exports, memory: Memory, scratch: Scratch) {
-    this.exports = exports;
-    this.memory = memory;
-    this.scratch = scratch;
+  /** Gives `body` what calls the function with the converted values, and what it adds to them. */
+  function bind<A extends unknown[], T>(
+    parameters: Parameters<A>,
+    body: (call: Call) => T,
+  ): Binding<A, T> {
+    return (name) =>
+      (...values) =>
+        scratch.scope(() => {
+          const converted: (number | bigint)[] = [];
+          // A loop, as every call comes through here and `flatMap` is slower.
+          for (let index = 0; index < parameters.length; index++) {
+            converted.push(...parameters[index]!(values[index], scratch));
+          }
+          return body((...rest) => exports[name](...converted, ...rest));
+        });
   }
 
   /** A function that returns a value. */
-  readonly returning = <A extends unknown[], T>(
+  const returning = <A extends unknown[], T>(
     parameters: Parameters<A>,
     convert: Result<T>,
-  ): Binding<A, T> => this.#binding(parameters, (call) => convert(call()));
+  ): Binding<A, T> => bind(parameters, (call) => convert(call()));
 
   /** A function that returns whether it wrote a value through an `out_` parameter. */
-  readonly finding = <A extends unknown[], T>(
+  const finding = <A extends unknown[], T>(
     parameters: Parameters<A>,
     reader: Reader<T>,
   ): Binding<A, T | undefined> =>
-    this.#binding(parameters, (call) => {
-      const out = this.scratch.allocate(REPORT_SIZE);
-      return call(out) ? reader(this.memory.view, out) : undefined;
+    bind(parameters, (call) => {
+      const out = scratch.allocate(REPORT_SIZE);
+      return call(out) ? reader(memory.view, out) : undefined;
     });
 
   /** A function that returns a status, and writes a value through an `out_` parameter. */
-  readonly reporting = <A extends unknown[], Field extends string, T>(
+  const reporting = <A extends unknown[], Field extends string, T>(
     parameters: Parameters<A>,
     field: Field,
     reader: Reader<T>,
   ): Binding<A, { readonly status: number } & { readonly [Key in Field]: T }> =>
-    this.#binding(parameters, (call) => {
-      const out = this.scratch.allocate(REPORT_SIZE);
+    bind(parameters, (call) => {
+      const out = scratch.allocate(REPORT_SIZE);
       // Nothing is written unless there is something to report.
-      this.memory.slice(out, REPORT_SIZE).fill(0);
+      memory.slice(out, REPORT_SIZE).fill(0);
       const status = Number(call(out));
-      const reported = { [field]: reader(this.memory.view, out) } as { [Key in Field]: T };
+      const reported = { [field]: reader(memory.view, out) } as { [Key in Field]: T };
       return { status, ...reported };
     });
 
@@ -87,18 +96,18 @@ export class Caller {
    * A function that copies a value of no fixed size into a buffer, as "Buffers" in `mhkv.h`
    * describes. `terminator` is the room it needs after the value.
    */
-  readonly copying = <A extends unknown[], T>(
+  const copying = <A extends unknown[], T>(
     parameters: Parameters<A>,
     terminator: 0 | 1,
     convert: (pointer: number, size: number) => T,
   ): Binding<A, T | undefined> =>
-    this.#binding(parameters, (call) => {
-      const report = this.scratch.allocate(REPORT_SIZE);
+    bind(parameters, (call) => {
+      const report = scratch.allocate(REPORT_SIZE);
       const attempt = (capacity: number) =>
-        this.scratch.scope(() => {
-          const buffer = this.scratch.allocate(capacity);
+        scratch.scope(() => {
+          const buffer = scratch.allocate(capacity);
           const found = call(buffer, capacity, report, report + 4);
-          const size = this.memory.view.getUint32(report, true);
+          const size = memory.view.getUint32(report, true);
           if (found === 0) return { value: undefined };
           if (size + terminator > capacity) return { needed: size + terminator };
           return { value: convert(buffer, size) };
@@ -108,20 +117,5 @@ export class Caller {
       return outcome.value;
     });
 
-  /** Gives `body` what calls the function with the converted values, and what it adds to them. */
-  #binding<A extends unknown[], T>(
-    parameters: Parameters<A>,
-    body: (call: Call) => T,
-  ): Binding<A, T> {
-    return (name) =>
-      (...values) =>
-        this.scratch.scope(() => {
-          const converted: (number | bigint)[] = [];
-          // A loop, as every call comes through here and `flatMap` is slower.
-          for (let index = 0; index < parameters.length; index++) {
-            converted.push(...parameters[index]!(values[index], this.scratch));
-          }
-          return body((...rest) => this.exports[name](...converted, ...rest));
-        });
-  }
+  return { returning, finding, reporting, copying };
 }

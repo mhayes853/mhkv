@@ -23,6 +23,17 @@ export const handle =
   <T extends object>(kind: HandleKind<T>): Parameter<T> =>
   (value) => [kind.pointer(value)];
 
+/** A handle that the function destroys. */
+export const endingHandle =
+  <T extends object>(kind: HandleKind<T>): Parameter<T | null> =>
+  (value) => [kind.take(value)];
+
+/** Something that can be left out, in place of which the module is given `missing`. */
+export const optional =
+  <T>(parameter: Parameter<T>, ...missing: number[]): Parameter<T | null> =>
+  (value, scratch) =>
+    value === null || value === undefined ? missing : parameter(value, scratch);
+
 export const bool: Parameter<boolean> = (value) => {
   check(typeof value === 'boolean', 'boolean');
   return [Number(value)];
@@ -48,15 +59,15 @@ export const text: Parameter<string> = (value, scratch) => {
   return [scratch.text(value)];
 };
 
-export const optionalText: Parameter<string | null> = (value, scratch) =>
-  value === null || value === undefined ? [0] : text(value, scratch);
+export const optionalText = optional(text, 0);
 
 /** Bytes, as a pointer and a count. */
-export const optionalBytes: Parameter<Uint8Array | null> = (value, scratch) => {
-  if (value === null || value === undefined) return [0, 0];
+const bytes: Parameter<Uint8Array> = (value, scratch) => {
   check(value instanceof Uint8Array, 'Uint8Array or null');
   return [scratch.bytes(value), value.length];
 };
+
+export const optionalBytes = optional(bytes, 0, 0);
 
 /** A packed list, as a pointer and a size. */
 export const texts: Parameter<readonly string[]> = (value, scratch) => {
@@ -67,5 +78,5 @@ export const texts: Parameter<readonly string[]> = (value, scratch) => {
   if (value.some((item) => item.includes('\0'))) {
     throw new TypeError('Packed string lists cannot contain U+0000');
   }
-  return optionalBytes(new TextEncoder().encode(value.map((item) => `${item}\0`).join('')), scratch);
+  return bytes(new TextEncoder().encode(value.map((item) => `${item}\0`).join('')), scratch);
 };

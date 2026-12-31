@@ -2,10 +2,8 @@ import type { MHKVRaw } from 'mhkv-core/raw';
 import type { FileSystem } from '../files/file-system.js';
 import { createBindings } from './bindings.js';
 import { Callbacks } from './callbacks.js';
-import { Caller } from './caller.js';
 import type { Exports } from './exports.js';
 import { Memory } from './memory.js';
-import { Scratch } from './scratch.js';
 import { createWASI } from './wasi.js';
 
 /** Where to load mhkv.wasm from, or its bytes, or the module itself. */
@@ -37,6 +35,5 @@ export async function instantiate(
   const exports = instance.exports as unknown as Exports;
   memory.attach(exports.memory);
   exports._initialize();
-  const caller = new Caller(exports, memory, new Scratch(memory, exports));
-  return createBindings(caller, callbacks);
+  return createBindings(exports, memory, callbacks);
 }

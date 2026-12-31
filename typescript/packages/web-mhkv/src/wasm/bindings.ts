@@ -1,19 +1,17 @@
-import type {
-  ConfigurationHandle,
-  MHKVRaw,
-  RawChangeBatch,
-  StoreHandle,
-  SubscriptionHandle,
-} from 'mhkv-core/raw';
-import { type Binding, type Caller, read, type Reader, result, type Result } from './caller.js';
+import type { MHKVRaw, RawChangeBatch, StoreHandle } from 'mhkv-core/raw';
+import { type Binding, createCaller, read, type Reader, result, type Result } from './caller.js';
 import type { Callbacks } from './callbacks.js';
 import { changeBatch } from './change-batch.js';
+import type { Exports } from './exports.js';
 import { configurationKind, type HandleKind, storeKind, subscriptionKind } from './handles.js';
+import type { Memory } from './memory.js';
 import {
   bool,
+  endingHandle,
   handle,
   int64,
   number,
+  optional,
   optionalBytes,
   optionalText,
   type Parameter,
@@ -26,9 +24,12 @@ import {
 type Bindings = { readonly [Name in keyof MHKVRaw]: (name: Name) => MHKVRaw[Name] };
 
 /** Every function of `mhkv.h`, over a module. */
-export function createBindings(caller: Caller, callbacks: Callbacks): MHKVRaw {
-  const { exports, memory, scratch } = caller;
-  const { returning, finding, reporting, copying } = caller;
+export function createBindings(
+  exports: Exports,
+  memory: Memory,
+  callbacks: Callbacks,
+): MHKVRaw {
+  const { returning, finding, reporting, copying } = createCaller(exports, memory);
   const { nothing, int32, uint32 } = result;
   const configuration = handle(configurationKind);
   const store = handle(storeKind);
@@ -56,7 +57,7 @@ export function createBindings(caller: Caller, callbacks: Callbacks): MHKVRaw {
     (pointer: number): Parameter<(...parameters: never[]) => void> =>
     (callback) => [callbacks.add(callback), pointer, callbackPointers.release];
   const onChange: Parameter<(batch: RawChangeBatch) => void> = listener(callbackPointers.change);
-  const onLog = listener(callbackPointers.log);
+  const onLog = optional(listener(callbackPointers.log), 0, 0, 0);
 
   const asText = (pointer: number, length: number) => memory.text(pointer, length);
   const asBytes = (pointer: number, length: number) => memory.slice(pointer, length).slice();
@@ -64,11 +65,8 @@ export function createBindings(caller: Caller, callbacks: Callbacks): MHKVRaw {
     memory.text(pointer, length).split('\0').slice(0, -1);
 
   // What many functions have in common.
-  const destroying =
-    <T extends object>(kind: HandleKind<T>): Binding<[T | null], void> =>
-    (name) =>
-    (value) =>
-      void exports[name](kind.take(value) ?? 0);
+  const destroying = <T extends object>(kind: HandleKind<T>) =>
+    returning([endingHandle(kind)], nothing);
   const configuring = <T>(value: Parameter<T>) => returning([configuration, value], nothing);
   const setting = <T>(value: Parameter<T>) => returning([store, text, value, uint64], result.bool);
   const getting = <T>(reader: Reader<T>) => finding([store, text], reader);
@@ -96,7 +94,7 @@ export function createBindings(caller: Caller, callbacks: Callbacks): MHKVRaw {
     // Configuration
     mhkv_configuration_create: returning([text, number], configured),
     mhkv_configuration_create_temporary: returning([], configured),
-    mhkv_configuration_destroy: destroying<ConfigurationHandle>(configurationKind),
+    mhkv_configuration_destroy: destroying(configurationKind),
     mhkv_configuration_directory: always(copying([configuration], 1, asText)),
     mhkv_configuration_set_id: configuring(text),
     mhkv_configuration_set_directory: configuring(text),
@@ -114,7 +112,7 @@ export function createBindings(caller: Caller, callbacks: Callbacks): MHKVRaw {
 
     // Stores
     mhkv_store_open: reporting([configuration], 'store', opened),
-    mhkv_store_destroy: destroying<StoreHandle>(storeKind),
+    mhkv_store_destroy: destroying(storeKind),
 
     // Writes
     mhkv_store_set_bool: setting(bool),
@@ -179,7 +177,7 @@ export function createBindings(caller: Caller, callbacks: Callbacks): MHKVRaw {
       [changeBatch, text, optionalText],
       result.bool,
     ),
-    mhkv_subscription_cancel: destroying<SubscriptionHandle>(subscriptionKind),
+    mhkv_subscription_cancel: destroying(subscriptionKind),
     mhkv_store_subscribe: returning([store, onChange], subscribed),
     mhkv_store_subscribe_key: returning([store, text, onChange], subscribed),
     mhkv_store_subscribe_under: returning([store, text, optionalText, onChange], subscribed),
@@ -217,8 +215,7 @@ export function createBindings(caller: Caller, callbacks: Callbacks): MHKVRaw {
     // Logging & integrity failures
     mhkv_log_minimum_level: returning([], int32),
     mhkv_log_set_minimum_level: returning([number], nothing),
-    mhkv_log_set_handler: (name) => (handler) =>
-      void exports[name](...(handler === null ? [0, 0, 0] : onLog(handler, scratch))),
+    mhkv_log_set_handler: returning([onLog], nothing),
     mhkv_subscribe_to_integrity_failures: returning(
       [listener(callbackPointers.integrityFailure)],
       subscribed,

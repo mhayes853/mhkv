@@ -27,13 +27,13 @@ export class HandleKind<T extends object> {
     return pointer;
   }
 
-  /** Ends a handle, and returns its pointer unless something ended it before. */
-  take(handle: T | null): number | undefined {
-    if (handle === null || handle === undefined) return undefined;
+  /** Ends a handle, and returns its pointer, or 0 for none and for one that ended before. */
+  take(handle: T | null): number {
+    if (handle === null || handle === undefined) return 0;
     const checked = this.#check(handle);
     const { pointer } = checked;
     checked.pointer = 0;
-    return pointer === 0 ? undefined : pointer;
+    return pointer;
   }
 
   #check(handle: T): Handle {

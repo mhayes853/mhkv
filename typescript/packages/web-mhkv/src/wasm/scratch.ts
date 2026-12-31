@@ -1,9 +1,7 @@
+import type { Exports } from './exports.js';
 import type { Memory } from './memory.js';
 
-export interface Allocator {
-  malloc(size: number): number;
-  free(pointer: number): void;
-}
+type Allocator = Pick<Exports, 'malloc' | 'free'>;
 
 const CAPACITY = 64 * 1024;
 const ALIGNMENT = 8;
