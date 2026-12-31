@@ -1,6 +1,11 @@
 import type { MemoryFile } from './entries.js';
-import { BLOCK_SIZE, type FileChanges } from './file-changes.js';
 import type { FileSystem } from './file-system.js';
+
+/** The size of the pieces that a file is saved in, so that a small write does not save all of it. */
+export const BLOCK_SIZE = 16_384;
+
+/** The blocks of each file that changed, by path. Some can be past the end of the file by now. */
+export type ChangedBlocks = ReadonlyMap<string, ReadonlySet<number>>;
 
 interface SavedFile {
   readonly path: string;
@@ -64,11 +69,11 @@ export class FileDatabase {
   }
 
   /**
-   * Saves the changes of `files`, by path, all of them or none. A path that has no file is one that
-   * was removed. The contents are read before this returns.
+   * Saves what changed about `files`, all of it or nothing. A path that has no file is one that was
+   * removed. The contents are read before this returns.
    */
   save(
-    changes: ReadonlyMap<string, FileChanges>,
+    changed: ChangedBlocks,
     files: FileSystem,
     durability: IDBTransactionDurability,
   ): Promise<void> {
@@ -77,7 +82,7 @@ export class FileDatabase {
     });
     const end = endOf(transaction);
     try {
-      for (const [path, change] of changes) saveFile(transaction, path, files.fileAt(path), change);
+      for (const [path, blocks] of changed) saveFile(transaction, path, files.fileAt(path), blocks);
       // A transaction that writes nothing may not have the drive write out the ones before it.
       if (durability === 'strict') transaction.objectStore(FLUSHES).put(0, 0);
       transaction.commit();
@@ -98,21 +103,20 @@ function saveFile(
   transaction: IDBTransaction,
   path: string,
   file: MemoryFile | undefined,
-  { blocks, obsoleteFrom }: FileChanges,
+  blocks: ReadonlySet<number>,
 ): void {
   const savedFiles = transaction.objectStore(FILES);
   const savedBlocks = transaction.objectStore(BLOCKS);
-  if (obsoleteFrom !== Infinity) {
-    savedBlocks.delete(IDBKeyRange.bound([path, obsoleteFrom], [path, Infinity]));
-  }
+  const end = Math.ceil((file?.size ?? 0) / BLOCK_SIZE);
+  savedBlocks.delete(IDBKeyRange.bound([path, end], [path, Infinity]));
   if (!file) {
     savedFiles.delete(path);
     return;
   }
   savedFiles.put({ path, size: file.size } satisfies SavedFile);
   for (const index of blocks) {
+    if (index >= end) continue;
     const at = index * BLOCK_SIZE;
-    if (at >= file.size) continue;
     const bytes = new Uint8Array(Math.min(BLOCK_SIZE, file.size - at));
     file.read(bytes, at);
     savedBlocks.put({ path, index, bytes } satisfies SavedBlock);

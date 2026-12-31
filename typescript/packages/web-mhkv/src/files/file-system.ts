@@ -1,5 +1,4 @@
 import { Directory, type Entry, MemoryFile } from './entries.js';
-import type { FileChanges } from './file-changes.js';
 import { Errno, FileError } from './file-error.js';
 
 export interface OpenOptions {
@@ -9,8 +8,8 @@ export interface OpenOptions {
   readonly truncate: boolean;
 }
 
-/** Where to note the changes of the file at a path. It throws if files cannot change. */
-export type ChangesOf = (path: string) => FileChanges;
+/** Is told which bytes of a file are about to change, and throws if files cannot change. */
+export type WillChange = (path: string, at: number, length: number) => void;
 
 const ROOT = '';
 const TEMPORARY = 'tmp';
@@ -28,8 +27,8 @@ function normalize(path: string): string {
 const parentOf = (path: string): string => path.slice(0, Math.max(path.lastIndexOf('/'), 0));
 
 /**
- * The files and directories that a store sees, which are in memory. The changes to them are noted, but
- * for those in `/tmp`, where temporary stores go.
+ * The files and directories that a store sees, which are in memory. It tells of each change to
+ * them, but for those in `/tmp`, where temporary stores go.
  *
  * It has no links and does not rename, which only backing up a store asks for.
  */
@@ -39,11 +38,16 @@ export class FileSystem {
     [ROOT, new Directory()],
     [TEMPORARY, new Directory()],
   ]);
-  readonly #changesOf: ChangesOf | undefined;
+  readonly #willChange: WillChange;
 
   /** Starts with files of these contents, and with the directories that they are in. */
-  constructor(contents: Iterable<[path: string, Uint8Array]> = [], changesOf?: ChangesOf) {
-    this.#changesOf = changesOf;
+  constructor(
+    contents: Iterable<[path: string, Uint8Array]> = [],
+    willChange: WillChange = () => {},
+  ) {
+    this.#willChange = (path, at, length) => {
+      if (!path.startsWith(`${TEMPORARY}/`)) willChange(path, at, length);
+    };
     for (const [path, bytes] of contents) {
       let directory = parentOf(path);
       for (; !this.#entries.has(directory); directory = parentOf(directory)) {
@@ -78,7 +82,7 @@ export class FileSystem {
     if (!existing) {
       if (!create) throw new FileError(Errno.NOENT);
       this.#requireParent(name);
-      this.#noteChanges(name);
+      this.#willChange(name, 0, 0);
       return this.#add(name, new Uint8Array());
     }
     if (create && exclusive) throw new FileError(Errno.EXIST);
@@ -95,8 +99,9 @@ export class FileSystem {
 
   remove(path: string): void {
     const name = normalize(path);
-    if (this.find(name) instanceof Directory) throw new FileError(Errno.ISDIR);
-    this.#noteChanges(name)?.addShrink(0);
+    const entry = this.find(name);
+    if (entry instanceof Directory) throw new FileError(Errno.ISDIR);
+    this.#willChange(name, 0, entry.size);
     this.#entries.delete(name);
   }
 
@@ -106,16 +111,12 @@ export class FileSystem {
   }
 
   #add(name: string, contents: Uint8Array): MemoryFile {
-    const file: MemoryFile = new MemoryFile(contents, () =>
+    const file: MemoryFile = new MemoryFile(contents, (at, length) => {
       // One that was removed can still be open, and is written, but its path may have another.
-      this.#entries.get(name) === file ? this.#noteChanges(name) : undefined,
-    );
+      if (this.#entries.get(name) === file) this.#willChange(name, at, length);
+    });
     this.#entries.set(name, file);
     return file;
-  }
-
-  #noteChanges(name: string): FileChanges | undefined {
-    return name.startsWith(`${TEMPORARY}/`) ? undefined : this.#changesOf?.(name);
   }
 
   #requireParent(name: string): void {

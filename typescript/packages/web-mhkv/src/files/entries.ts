@@ -1,5 +1,3 @@
-import type { FileChanges } from './file-changes.js';
-
 let lastInode = 0n;
 
 abstract class Inode {
@@ -13,17 +11,17 @@ export class Directory extends Inode {
 
 /** The contents of a file, which can be used where it is open after it was removed. */
 export class MemoryFile extends Inode {
-  readonly #changes: () => FileChanges | undefined;
+  readonly #willChange: (at: number, length: number) => void;
   #size: number;
   // Has room to spare, so that a file that grows a little at a time is not copied each time.
   #buffer: Uint8Array;
 
-  /** `changes` is called before each change. It says where to note it, and throws to prevent it. */
-  constructor(contents: Uint8Array, changes: () => FileChanges | undefined) {
+  /** `willChange` is called before each change with the bytes it affects, and throws to prevent it. */
+  constructor(contents: Uint8Array, willChange: (at: number, length: number) => void) {
     super();
     this.#buffer = contents;
     this.#size = contents.length;
-    this.#changes = changes;
+    this.#willChange = willChange;
   }
 
   get size(): number {
@@ -38,14 +36,14 @@ export class MemoryFile extends Inode {
   }
 
   write(bytes: Uint8Array, at: number): void {
-    this.#changes()?.addWrite(at, bytes.length);
+    this.#willChange(at, bytes.length);
     if (at + bytes.length > this.#size) this.#setSize(at + bytes.length);
     this.#buffer.set(bytes, at);
   }
 
   resize(size: number): void {
-    const changes = this.#changes();
-    if (size < this.#size) changes?.addShrink(size);
+    // What is cut off is zeros if the file grows again.
+    this.#willChange(size, Math.max(this.#size - size, 0));
     this.#setSize(size);
   }
 
@@ -55,7 +53,6 @@ export class MemoryFile extends Inode {
       larger.set(this.#buffer.subarray(0, this.#size));
       this.#buffer = larger;
     } else if (size < this.#size) {
-      // What a file grows by later reads as zeros.
       this.#buffer.fill(0, size, this.#size);
     }
     this.#size = size;

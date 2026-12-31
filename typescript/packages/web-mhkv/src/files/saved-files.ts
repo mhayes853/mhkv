@@ -1,5 +1,4 @@
-import { FileChanges } from './file-changes.js';
-import { FileDatabase } from './file-database.js';
+import { BLOCK_SIZE, type ChangedBlocks, FileDatabase } from './file-database.js';
 import { Errno, FileError } from './file-error.js';
 import { FileSystem } from './file-system.js';
 import { lockStorage } from './storage-lock.js';
@@ -13,7 +12,7 @@ export class SavedFiles {
   readonly system: FileSystem;
   readonly #database: FileDatabase;
   readonly #unlock: () => void;
-  #changes = new Map<string, FileChanges>();
+  #changed = new Map<string, Set<number>>();
   #isSaveDue = false;
   /** Ends when the last save does, whether or not it succeeded. */
   #lastSave: Promise<void> = Promise.resolve();
@@ -26,7 +25,7 @@ export class SavedFiles {
   ) {
     this.#database = database;
     this.#unlock = unlock;
-    this.system = new FileSystem(contents, (path) => this.#changesOf(path));
+    this.system = new FileSystem(contents, (...change) => this.#noteChange(...change));
     globalThis.addEventListener?.('pagehide', this.#saveBeforeLeaving);
   }
 
@@ -61,12 +60,15 @@ export class SavedFiles {
     return this.#closing;
   }
 
-  #changesOf(path: string): FileChanges {
+  #noteChange(path: string, at: number, length: number): void {
     if (this.#closing) throw new FileError(Errno.IO, 'The storage is closed');
     this.#saveSoon();
-    const changes = this.#changes.get(path) ?? new FileChanges();
-    this.#changes.set(path, changes);
-    return changes;
+    const blocks = this.#changed.get(path) ?? new Set();
+    this.#changed.set(path, blocks);
+    const end = at + length;
+    for (let block = Math.floor(at / BLOCK_SIZE); block * BLOCK_SIZE < end; block++) {
+      blocks.add(block);
+    }
   }
 
   /** Saves at the end of the turn, or after the save that is under way, with all changes until then. */
@@ -94,14 +96,15 @@ export class SavedFiles {
   async #saveNow(durability: IDBTransactionDurability): Promise<void> {
     this.#isSaveDue = false;
     // A flush or `close` that came first has saved them.
-    if (this.#changes.size === 0 && durability !== 'strict') return;
-    const changes = this.#changes;
-    this.#changes = new Map();
+    if (this.#changed.size === 0 && durability !== 'strict') return;
+    const changed: ChangedBlocks = this.#changed;
+    this.#changed = new Map();
     try {
-      await this.#database.save(changes, this.system, durability);
+      await this.#database.save(changed, this.system, durability);
     } catch (error) {
-      for (const [path, newer] of this.#changes) changes.get(path)?.merge(newer);
-      this.#changes = new Map([...this.#changes, ...changes]);
+      for (const [path, blocks] of changed) {
+        this.#changed.set(path, new Set([...blocks, ...(this.#changed.get(path) ?? [])]));
+      }
       throw error;
     }
   }
