@@ -302,4 +302,23 @@ public final class MMKVStore implements AutoCloseable {
   public long importAll(MMKVStore source) {
     return source.access(from -> access(to -> LIB.mhkv_store_import_all(to, from)));
   }
+
+  public <T> Optional<T> get(Key<T> key) {
+    return key.converter().read(this, key.name());
+  }
+
+  public <T> T getOrDefault(Key<T> key, T fallback) { return get(key).orElse(fallback); }
+
+  public <T> T get(DefaultedKey<T> key) {
+    return key.converter().read(this, key.name()).orElse(key.defaultValue());
+  }
+
+  public <T> boolean set(StoreKey<T> key, T value) { return set(key, value, Expiry.DEFAULT); }
+
+  public <T> boolean set(StoreKey<T> key, T value, Expiry expiry) {
+    return key.converter().write(this, key.name(), Objects.requireNonNull(value), expiry);
+  }
+
+  public boolean contains(StoreKey<?> key) { return contains(key.name()); }
+  public boolean remove(StoreKey<?> key) { return remove(key.name()); }
 }
