@@ -1,13 +1,18 @@
 package io.github.mhayes853.mhkv.java;
 
-import java.util.concurrent.atomic.AtomicLong;
+import io.github.mhayes853.mhkv.jni.NativeSubscription;
+import java.util.function.ToLongFunction;
 
-/** Close to stop listening. A callback already running on another thread may finish. */
+/**
+ * Close to stop listening.
+ * A callback already running on another thread may finish.
+ */
 public final class Subscription implements AutoCloseable {
-  private final AtomicLong handle;
+  private final NativeSubscription delegate;
 
-  Subscription(long handle) { this.handle = new AtomicLong(handle); }
+  Subscription(ToLongFunction<NativeSubscription> register) {
+    delegate = NativeSubscription.register(Native.LIB::mhkv_subscription_cancel, register);
+  }
 
-  // The library ignores a handle of zero.
-  @Override public void close() { Native.LIB.mhkv_subscription_cancel(handle.getAndSet(0)); }
+  @Override public void close() { delegate.close(); }
 }
