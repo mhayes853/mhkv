@@ -300,7 +300,9 @@ key may have changed, which every key may have after a change to the whole store
 
 `Subscription` is `AutoCloseable`. Call `close()` to stop listening, or scope the listener to a block
 with `use { }`. Closing twice is harmless. If you drop the subscription, the listener stays active
-until the store closes.
+until the store closes. The final close batch releases the native subscription even when a
+different handle closes the store. Process-wide integrity failure subscriptions need an explicit
+`close()` or `use { }` since they belong to no single store.
 
 What a listener throws does not reach the write that called it. It goes where an exception that nothing
 catches does. On the JVM that is the thread's `UncaughtExceptionHandler`. On Kotlin/Native it is the

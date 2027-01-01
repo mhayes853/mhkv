@@ -24,3 +24,8 @@ internal inline fun reportingUncaught(body: () -> Unit) {
     reportUncaught(error)
   }
 }
+
+/** Shares cancellation between the caller and the listener, even during registration. */
+internal expect fun nativeSubscription(
+  cancel: (Long) -> Unit, register: (AutoCloseable) -> Long
+): AutoCloseable

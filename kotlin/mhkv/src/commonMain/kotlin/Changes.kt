@@ -7,8 +7,6 @@ import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_EXTERNAL_CHANGE
 import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP
 import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_RESUMED
 import io.github.mhayes853.mhkv.raw.raw
-import kotlin.concurrent.atomics.AtomicLong
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * One change to a store. A batch is only ever one kind of change:
@@ -122,18 +120,10 @@ private fun String.isAtOrUnder(prefix: String, separator: String): Boolean {
 /**
  * A listener registration. Call [close] to stop listening, or scope the listener to a block with [use].
  *
+ * Store listeners close automatically with their store. Close process-wide integrity listeners
+ * explicitly. Closing twice is harmless. A callback already running may finish after close returns.
  * Dropping the reference does not close the subscription.
  */
-@OptIn(ExperimentalAtomicApi::class)
-public class Subscription internal constructor(handle: Long) : AutoCloseable {
-  private val handle = AtomicLong(handle)
-
-  /**
-   * Stops the listener from being called. Closing twice does nothing more. A call that another
-   * thread already has under way may still finish afterwards.
-   */
-  override fun close() {
-    // The library ignores a handle of zero.
-    raw.mhkv_subscription_cancel(this.handle.exchange(0))
-  }
-}
+public class Subscription internal constructor(
+  register: (AutoCloseable) -> Long
+) : AutoCloseable by nativeSubscription(raw::mhkv_subscription_cancel, register)
