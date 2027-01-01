@@ -48,8 +48,18 @@ subprojects {
     }
   }
 
+  plugins.withId("java-library") {
+    configure<JavaPluginExtension> { withSourcesJar() }
+    configure<TestingExtension> {
+      suites.named<JvmTestSuite>("test") { useJUnitJupiter(rootProject.libs.versions.junit) }
+    }
+    configure<PublishingExtension> {
+      publications.create<MavenPublication>("maven") { from(components["java"]) }
+    }
+  }
+
   tasks.withType<JavaCompile>().configureEach {
-    options.release.set(11)
+    options.release.set(if (binding == "java") 17 else 11)
     options.encoding = "UTF-8"
     options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
   }
@@ -67,10 +77,21 @@ subprojects {
   }
 
   // `-PtestJava=11` runs the tests on another version of Java than the one that builds.
-  providers.gradleProperty("testJava").orNull?.let { version ->
+  if (binding != "java") providers.gradleProperty("testJava").orNull?.let { version ->
     tasks.withType<Test>().configureEach {
       val toolchains = project.the<JavaToolchainService>()
       javaLauncher = toolchains.launcherFor { languageVersion = JavaLanguageVersion.of(version) }
     }
+  }
+}
+
+// Keep JNI in both language suites. Unqualified check and publishToMavenLocal still cover all modules.
+for (language in listOf("Java", "Kotlin")) {
+  val modules = subprojects.filter { it.binding == "jvm" || it.binding == language.lowercase() }
+  tasks.register("check${language}Bindings") {
+    dependsOn(modules.map { "${it.path}:check" })
+  }
+  tasks.register("publish${language}BindingsToMavenLocal") {
+    dependsOn(modules.map { "${it.path}:publishToMavenLocal" })
   }
 }

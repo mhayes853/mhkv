@@ -30,15 +30,3 @@ tasks.processResources {
     from(sharedStore)
   }
 }
-
-java {
-  withSourcesJar()
-}
-
-testing {
-  suites.named<JvmTestSuite>("test") { useJUnitJupiter(libs.versions.junit) }
-}
-
-publishing {
-  publications.create<MavenPublication>("maven") { from(components["java"]) }
-}

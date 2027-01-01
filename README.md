@@ -1257,8 +1257,8 @@ header documents each of them. Starting with ABI version 4, `mhkv_store_open` re
 A binding in another language uses the same interface as one library.
 [`Scripts/build-c-library.sh`](Scripts/build-c-library.sh) builds it as a shared library to load
 at run time, or with `--static` as a static library to link into the binding's own binary.
-[`BINDINGS.md`](BINDINGS.md) says what a binding provides, and [`kotlin`](kotlin) holds the binding
-for Kotlin.
+[`BINDINGS.md`](BINDINGS.md) says what a binding provides. The [Java](java) and [Kotlin](kotlin)
+bindings share the same [JNI library](jvm/mhkv-jni) on the JVM.
 
 ```c
 #include "mhkv.h"

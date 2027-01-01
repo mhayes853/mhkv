@@ -35,7 +35,7 @@ repository of your own machine:
 
 ```sh
 cd jvm
-./gradlew publishToMavenLocal
+./gradlew publishKotlinBindingsToMavenLocal
 ```
 
 Then depend on it:
@@ -385,11 +385,10 @@ of a store's file, and listing the stores in a directory.
 
 ```sh
 cd jvm
-./gradlew check
+./gradlew checkKotlinBindings
 ```
 
-This builds everything and runs the tests of the targets that the machine can run. The common tests run
-on each of them.
+This runs the Kotlin and JNI tests, including the common tests on the JVM and Kotlin/Native.
 
 | Path | Contents |
 | --- | --- |
@@ -409,5 +408,5 @@ runs the JVM tests on another version of Java. The tests that share stores with 
 unless they run through this script, which needs Swift:
 
 ```sh
-../Scripts/test-binding-interop.sh written-by-kotlin-jvm,written-by-kotlin-native ./gradlew check
+../Scripts/test-binding-interop.sh written-by-kotlin-jvm,written-by-kotlin-native ./gradlew checkKotlinBindings
 ```
