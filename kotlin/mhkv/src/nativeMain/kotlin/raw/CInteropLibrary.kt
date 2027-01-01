@@ -112,6 +112,13 @@ private object CInteropLibrary : RawLibrary {
     cmhkv.mhkv_configuration_set_external_changes(
       configuration.asConfiguration(), externalChanges.toULong()
     )
+  override fun mhkv_configuration_set_change_transport(
+    configuration: Long, pollingIntervalSeconds: Double, send: (message: ByteArray) -> Unit
+  ) =
+    cmhkv.mhkv_configuration_set_change_transport(
+      configuration.asConfiguration(), pollingIntervalSeconds, contextOf(send),
+      changeMessageFunction, releaseFunction
+    )
 
   // Stores
   override fun mhkv_store_open(configuration: Long, outStore: LongArray): Int = memScoped {
@@ -282,6 +289,8 @@ private object CInteropLibrary : RawLibrary {
     ).toLong()
   override fun mhkv_store_check_for_external_changes(store: Long) =
     cmhkv.mhkv_store_check_for_external_changes(store.asStore())
+  override fun mhkv_store_receive_change_message(store: Long, message: ByteArray) =
+    cmhkv.mhkv_store_receive_change_message(store.asStore(), message.ref(), message.count())
 
   // Suspension
   override fun mhkv_store_is_suspended(store: Long): Boolean =
@@ -393,6 +402,11 @@ private val changeFunction =
       batch.toLong(), fields.kind.toInt(), fields.whole_store_reason, fields.is_external,
       fields.packedKeys()
     )
+  }
+
+private val changeMessageFunction =
+  staticCFunction { context: COpaquePointer?, message: COpaquePointer?, size: ULong ->
+    context!!.asStableRef<(ByteArray) -> Unit>().get()(message!!.readBytes(size.toInt()))
   }
 
 private val logFunction =
