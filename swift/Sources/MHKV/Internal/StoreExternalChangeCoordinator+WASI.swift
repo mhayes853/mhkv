@@ -2,7 +2,7 @@
   /// Stands in for the coordinator of a multi-process store. WASI has no file locks and so no such
   /// stores, and this has no values.
   enum StoreExternalChangeCoordinator: Sendable {
-    init?(metaFilePath: String, configuration: MMKVConfiguration.ExternalChanges) {
+    init?(storeID: String, paths: StorePaths, configuration: MMKVConfiguration.ExternalChanges) {
       return nil
     }
 

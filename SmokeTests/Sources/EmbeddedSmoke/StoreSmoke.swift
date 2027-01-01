@@ -153,3 +153,28 @@ func smokeTestBackup() throws(MMKVError) {
   expect(try store.restore(from: backup))
   expect(store.value(forKey: "value") == "before")
 }
+
+private struct CountingTransport: MMKVChangeTransport {
+  let calls: Counter
+
+  func send(_ message: [UInt8]) {
+    self.calls.value += 1
+  }
+
+  func receive(_ onMessage: @escaping @Sendable ([UInt8]) -> Void) -> MMKVSubscription {
+    self.calls.value += 1
+    return MMKVSubscription {}
+  }
+}
+
+/// A single-process store takes a transport and has no use for it, and WASI has no other stores.
+func smokeTestChangeTransport() throws(MMKVError) {
+  let calls = Counter()
+  var configuration = MMKVConfiguration.temporary()
+  configuration.externalChanges = .transport(CountingTransport(calls: calls))
+  let store = try MMKVStore(configuration)
+  let subscription = store.subscribe { _ in }
+  store.set(1, forKey: "key")
+  expect(calls.value == 0)
+  subscription.cancel()
+}

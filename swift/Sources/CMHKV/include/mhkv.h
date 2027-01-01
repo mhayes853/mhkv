@@ -185,6 +185,21 @@ mhkv_external_changes mhkv_external_changes_polling(
 /// Checks only on reads, writes, and `mhkv_store_check_for_external_changes`.
 mhkv_external_changes mhkv_external_changes_manual(void);
 
+/// Called once with a callback's context, when the callback will not be called again.
+typedef void (*mhkv_context_release)(void *_Nullable context);
+
+/// Sends `message` to the other processes that share a store, to tell them that it changed. Each
+/// gives it to `mhkv_store_receive_change_message`. Sending it to this one as well is harmless.
+///
+/// It holds no keys or values, so one that is lost, late, repeated, or out of order does no harm.
+/// Its bytes are private to the library, and are valid only until this returns.
+///
+/// This is called after each write, or after the last of those that come within a millisecond of
+/// each other, once the store's locks are released. It runs on the thread that wrote or on a
+/// background one, so it should return quickly, and it must not write to the store.
+typedef void (*mhkv_change_send)(
+  void *_Nullable context, const void *_Nonnull message, size_t size);
+
 // MARK: - Configuration
 
 /// Whether anything other than this copy of MMKV may have a store's files open. Every opener
@@ -318,6 +333,23 @@ void mhkv_configuration_set_default_expiry(
 /// `MHKV_INVALID_ARGUMENT`.
 void mhkv_configuration_set_external_changes(
   mhkv_configuration *_Nonnull configuration, mhkv_external_changes external_changes);
+/// Has a multi-process store tell other processes of its writes by calling `send`, in place of
+/// the system's notifications, and optionally also poll for other writers every
+/// `polling_interval_seconds`. Zero does not poll.
+///
+/// This and `mhkv_configuration_set_external_changes` set the same option, so the last call
+/// counts. Every process that shares the store needs a transport that reaches the others.
+///
+/// An interval that is neither zero nor a finite positive number fails `mhkv_store_open` with
+/// `MHKV_INVALID_ARGUMENT`.
+///
+/// `release` is called once the configuration is destroyed, and every store that was opened with
+/// it is closed and has no handles left. A store that is not closed stays open when its last
+/// handle is destroyed, and goes on calling the `send` of its first open.
+void mhkv_configuration_set_change_transport(
+  mhkv_configuration *_Nonnull configuration, double polling_interval_seconds,
+  void *_Nullable context, mhkv_change_send _Nonnull send,
+  mhkv_context_release _Nullable release);
 
 // MARK: - Stores
 
@@ -604,9 +636,6 @@ bool mhkv_change_batch_has_change_candidates_under(
 typedef void (*mhkv_change_callback)(
   void *_Nullable context, const mhkv_change_batch *_Nonnull batch);
 
-/// Called once with a callback's context, when the callback will not be called again.
-typedef void (*mhkv_context_release)(void *_Nullable context);
-
 /// A registration of a callback.
 typedef struct mhkv_subscription mhkv_subscription;
 
@@ -647,6 +676,12 @@ mhkv_subscription *_Nonnull mhkv_store_subscribe_under(
 /// and telling listeners what changed if so. Reads and writes make the same check, so this is only needed
 /// while the store is otherwise idle.
 void mhkv_store_check_for_external_changes(mhkv_store *_Nonnull store);
+/// Makes the same check if `message`, which another process gave its `mhkv_change_send`, may be
+/// about `store`. Give each message to every store that has a listener: one that is about another
+/// store costs almost nothing. One this version does not understand, such as an empty one, may be
+/// about any store.
+void mhkv_store_receive_change_message(
+  mhkv_store *_Nonnull store, const void *_Nullable message, size_t size);
 
 // MARK: - Suspension
 //

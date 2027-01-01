@@ -201,6 +201,88 @@ import Testing
     }
   }
 
+  @Test func `A Store Tells A Change Transport Of Its Writes`() throws {
+    let (first, second) = try makeLinkedStores(mode: .multiProcess)
+    let recorder = CCallbackRecorder()
+    let store = try CStore(
+      id: second.configuration.id.rawValue,
+      directory: temporaryRootDirectory(),
+      mode: MHKV_MODE_MULTI_PROCESS
+    ) {
+      // The last call counts.
+      mhkv_configuration_set_external_changes($0, 99)
+      mhkv_configuration_set_change_transport(
+        $0,
+        0,
+        recorder.context,
+        CCallbackRecorder.onSend,
+        CCallbackRecorder.release
+      )
+    }
+    #expect(mhkv_store_set_bool(store.handle, "flag", true, 0) == true)
+    #expect(recorder.messages.count == 1)
+    #expect(recorder.releases == 0)
+
+    // Closing keeps the handle, and destroying it lets go of the transport.
+    mhkv_store_close(store.handle)
+    #expect(recorder.releases == 0)
+    store.destroy()
+    #expect(recorder.releases == 1)
+
+    // A store of the same identifier takes the message to be about itself.
+    let receiver = try CStore(
+      id: second.configuration.id.rawValue,
+      directory: second.configuration.directory.path,
+      mode: MHKV_MODE_MULTI_PROCESS
+    )
+    defer { receiver.destroy() }
+    let changes = CCallbackRecorder()
+    let subscription = mhkv_store_subscribe(
+      receiver.handle,
+      changes.context,
+      CCallbackRecorder.onChange,
+      nil
+    )
+    defer { mhkv_subscription_cancel(subscription) }
+    first.set(1, forKey: "one")
+    let message = try #require(recorder.messages.first)
+    var other = message
+    other[other.count - 1] ^= 1
+    mhkv_store_receive_change_message(receiver.handle, other, other.count)
+    #expect(changes.events.isEmpty)
+    mhkv_store_receive_change_message(receiver.handle, message, message.count)
+    #expect(changes.events == ["external-key:one"])
+    first.set(2, forKey: "two")
+    mhkv_store_receive_change_message(receiver.handle, nil, 0)
+    #expect(changes.events == ["external-key:one", "external-key:two"])
+  }
+
+  @Test func `A Change Transport Is Released When Its Configuration Is Not Used`() {
+    let recorder = CCallbackRecorder()
+    for seconds in [0, 0.5, -1, .nan, .infinity] {
+      let configuration = mhkv_configuration_create(temporaryRootDirectory(), 0)
+      mhkv_configuration_set_change_transport(
+        configuration,
+        seconds,
+        recorder.context,
+        CCallbackRecorder.onSend,
+        CCallbackRecorder.release
+      )
+      mhkv_configuration_destroy(configuration)
+    }
+    #expect(recorder.releases == 5)
+  }
+
+  @Test func `An Invalid Polling Interval Beside A Transport Fails The Open`() {
+    for seconds in [-0.5, .nan, .infinity, -.infinity] {
+      #expect(throws: CStatusError(status: MHKV_INVALID_ARGUMENT)) {
+        try CStore {
+          mhkv_configuration_set_change_transport($0, seconds, nil, { _, _, _ in }, nil)
+        }
+      }
+    }
+  }
+
   @Test(.needsThreads) func `An Idle Store Reclaims Space Only When It Was Asked To`() throws {
     let idle = try CStore { mhkv_configuration_set_opportunistic_compaction($0, 0.01) }
     defer { idle.destroy() }

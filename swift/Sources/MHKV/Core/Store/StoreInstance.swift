@@ -53,7 +53,8 @@ final class StoreInstance: Sendable {
     let externalChanges =
       state.isMultiProcess
       ? StoreExternalChangeCoordinator(
-        metaFilePath: paths.meta,
+        storeID: configuration.id,
+        paths: paths,
         configuration: configuration.externalChanges
       )
       : nil
