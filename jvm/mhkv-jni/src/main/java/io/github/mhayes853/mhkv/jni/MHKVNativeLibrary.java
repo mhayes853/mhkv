@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.ObjIntConsumer;
 
 /**
@@ -83,6 +84,9 @@ public class MHKVNativeLibrary {
   public final native void mhkv_configuration_set_default_expiry(long configuration, long expiry);
   public final native void mhkv_configuration_set_external_changes(
     long configuration, long externalChanges
+  );
+  public final native void mhkv_configuration_set_change_transport(
+    long configuration, double pollingIntervalSeconds, Consumer<byte[]> send
   );
 
   // Stores
@@ -170,6 +174,7 @@ public class MHKVNativeLibrary {
     long store, byte[] prefix, byte[] separator, ChangeCallback onChange
   );
   public final native void mhkv_store_check_for_external_changes(long store);
+  public final native void mhkv_store_receive_change_message(long store, byte[] message);
 
   // Suspension
   public final native boolean mhkv_store_is_suspended(long store);
