@@ -383,7 +383,7 @@ public class MMKVStore private constructor(
     only: Set<String>? = null,
     register: (Long, ChangeCallback) -> Long
   ): Subscription {
-    val subscription = Subscription { owner ->
+    val subscription = registerSubscription { owner ->
       val callback = ChangeCallback { _, kind, reason, isExternal, packedKeys ->
         reportingUncaught {
           if (reason == MHKV_WHOLE_STORE_REASON_CLOSED) owner.close()
@@ -537,7 +537,7 @@ public class MMKVStore private constructor(
      * must not read or write a store.
      */
     public fun subscribeToIntegrityFailures(onFailure: (IntegrityFailure) -> Unit): Subscription =
-      Subscription {
+      registerSubscription {
         raw.mhkv_subscribe_to_integrity_failures { id, kind ->
           reportingUncaught { onFailure(IntegrityFailure(id.decodeToString(), failureKindOf(kind))) }
         }
@@ -547,3 +547,6 @@ public class MMKVStore private constructor(
       IntegrityFailure.Kind.entries.find { it.code == code } ?: IntegrityFailure.Kind.Checksum
   }
 }
+
+private fun registerSubscription(register: (AutoCloseable) -> Long): Subscription =
+  Subscription(nativeSubscription(raw::mhkv_subscription_cancel, register))

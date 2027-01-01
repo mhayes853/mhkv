@@ -6,7 +6,6 @@ import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_CLOSED
 import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_EXTERNAL_CHANGE
 import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP
 import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_RESUMED
-import io.github.mhayes853.mhkv.raw.raw
 
 /**
  * One change to a store. A batch is only ever one kind of change:
@@ -124,6 +123,4 @@ private fun String.isAtOrUnder(prefix: String, separator: String): Boolean {
  * explicitly. Closing twice is harmless. A callback already running may finish after close returns.
  * Dropping the reference does not close the subscription.
  */
-public class Subscription internal constructor(
-  register: (AutoCloseable) -> Long
-) : AutoCloseable by nativeSubscription(raw::mhkv_subscription_cancel, register)
+public class Subscription internal constructor(delegate: AutoCloseable) : AutoCloseable by delegate
