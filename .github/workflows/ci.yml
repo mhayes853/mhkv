@@ -167,6 +167,102 @@ jobs:
             -scheme mhkv-Package \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest'
 
+  # The Kotlin binding, on the JVM and Kotlin/Native. The Swift tests and the Kotlin tests also read
+  # stores the other wrote, which BINDINGS.md asks of every binding.
+  kotlin-linux:
+    name: Kotlin (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.3.3
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v4
+
+      # For the script that builds the C library.
+      - name: Install binutils
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends binutils
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Publishing also compiles what the targets share, which testing does not.
+      - name: Test, share stores with Swift, and publish to the local Maven repository
+        working-directory: kotlin
+        run: |
+          ../Scripts/test-binding-interop.sh written-by-kotlin-jvm,written-by-kotlin-native \
+            ./gradlew check publishToMavenLocal --continue
+
+      # For the job without Swift.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kotlin-store-linux
+          path: kotlin/mhkv/build/store
+          if-no-files-found: error
+
+  # The same library on a machine that has never had Swift on it, which is what a user has, and on
+  # the oldest Java that the package supports.
+  kotlin-linux-without-swift:
+    name: Kotlin (Linux without Swift, Java 11)
+    needs: kotlin-linux
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: kotlin-store-linux
+          path: store
+
+      - name: Install a C compiler
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends gcc libc6-dev binutils ca-certificates
+
+      # The last one runs Gradle.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            11
+            21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test
+        working-directory: kotlin
+        run: MHKV_LIB_DIR="$GITHUB_WORKSPACE/store" ./gradlew check --continue -PtestJava=11
+
+  kotlin-macos:
+    name: Kotlin (macOS)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Publishing also compiles what the targets share, which testing does not.
+      - name: Test, share stores with Swift, and publish to the local Maven repository
+        working-directory: kotlin
+        run: |
+          ../Scripts/test-binding-interop.sh written-by-kotlin-jvm,written-by-kotlin-native \
+            ./gradlew check publishToMavenLocal --continue
+
   test-wasm:
     name: WebAssembly
     runs-on: ubuntu-latest
