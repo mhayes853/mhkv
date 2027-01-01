@@ -22,6 +22,7 @@
 
     private let pollInterval: Duration?
     private let notifier: CrossProcessNotifier?
+    private let post: CoalescedPost?
     private let state = Lock(State())
 
     /// Whether this coordinator posts cross-process notifications when local writes occur.
@@ -34,8 +35,10 @@
     init?(metaFilePath: String, configuration: MMKVConfiguration.ExternalChanges) {
       guard configuration.usesNotifications || configuration.pollInterval != nil else { return nil }
       self.pollInterval = configuration.pollInterval
-      self.notifier =
+      let notifier =
         configuration.usesNotifications ? CrossProcessNotifier(metaFilePath: metaFilePath) : nil
+      self.notifier = notifier
+      self.post = notifier.map { notifier in CoalescedPost { notifier.post() } }
     }
 
     /// Attaches the store this watches, before the store is handed to anything else.
@@ -45,12 +48,12 @@
 
     /// Notifies other processes that this store's files changed.
     func postLocalChange() {
-      self.notifier?.post()
+      self.post?.post()
     }
 
     /// Flushes any coalesced cross-process notification immediately.
     func flushPendingPost() {
-      self.notifier?.flush()
+      self.post?.flush()
     }
 
     /// Reconciles active watches with the store's current listener presence.
@@ -71,7 +74,7 @@
     /// Stops all watching and flushes any pending write notification before the store closes.
     func close() {
       self.update { $0.isClosed = true }
-      self.notifier?.flush(closing: true)
+      self.post?.flush(closing: true)
     }
 
     /// Checks mapped metadata and reloads within one store-lock transaction if it changed, then
