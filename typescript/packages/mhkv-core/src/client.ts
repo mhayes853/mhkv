@@ -1,4 +1,5 @@
 import type { Subscription } from './changes/subscription.js';
+import type { ChangeTransport } from './changes/transport.js';
 import { MMKVDirectory } from './directory.js';
 import { MMKVError, throwIfNotOk } from './errors.js';
 import { encodeExpiry, type Expiry } from './expiry.js';
@@ -37,6 +38,11 @@ export type FileProtection =
   | 'none'
   | 'unchanged';
 
+interface TransportChanges {
+  readonly transport: ChangeTransport;
+  readonly pollingEveryMs?: number;
+}
+
 /**
  * How a multi-process store watches for changes made by another process, or another copy of MMKV in
  * this one, while it has a listener. A single-process store ignores it.
@@ -46,9 +52,12 @@ export type FileProtection =
  * - `'notifications-only'`: notifications, with no polling.
  * - `{ pollingEveryMs }`: polling at an interval, which is at least 1 ms, together with
  *   notifications unless `notifications` is `false`.
+ * - `{ transport }`: messages of a transport of your own in place of notifications, together with
+ *   polling if `pollingEveryMs` is given. Every process that shares the store needs one.
  * - `'manual'`: only on reads, writes, and `MMKVStore.checkForExternalChanges()`.
  */
 export type ExternalChanges =
+  | TransportChanges
   | 'default'
   | 'notifications-only'
   | 'manual'
@@ -142,7 +151,13 @@ const FILE_PROTECTION_RAW: Record<FileProtection, number> = {
 const intervalSeconds = (milliseconds: unknown): number =>
   typeof milliseconds === 'number' ? milliseconds / 1000 : NaN;
 
-function encodeExternalChanges(raw: MHKVRaw, externalChanges: ExternalChanges): RawExternalChanges {
+const usesTransport = (changes: ExternalChanges | undefined): changes is TransportChanges =>
+  typeof changes === 'object' && changes !== null && 'transport' in changes;
+
+function encodeExternalChanges(
+  raw: MHKVRaw,
+  externalChanges: Exclude<ExternalChanges, TransportChanges>,
+): RawExternalChanges {
   switch (externalChanges) {
     case 'default':
       return MHKV_EXTERNAL_CHANGES_DEFAULT;
@@ -156,6 +171,24 @@ function encodeExternalChanges(raw: MHKVRaw, externalChanges: ExternalChanges): 
         externalChanges?.notifications ?? true,
       );
   }
+}
+
+function setExternalChanges(
+  raw: MHKVRaw,
+  config: ConfigurationHandle,
+  externalChanges: ExternalChanges,
+): void {
+  if (!usesTransport(externalChanges)) {
+    const encoded = encodeExternalChanges(raw, externalChanges);
+    raw.mhkv_configuration_set_external_changes(config, encoded);
+    return;
+  }
+  const { transport, pollingEveryMs } = externalChanges;
+  // Zero is how the raw layer says not to poll, and is no interval here.
+  const interval = pollingEveryMs === undefined ? 0 : intervalSeconds(pollingEveryMs) || NaN;
+  raw.mhkv_configuration_set_change_transport(config, interval, (message) =>
+    transport.send(message),
+  );
 }
 
 function applyOptionalConfig(
@@ -199,10 +232,7 @@ function applyOptionalConfig(
     raw.mhkv_configuration_set_default_expiry(config, encodeExpiry(raw, options.defaultExpiry));
   }
   if (options.externalChanges !== undefined) {
-    raw.mhkv_configuration_set_external_changes(
-      config,
-      encodeExternalChanges(raw, options.externalChanges),
-    );
+    setExternalChanges(raw, config, options.externalChanges);
   }
 }
 
@@ -224,7 +254,7 @@ export function createMHKV(
 
   const openWithConfig = (
     createConfig: () => { config: ConfigurationHandle; directory: string },
-    options: Omit<OpenOptions, 'directory' | 'mode'>,
+    options: TemporaryOpenOptions,
   ): MMKVStore => {
     const { config, directory } = createConfig();
     try {
@@ -237,6 +267,10 @@ export function createMHKV(
         directory,
         isReadOnly: options.readOnly ?? false,
         isEncrypted: options.encryption !== undefined && options.encryption.cipher !== 'none',
+        changeTransport:
+          options.mode === Mode.MULTI_PROCESS && usesTransport(options.externalChanges)
+            ? options.externalChanges.transport
+            : undefined,
       });
     } finally {
       raw.mhkv_configuration_destroy(config);

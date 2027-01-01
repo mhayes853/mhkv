@@ -43,6 +43,8 @@ typedef struct MHKVApi {
   void (*configuration_set_item_size_limit)(mhkv_configuration *, size_t);
   void (*configuration_set_default_expiry)(mhkv_configuration *, mhkv_expiry);
   void (*configuration_set_external_changes)(mhkv_configuration *, mhkv_external_changes);
+  void (*configuration_set_change_transport)(
+    mhkv_configuration *, double, void *, mhkv_change_send, mhkv_context_release);
 
   mhkv_status (*store_open)(const mhkv_configuration *, mhkv_store **);
   void (*store_destroy)(mhkv_store *);
@@ -97,6 +99,7 @@ typedef struct MHKVApi {
     mhkv_store *, const char *, const char *, void *, mhkv_change_callback,
     mhkv_context_release);
   void (*store_check_for_external_changes)(mhkv_store *);
+  void (*store_receive_change_message)(mhkv_store *, const void *, size_t);
 
   bool (*store_is_suspended)(mhkv_store *);
   void (*store_suspend)(mhkv_store *);
@@ -136,7 +139,13 @@ typedef struct HandleBox { void *ptr; } HandleBox;
 // subscription goes on until it is cancelled.
 typedef struct SubNode { mhkv_subscription *sub; struct SubNode *prev, *next; } SubNode;
 
+// A callback context counts as a reference to it, because a store that a worker leaves open goes on
+// calling its change transport once the worker is gone.
 typedef struct EnvApi {
+  atomic_int refcount;
+  // Held by other threads while they use a thread-safe function, which are gone once it is torn down.
+  pthread_mutex_t lock;
+  bool is_torn_down;
   MHKVApi api;
   napi_env env;
   pthread_t owner_thread;
@@ -144,6 +153,12 @@ typedef struct EnvApi {
   SubNode *active_subs;
   bool owns_log_handler;
 } EnvApi;
+
+static void env_api_release_ref(EnvApi *ea) {
+  if (atomic_fetch_sub(&ea->refcount, 1) != 1) return;
+  pthread_mutex_destroy(&ea->lock);
+  free(ea);
+}
 
 // MARK: - Basic N-API helpers
 
@@ -467,7 +482,7 @@ static void untrack_sub(EnvApi *ea, const mhkv_subscription *sub) {
 
 // MARK: - Thread-safe callbacks
 
-typedef enum CallbackKind { CB_CHANGE = 1, CB_LOG = 2, CB_INTEGRITY = 3 } CallbackKind;
+typedef enum CallbackKind { CB_CHANGE = 1, CB_LOG = 2, CB_INTEGRITY = 3, CB_MESSAGE = 4 } CallbackKind;
 
 typedef struct CallbackContext {
   EnvApi *env_api;
@@ -486,6 +501,7 @@ typedef struct ChangePayload {
 } ChangePayload;
 typedef struct LogPayload { int32_t level; char *text, *file, *fn; int32_t line; } LogPayload;
 typedef struct IntegrityPayload { char *id; int32_t kind; } IntegrityPayload;
+typedef struct MessagePayload { size_t size; uint8_t bytes[]; } MessagePayload;
 
 static char *c_strdup(const char *s) {
   if (!s) return NULL;
@@ -511,13 +527,18 @@ static void free_payload(CallbackKind kind, void *data) {
 }
 
 static void ctx_release_ref(CallbackContext *ctx) {
-  if (atomic_fetch_sub(&ctx->refcount, 1) == 1) free(ctx);
+  if (atomic_fetch_sub(&ctx->refcount, 1) != 1) return;
+  env_api_release_ref(ctx->env_api);
+  free(ctx);
 }
 
 static void on_c_release(void *raw_ctx) {
   CallbackContext *ctx = (CallbackContext *)raw_ctx;
   if (!ctx) return;
-  if (ctx->tsfn) napi_release_threadsafe_function(ctx->tsfn, napi_tsfn_release);
+  EnvApi *ea = ctx->env_api;
+  pthread_mutex_lock(&ea->lock);
+  if (ctx->tsfn && !ea->is_torn_down) napi_release_threadsafe_function(ctx->tsfn, napi_tsfn_release);
+  pthread_mutex_unlock(&ea->lock);
   ctx_release_ref(ctx);
 }
 
@@ -567,6 +588,9 @@ static void invoke_js_cb(napi_env env, napi_value js_fn, CallbackKind kind, void
     napi_set_named_property(env, obj, "functionName", fnv);
     napi_set_named_property(env, obj, "line", make_i32(env, p->line));
     argv[0] = obj;
+  } else if (kind == CB_MESSAGE) {
+    MessagePayload *p = (MessagePayload *)data;
+    argv[0] = make_u8_copy(env, p->bytes, p->size);
   } else {
     IntegrityPayload *p = (IntegrityPayload *)data;
     napi_create_string_utf8(env, p->id ? p->id : "", NAPI_AUTO_LENGTH, &argv[0]);
@@ -603,8 +627,12 @@ static void dispatch_cb(CallbackContext *ctx, void *payload) {
     } else {
       free_payload(ctx->kind, payload);
     }
-  } else if (napi_call_threadsafe_function(ctx->tsfn, payload, napi_tsfn_blocking) != napi_ok) {
-    free_payload(ctx->kind, payload);
+  } else {
+    pthread_mutex_lock(&ea->lock);
+    bool sent = !ea->is_torn_down &&
+      napi_call_threadsafe_function(ctx->tsfn, payload, napi_tsfn_blocking) == napi_ok;
+    pthread_mutex_unlock(&ea->lock);
+    if (!sent) free_payload(ctx->kind, payload);
   }
 }
 
@@ -645,6 +673,16 @@ static void c_integrity_cb(void *raw_ctx, const char *id, mhkv_integrity_failure
   dispatch_cb(ctx, p);
 }
 
+static void c_message_cb(void *raw_ctx, const void *message, size_t size) {
+  CallbackContext *ctx = (CallbackContext *)raw_ctx;
+  if (!ctx) return;
+  MessagePayload *p = (MessagePayload *)malloc(sizeof(MessagePayload) + size);
+  if (!p) return;
+  p->size = size;
+  memcpy(p->bytes, message, size);
+  dispatch_cb(ctx, p);
+}
+
 static CallbackContext *make_cb_ctx(napi_env env, EnvApi *ea, napi_value js_fn, CallbackKind kind) {
   napi_valuetype t;
   if (napi_typeof(env, js_fn, &t) != napi_ok || t != napi_function) {
@@ -667,6 +705,7 @@ static CallbackContext *make_cb_ctx(napi_env env, EnvApi *ea, napi_value js_fn, 
     return NULL;
   }
   napi_unref_threadsafe_function(env, ctx->tsfn);
+  atomic_fetch_add(&ea->refcount, 1);
   return ctx;
 }
 
@@ -843,6 +882,16 @@ DEF_CFG_SETTER(config_set_compare_before_set, bool, arg_bool, configuration_set_
 DEF_CFG_SETTER(config_set_item_size_limit, size_t, arg_size, configuration_set_item_size_limit)
 DEF_CFG_SETTER(config_set_default_expiry, uint64_t, arg_u64, configuration_set_default_expiry)
 DEF_CFG_SETTER(config_set_external_changes, uint64_t, arg_u64, configuration_set_external_changes)
+
+static napi_value fn_config_set_change_transport(napi_env env, napi_callback_info info) {
+  GET_ARGS(3); HandleBox *b = NULL; double interval = 0;
+  if (!unwrap_handle(env, args[0], &TAG_CONFIG, false, &b) || !arg_f64(env, args[1], &interval)) return NULL;
+  CallbackContext *ctx = make_cb_ctx(env, ea, args[2], CB_MESSAGE);
+  if (!ctx) return NULL;
+  ea->api.configuration_set_change_transport(
+    (mhkv_configuration *)b->ptr, interval, ctx, c_message_cb, on_c_release);
+  return get_undef(env);
+}
 
 static napi_value fn_config_set_encryption(napi_env env, napi_callback_info info) {
   GET_ARGS(3); HandleBox *b = NULL; int32_t enc = 0; const void *key = NULL; size_t key_len = 0;
@@ -1150,6 +1199,13 @@ static napi_value fn_store_subscribe_under(napi_env env, napi_callback_info info
   free(prefix); free(sep); return wrap_tracked_sub(env, ea, sub);
 }
 DEF_STORE_VOID(store_check_for_external_changes, store_check_for_external_changes)
+static napi_value fn_store_receive_change_message(napi_env env, napi_callback_info info) {
+  GET_ARGS(2); HandleBox *b = NULL; const void *message = NULL; size_t size = 0;
+  if (!unwrap_handle(env, args[0], &TAG_STORE, false, &b) ||
+      !arg_nullable_bytes(env, args[1], &message, &size)) return NULL;
+  ea->api.store_receive_change_message((mhkv_store *)b->ptr, message, size);
+  return get_undef(env);
+}
 
 // Lifecycle & maintenance
 DEF_STORE_RET(store_is_suspended, make_bool, store_is_suspended)
@@ -1255,19 +1311,22 @@ static void env_api_cleanup(void *arg) {
     ea->api.log_set_handler(NULL, NULL, NULL);
     ea->owns_log_handler = false;
   }
-  free(ea);
+  pthread_mutex_lock(&ea->lock);
+  ea->is_torn_down = true;
+  pthread_mutex_unlock(&ea->lock);
+  env_api_release_ref(ea);
 }
 
 // Single table driving both dlsym loading and JS property export for every function.
 #define BIND_FN(field, sym_name, wrapper)                                                          \
   do {                                                                                             \
     void *sym = dlsym(dl, #sym_name);                                                              \
-    if (!sym) { free(ea); return throw_err(env, "Missing symbol in libmhkv: " #sym_name); }   \
+    if (!sym) { env_api_release_ref(ea); return throw_err(env, "Missing symbol in libmhkv: " #sym_name); }\
     memcpy(&ea->api.field, &sym, sizeof(sym));                                                     \
     napi_value fn;                                                                                 \
     if (napi_create_function(env, #sym_name, NAPI_AUTO_LENGTH, wrapper, ea, &fn) != napi_ok ||     \
         napi_set_named_property(env, obj, #sym_name, fn) != napi_ok) {                             \
-      free(ea); return NULL;                                                                       \
+      env_api_release_ref(ea); return NULL;                                                        \
     }                                                                                              \
   } while (0)
 
@@ -1284,17 +1343,19 @@ static napi_value fn_load_library(napi_env env, napi_callback_info info) {
 
   EnvApi *ea = (EnvApi *)calloc(1, sizeof(EnvApi));
   if (!ea) return throw_err(env, "Out of memory");
+  atomic_init(&ea->refcount, 1);
+  pthread_mutex_init(&ea->lock, NULL);
   ea->env = env;
   ea->owner_thread = pthread_self();
   atomic_init(&ea->closing, false);
 
   napi_value obj;
-  if (napi_create_object(env, &obj) != napi_ok) { free(ea); return NULL; }
+  if (napi_create_object(env, &obj) != napi_ok) { env_api_release_ref(ea); return NULL; }
 
   // Verify ABI version before loading remaining symbols.
   BIND_FN(abi_version, mhkv_abi_version, fn_abi_version);
   if (ea->api.abi_version() != MHKV_ABI_VERSION) {
-    free(ea);
+    env_api_release_ref(ea);
     return throw_err(env, "MHKV ABI version mismatch");
   }
 
@@ -1324,6 +1385,7 @@ static napi_value fn_load_library(napi_env env, napi_callback_info info) {
   BIND_FN(configuration_set_item_size_limit, mhkv_configuration_set_item_size_limit, fn_config_set_item_size_limit);
   BIND_FN(configuration_set_default_expiry, mhkv_configuration_set_default_expiry, fn_config_set_default_expiry);
   BIND_FN(configuration_set_external_changes, mhkv_configuration_set_external_changes, fn_config_set_external_changes);
+  BIND_FN(configuration_set_change_transport, mhkv_configuration_set_change_transport, fn_config_set_change_transport);
 
   BIND_FN(store_open, mhkv_store_open, fn_store_open);
   BIND_FN(store_destroy, mhkv_store_destroy, fn_store_destroy);
@@ -1373,6 +1435,7 @@ static napi_value fn_load_library(napi_env env, napi_callback_info info) {
   BIND_FN(store_subscribe_key, mhkv_store_subscribe_key, fn_store_subscribe_key);
   BIND_FN(store_subscribe_under, mhkv_store_subscribe_under, fn_store_subscribe_under);
   BIND_FN(store_check_for_external_changes, mhkv_store_check_for_external_changes, fn_store_check_for_external_changes);
+  BIND_FN(store_receive_change_message, mhkv_store_receive_change_message, fn_store_receive_change_message);
 
   BIND_FN(store_is_suspended, mhkv_store_is_suspended, fn_store_is_suspended);
   BIND_FN(store_suspend, mhkv_store_suspend, fn_store_suspend);

@@ -407,6 +407,37 @@ const checks: [name: string, run: () => void][] = [
     },
   ],
   [
+    'A change transport sends, receives, and ends with its store',
+    () => {
+      const sent: Uint8Array[] = [];
+      const receivers = new Set<(message: Uint8Array) => void>();
+      const store = openTemporary({
+        mode: Mode.MULTI_PROCESS,
+        externalChanges: {
+          transport: {
+            send: (message) => sent.push(message),
+            receive(onMessage) {
+              receivers.add(onMessage);
+              return () => receivers.delete(onMessage);
+            },
+          },
+        },
+      });
+      const batches: string[] = [];
+      const sub = store.subscribe((b) => batches.push(b.kind));
+      store.setString('key', 'value');
+      expectEqual(sent.map((message) => message instanceof Uint8Array), [true], 'sent');
+      // The message is about this process's own write, so there is nothing to find.
+      for (const message of [sent[0]!, new Uint8Array()]) {
+        receivers.forEach((receive) => receive(message));
+      }
+      expectEqual([batches, receivers.size], [['local-keys'], 1], 'received');
+      store.close();
+      sub.cancel();
+      expectEqual([batches, receivers.size], [['local-keys', 'whole-store'], 0], 'closed');
+    },
+  ],
+  [
     'Encryption, rekey, expiry, backup, and restore',
     () => {
       const base = defaultDirectory();

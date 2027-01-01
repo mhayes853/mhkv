@@ -83,6 +83,7 @@ export {
   type WholeStoreReason,
 } from './changes/batch.js';
 export { createSubscription, type ChangesOptions, type Subscription } from './changes/subscription.js';
+export type { ChangeTransport } from './changes/transport.js';
 export type { CoreSnapshot, SnapshotKeys, KeyValue } from './snapshot.js';
 
 export {

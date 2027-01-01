@@ -173,6 +173,12 @@ export interface MHKVRaw {
     configuration: ConfigurationHandle,
     externalChanges: RawExternalChanges,
   ): void;
+  /** The binding releases `send`, which the C function takes a release function for. */
+  mhkv_configuration_set_change_transport(
+    configuration: ConfigurationHandle,
+    pollingIntervalSeconds: number,
+    send: (message: Uint8Array) => void,
+  ): void;
 
   // Stores
   mhkv_store_open(
@@ -306,6 +312,7 @@ export interface MHKVRaw {
     onChange: (batch: RawChangeBatch) => void,
   ): SubscriptionHandle;
   mhkv_store_check_for_external_changes(store: StoreHandle): void;
+  mhkv_store_receive_change_message(store: StoreHandle, message: Uint8Array): void;
 
   // Suspension & closing
   mhkv_store_is_suspended(store: StoreHandle): boolean;
@@ -398,6 +405,7 @@ export const MHKV_RAW_FUNCTIONS: readonly (keyof MHKVRaw)[] = [
   'mhkv_configuration_set_item_size_limit',
   'mhkv_configuration_set_default_expiry',
   'mhkv_configuration_set_external_changes',
+  'mhkv_configuration_set_change_transport',
   'mhkv_store_open',
   'mhkv_store_destroy',
   'mhkv_store_set_bool',
@@ -440,6 +448,7 @@ export const MHKV_RAW_FUNCTIONS: readonly (keyof MHKVRaw)[] = [
   'mhkv_store_subscribe_key',
   'mhkv_store_subscribe_under',
   'mhkv_store_check_for_external_changes',
+  'mhkv_store_receive_change_message',
   'mhkv_store_is_suspended',
   'mhkv_store_suspend',
   'mhkv_store_resume',
