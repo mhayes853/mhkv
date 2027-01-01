@@ -122,18 +122,27 @@ private fun String.isAtOrUnder(prefix: String, separator: String): Boolean {
 /**
  * A listener registration. Call [close] to stop listening, or scope the listener to a block with [use].
  *
+ * Store listeners close automatically with their store. Close process-wide integrity listeners
+ * explicitly. Closing twice is harmless. A callback already running may finish after close returns.
  * Dropping the reference does not close the subscription.
  */
-@OptIn(ExperimentalAtomicApi::class)
-public class Subscription internal constructor(handle: Long) : AutoCloseable {
-  private val handle = AtomicLong(handle)
+public class Subscription internal constructor(
+  register: (AutoCloseable) -> Long
+) : AutoCloseable by nativeSubscription(raw::mhkv_subscription_cancel, register)
 
-  /**
-   * Stops the listener from being called. Closing twice does nothing more. A call that another
-   * thread already has under way may still finish afterwards.
-   */
-  override fun close() {
-    // The library ignores a handle of zero.
-    raw.mhkv_subscription_cancel(this.handle.exchange(0))
+// A store can close on another thread before register returns its handle.
+@OptIn(ExperimentalAtomicApi::class)
+internal fun nativeSubscription(
+  cancel: (Long) -> Unit, register: (AutoCloseable) -> Long
+): AutoCloseable {
+  val handle = AtomicLong(0L)
+  val subscription = AutoCloseable {
+    val address = handle.exchange(CLOSED)
+    if (address != 0L && address != CLOSED) cancel(address)
   }
+  val address = register(subscription)
+  if (!handle.compareAndSet(0L, address)) cancel(address)
+  return subscription
 }
+
+private const val CLOSED = -1L
