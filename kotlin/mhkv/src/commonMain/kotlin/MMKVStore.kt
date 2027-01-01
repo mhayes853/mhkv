@@ -329,12 +329,12 @@ public class MMKVStore private constructor(
    * `processUnhandledException` on Kotlin/Native, which ends the program unless a hook is set.
    */
   public fun subscribe(onChange: (ChangeBatch) -> Unit): Subscription =
-    Subscription(this.withHandle { raw.mhkv_store_subscribe(it, this.callback(onChange)) })
+    Subscription { this.withHandle { raw.mhkv_store_subscribe(it, this.callback(onChange)) } }
 
   /** Calls [onChange] for each change that may have changed [key], as [subscribe] does. */
-  public fun subscribe(key: String, onChange: (ChangeBatch) -> Unit): Subscription = Subscription(
+  public fun subscribe(key: String, onChange: (ChangeBatch) -> Unit): Subscription = Subscription {
     this.withHandle { raw.mhkv_store_subscribe_key(it, key.toCString(), this.callback(onChange)) }
-  )
+  }
 
   /**
    * Calls [onChange] for each change that may have changed [key] or any of [others], as [subscribe]
@@ -345,9 +345,9 @@ public class MMKVStore private constructor(
   ): Subscription {
     if (others.isEmpty()) return this.subscribe(key.name, onChange)
     val names = others.mapTo(mutableSetOf(key.name)) { it.name }
-    return Subscription(
+    return Subscription {
       this.withHandle { raw.mhkv_store_subscribe(it, this.callback(onChange, only = names)) }
-    )
+    }
   }
 
   /**
@@ -356,13 +356,13 @@ public class MMKVStore private constructor(
    */
   public fun subscribeUnder(
     prefix: String, separator: String = ".", onChange: (ChangeBatch) -> Unit
-  ): Subscription = Subscription(
+  ): Subscription = Subscription {
     this.withHandle {
       raw.mhkv_store_subscribe_under(
         it, prefix.toCString(), separator.toCString(), this.callback(onChange)
       )
     }
-  )
+  }
 
   /**
    * Calls [onValue] with the value of [key] before this returns, and again whenever it may have
@@ -532,7 +532,7 @@ public class MMKVStore private constructor(
       val callback = IntegrityFailureCallback { id, kind ->
         reportingUncaught { onFailure(IntegrityFailure(id.decodeToString(), failureKindOf(kind))) }
       }
-      return Subscription(raw.mhkv_subscribe_to_integrity_failures(callback))
+      return Subscription { raw.mhkv_subscribe_to_integrity_failures(callback) }
     }
 
     private fun failureKindOf(code: Int): IntegrityFailure.Kind =
