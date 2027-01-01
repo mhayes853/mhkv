@@ -173,6 +173,21 @@ class ChangeTest : StoreTest() {
   }
 
   @Test
+  fun closingAnotherHandleDeliversTheFinalBatchEvenWhenTheListenerClosesAgain() {
+    val other = this.open()
+    lateinit var subscription: Subscription
+    subscription = this.store.subscribeUnder("user") {
+      subscription.close()
+      this.batches += it
+    }
+    other.close()
+    assertEquals(Reason.Closed, assertIs<ChangeBatch.WholeStore>(this.batches.single()).reason)
+    subscription.close()
+    this.store.subscribe("user") { this.batches += it }.use { }
+    assertEquals(1, this.batches.size)
+  }
+
+  @Test
   fun aListenerMayCloseTheStore() {
     this.store.subscribe { this.batches += it; it.store.close() }
     assertTrue(this.store.set("key", 1))

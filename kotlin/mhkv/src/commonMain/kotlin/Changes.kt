@@ -122,6 +122,8 @@ private fun String.isAtOrUnder(prefix: String, separator: String): Boolean {
 /**
  * A listener registration. Call [close] to stop listening, or scope the listener to a block with [use].
  *
+ * Store listeners close automatically with their store. Close process-wide integrity listeners
+ * explicitly. Closing twice is harmless. A callback already running may finish after close returns.
  * Dropping the reference does not close the subscription.
  */
 public class Subscription internal constructor(

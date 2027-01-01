@@ -4,6 +4,7 @@ import io.github.mhayes853.mhkv.raw.ChangeCallback
 import io.github.mhayes853.mhkv.raw.IntegrityFailureCallback
 import io.github.mhayes853.mhkv.raw.LockedCallback
 import io.github.mhayes853.mhkv.raw.MHKV_ENCRYPTION_NONE
+import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_CLOSED
 import io.github.mhayes853.mhkv.raw.raw
 import io.github.mhayes853.mhkv.raw.readBytes
 import io.github.mhayes853.mhkv.raw.toCString
@@ -329,12 +330,13 @@ public class MMKVStore private constructor(
    * `processUnhandledException` on Kotlin/Native, which ends the program unless a hook is set.
    */
   public fun subscribe(onChange: (ChangeBatch) -> Unit): Subscription =
-    Subscription { this.withHandle { raw.mhkv_store_subscribe(it, this.callback(onChange)) } }
+    this.listen(onChange, register = raw::mhkv_store_subscribe)
 
   /** Calls [onChange] for each change that may have changed [key], as [subscribe] does. */
-  public fun subscribe(key: String, onChange: (ChangeBatch) -> Unit): Subscription = Subscription {
-    this.withHandle { raw.mhkv_store_subscribe_key(it, key.toCString(), this.callback(onChange)) }
-  }
+  public fun subscribe(key: String, onChange: (ChangeBatch) -> Unit): Subscription =
+    this.listen(onChange) { store, callback ->
+      raw.mhkv_store_subscribe_key(store, key.toCString(), callback)
+    }
 
   /**
    * Calls [onChange] for each change that may have changed [key] or any of [others], as [subscribe]
@@ -345,9 +347,7 @@ public class MMKVStore private constructor(
   ): Subscription {
     if (others.isEmpty()) return this.subscribe(key.name, onChange)
     val names = others.mapTo(mutableSetOf(key.name)) { it.name }
-    return Subscription {
-      this.withHandle { raw.mhkv_store_subscribe(it, this.callback(onChange, only = names)) }
-    }
+    return this.listen(onChange, only = names, register = raw::mhkv_store_subscribe)
   }
 
   /**
@@ -356,12 +356,8 @@ public class MMKVStore private constructor(
    */
   public fun subscribeUnder(
     prefix: String, separator: String = ".", onChange: (ChangeBatch) -> Unit
-  ): Subscription = Subscription {
-    this.withHandle {
-      raw.mhkv_store_subscribe_under(
-        it, prefix.toCString(), separator.toCString(), this.callback(onChange)
-      )
-    }
+  ): Subscription = this.listen(onChange) { store, callback ->
+    raw.mhkv_store_subscribe_under(store, prefix.toCString(), separator.toCString(), callback)
   }
 
   /**
@@ -384,15 +380,29 @@ public class MMKVStore private constructor(
   }
 
   /** Tells [onChange] about each change, or about each that may have changed a key in [only]. */
-  private fun callback(onChange: (ChangeBatch) -> Unit, only: Set<String>? = null) =
-    ChangeCallback { _, kind, reason, isExternal, packedKeys ->
-      val changed = packedKeys.unpackStrings().toSet()
-      val observed = if (only == null) changed else changed intersect only
-      // Only a change to the whole store has no keys.
-      if (changed.isEmpty() || observed.isNotEmpty()) {
-        reportingUncaught { onChange(changeBatch(this, kind, reason, isExternal, observed)) }
+  private fun listen(
+    onChange: (ChangeBatch) -> Unit,
+    only: Set<String>? = null,
+    register: (Long, ChangeCallback) -> Long
+  ): Subscription {
+    val subscription = Subscription { owner ->
+      val callback = ChangeCallback { _, kind, reason, isExternal, packedKeys ->
+        reportingUncaught {
+          if (reason == MHKV_WHOLE_STORE_REASON_CLOSED) owner.close()
+          val changed = packedKeys.unpackStrings().toSet()
+          val observed = if (only == null) changed else changed intersect only
+          // Only a change to the whole store has no keys.
+          if (changed.isEmpty() || observed.isNotEmpty()) {
+            onChange(changeBatch(this, kind, reason, isExternal, observed))
+          }
+        }
       }
+      this.withHandle { register(it, callback) }
     }
+    // A listener registered after the final batch will never receive it.
+    if (this.isClosed) subscription.close()
+    return subscription
+  }
 
   /**
    * Checks whether another process, or another copy of MMKV, changed the store, and tells listeners if
