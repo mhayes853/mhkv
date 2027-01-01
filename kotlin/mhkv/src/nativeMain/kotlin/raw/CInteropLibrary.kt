@@ -239,7 +239,7 @@ private object CInteropLibrary : RawLibrary {
     cmhkv.mhkv_store_import_all(store.asStore(), source.asStore()).toLong()
 
   // Exclusive access
-  override fun mhkv_store_with_exclusive_lock(store: Long, body: LockedCallback) {
+  override fun mhkv_store_with_exclusive_lock(store: Long, body: () -> Unit) {
     val context = StableRef.create(body)
     try {
       cmhkv.mhkv_store_with_exclusive_lock(store.asStore(), context.asCPointer(), lockedFunction)
@@ -365,7 +365,9 @@ private object CInteropLibrary : RawLibrary {
   }
 
   // Integrity failures
-  override fun mhkv_subscribe_to_integrity_failures(onFailure: IntegrityFailureCallback): Long =
+  override fun mhkv_subscribe_to_integrity_failures(
+    onFailure: (id: ByteArray, kind: Int) -> Unit
+  ): Long =
     cmhkv.mhkv_subscribe_to_integrity_failures(
       contextOf(onFailure), integrityFailureFunction, releaseFunction
     ).toLong()
@@ -381,7 +383,7 @@ private val releaseFunction = staticCFunction { context: COpaquePointer? ->
 }
 
 private val lockedFunction = staticCFunction { context: COpaquePointer?, _: CPointer<mhkv_store>? ->
-  context!!.asStableRef<LockedCallback>().get().run()
+  context!!.asStableRef<() -> Unit>().get()()
 }
 
 private val changeFunction =
@@ -403,7 +405,7 @@ private val logFunction =
 
 private val integrityFailureFunction =
   staticCFunction { context: COpaquePointer?, id: CPointer<ByteVar>?, kind: Int ->
-    context!!.asStableRef<IntegrityFailureCallback>().get().onFailure(id.copyString(), kind)
+    context!!.asStableRef<(ByteArray, Int) -> Unit>().get()(id.copyString(), kind)
   }
 
 private fun mhkv_change_batch.packedKeys(): ByteArray {

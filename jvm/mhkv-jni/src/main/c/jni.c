@@ -1,10 +1,4 @@
-// Implements `JniLibrary` with the functions of `mhkv.h`. `RawLibrary` says how the types of the
-// header become types of the JVM.
-//
-// Every function here is the one of the header without its `mhkv_`, and does three things: it
-// copies its arrays in, calls the header's function, and copies what that wrote back out. Arrays
-// are copied, and not pinned with `GetPrimitiveArrayCritical`, because most of these functions
-// can wait for a lock or call back into the JVM, which a critical section must not.
+// Copy arrays because a call may block or reenter the JVM, both forbidden by GetPrimitiveArrayCritical.
 
 #include <jni.h>
 #include <pthread.h>
@@ -692,7 +686,7 @@ static jlong subscribe_to_integrity_failures(JNIEnv *env, jobject self, jobject 
 
 // Registration
 
-#define RAW_PACKAGE "io/github/mhayes853/mhkv/raw/"
+#define RAW_PACKAGE "io/github/mhayes853/mhkv/jni/"
 #define METHOD(name, descriptor) {"mhkv_" #name, descriptor, (void *)name}
 
 // The JVM looks each name and descriptor up in the class, so one that does not match its
@@ -755,7 +749,7 @@ static const JNINativeMethod methods[] = {
   METHOD(store_remove_under, "(J[B[B)V"),
   METHOD(store_remove_all, "(JZ)V"),
   METHOD(store_import_all, "(JJ)J"),
-  METHOD(store_with_exclusive_lock, "(JL" RAW_PACKAGE "LockedCallback;)V"),
+  METHOD(store_with_exclusive_lock, "(JLjava/lang/Runnable;)V"),
   METHOD(store_lock_exclusive, "(J)Z"),
   METHOD(store_unlock_exclusive, "(J)Z"),
   METHOD(change_batch_has_change_candidate, "(J[B)Z"),
@@ -791,7 +785,7 @@ static const JNINativeMethod methods[] = {
   METHOD(log_minimum_level, "()I"),
   METHOD(log_set_minimum_level, "(I)V"),
   METHOD(log_set_handler, "(L" RAW_PACKAGE "LogCallback;)V"),
-  METHOD(subscribe_to_integrity_failures, "(L" RAW_PACKAGE "IntegrityFailureCallback;)J"),
+  METHOD(subscribe_to_integrity_failures, "(Ljava/util/function/ObjIntConsumer;)J"),
 };
 
 static jmethodID method_of(
@@ -807,17 +801,17 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *loading_vm, void *reserved) {
   if ((*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
   if (pthread_key_create(&attachment, detach) != 0) return JNI_ERR;
 
-  run_locked = method_of(env, RAW_PACKAGE "LockedCallback", "run", "()V");
+  run_locked = method_of(env, "java/lang/Runnable", "run", "()V");
   if (run_locked == NULL) return JNI_ERR;
   receive_change = method_of(env, RAW_PACKAGE "ChangeCallback", "onChange", "(JIIZ[B)V");
   if (receive_change == NULL) return JNI_ERR;
   receive_log_message = method_of(env, RAW_PACKAGE "LogCallback", "onMessage", "(I[B[B[BI)V");
   if (receive_log_message == NULL) return JNI_ERR;
   receive_integrity_failure =
-    method_of(env, RAW_PACKAGE "IntegrityFailureCallback", "onFailure", "([BI)V");
+    method_of(env, "java/util/function/ObjIntConsumer", "accept", "(Ljava/lang/Object;I)V");
   if (receive_integrity_failure == NULL) return JNI_ERR;
 
-  jclass library = (*env)->FindClass(env, RAW_PACKAGE "JniLibrary");
+  jclass library = (*env)->FindClass(env, RAW_PACKAGE "MHKVNativeLibrary");
   if (library == NULL) return JNI_ERR;
   if ((*env)->RegisterNatives(env, library, methods, sizeof methods / sizeof methods[0]) != 0) {
     return JNI_ERR;

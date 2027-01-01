@@ -6,8 +6,6 @@ import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_CLOSED
 import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_EXTERNAL_CHANGE
 import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_RESTORED_FROM_BACKUP
 import io.github.mhayes853.mhkv.raw.MHKV_WHOLE_STORE_REASON_RESUMED
-import kotlin.concurrent.atomics.AtomicLong
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * One change to a store. A batch is only ever one kind of change:
@@ -126,20 +124,3 @@ private fun String.isAtOrUnder(prefix: String, separator: String): Boolean {
  * Dropping the reference does not close the subscription.
  */
 public class Subscription internal constructor(delegate: AutoCloseable) : AutoCloseable by delegate
-
-// A store can close on another thread before register returns its handle.
-@OptIn(ExperimentalAtomicApi::class)
-internal fun nativeSubscription(
-  cancel: (Long) -> Unit, register: (AutoCloseable) -> Long
-): AutoCloseable {
-  val handle = AtomicLong(0L)
-  val subscription = AutoCloseable {
-    val address = handle.exchange(CLOSED)
-    if (address != 0L && address != CLOSED) cancel(address)
-  }
-  val address = register(subscription)
-  if (!handle.compareAndSet(0L, address)) cancel(address)
-  return subscription
-}
-
-private const val CLOSED = -1L
