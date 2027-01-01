@@ -50,6 +50,8 @@ A binding has a raw layer and an idiomatic layer.
 - Every function, constant, and type in the header **must** be reachable from it, under a name
   that is recognisably the header's.
 - A test **must** fail when the header declares a function the raw layer does not wrap.
+- A binding that runs on the JVM **should** be written against [`mhkv-jni`](jvm/mhkv-jni), which
+  declares every function in Java and ships the library, rather than have JNI code of its own.
 - It **must** follow the header's conventions for strings, buffers, packed lists, and `out_`
   parameters. In particular, a read of no fixed size is retried with the size reported, and the
   size of the second read is checked as well.
