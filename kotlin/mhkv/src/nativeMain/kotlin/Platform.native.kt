@@ -1,6 +1,8 @@
 package io.github.mhayes853.mhkv
 
 import io.github.mhayes853.mhkv.raw.raw
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.ref.createCleaner
 
@@ -17,3 +19,20 @@ internal actual fun keepReachable(store: MMKVStore) {
 
 @OptIn(ExperimentalNativeApi::class)
 internal actual fun reportUncaught(error: Throwable): Unit = processUnhandledException(error)
+
+// A store can close on another thread before register returns its handle.
+@OptIn(ExperimentalAtomicApi::class)
+internal actual fun nativeSubscription(
+  cancel: (Long) -> Unit, register: (AutoCloseable) -> Long
+): AutoCloseable {
+  val handle = AtomicLong(0L)
+  val subscription = AutoCloseable {
+    val address = handle.exchange(CLOSED)
+    if (address != 0L && address != CLOSED) cancel(address)
+  }
+  val address = register(subscription)
+  if (!handle.compareAndSet(0L, address)) cancel(address)
+  return subscription
+}
+
+private const val CLOSED = -1L

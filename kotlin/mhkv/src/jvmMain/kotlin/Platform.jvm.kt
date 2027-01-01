@@ -1,5 +1,6 @@
 package io.github.mhayes853.mhkv
 
+import io.github.mhayes853.mhkv.jni.NativeSubscription
 import io.github.mhayes853.mhkv.raw.raw
 import java.lang.ref.Cleaner
 import java.lang.ref.Reference
@@ -16,3 +17,7 @@ internal actual fun reportUncaught(error: Throwable) {
   val thread = Thread.currentThread()
   thread.uncaughtExceptionHandler.uncaughtException(thread, error)
 }
+
+internal actual fun nativeSubscription(
+  cancel: (Long) -> Unit, register: (AutoCloseable) -> Long
+): AutoCloseable = NativeSubscription.register(cancel, register)
