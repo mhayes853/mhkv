@@ -1,6 +1,7 @@
 package io.github.mhayes853.mhkv.java;
 
 import static io.github.mhayes853.mhkv.java.Native.*;
+import static io.github.mhayes853.mhkv.jni.MHKVConstants.MHKV_WHOLE_STORE_REASON_CLOSED;
 
 import io.github.mhayes853.mhkv.jni.ChangeCallback;
 import java.lang.ref.Cleaner;
@@ -426,7 +427,10 @@ public final class MMKVStore implements AutoCloseable {
   private Subscription listen(Consumer<ChangeBatch> listener, ToLongFunction<ChangeCallback> register) {
     Objects.requireNonNull(listener);
     var sub = new Subscription(owner -> register.applyAsLong((address, kind, reason, external, packed) ->
-      callback(() -> listener.accept(copyBatch(this, kind, reason, external, packed)))));
+      callback(() -> {
+        if (reason == MHKV_WHOLE_STORE_REASON_CLOSED) owner.close();
+        listener.accept(copyBatch(this, kind, reason, external, packed));
+      })));
     // A closed store tells its listeners nothing, so let go of this one.
     if (isClosed()) sub.close();
     return sub;

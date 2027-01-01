@@ -56,6 +56,25 @@ class ChangeTest {
     }
   }
 
+  @Test void observerCanCloseAgainFromTheFinalBatch() {
+    var store = MMKVStore.openTemporary();
+    var key = Key.ofInt("n", 0);
+    store.set(key, 42);
+    var sub = new AtomicReference<Subscription>();
+    var values = new ArrayList<Integer>();
+    sub.set(store.observe(key, value -> {
+      if (store.isClosed()) sub.get().close();
+      values.add(value);
+    }));
+    store.close();
+    sub.get().close();
+    assertEquals(List.of(42, 0), values);
+
+    var late = store.observe(key, values::add);
+    late.close();
+    assertEquals(List.of(42, 0, 0), values);
+  }
+
   @Test void callbackErrorsStayOnTheJavaSide() {
     var thread = Thread.currentThread();
     var previous = thread.getUncaughtExceptionHandler();

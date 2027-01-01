@@ -183,7 +183,11 @@ try (var subscription = store.subscribeUnder("user", batch -> {
 `subscribe` accepts a listener alone or a string or typed key and a listener. `observe`
 delivers the current typed value immediately and again on candidate changes. The returned
 `Subscription` uses `AutoCloseable.close()` for cancellation, including inside the callback.
-Closing twice is safe. Callbacks run on the thread that made or detected the change.
+Closing twice is safe. A listener stays active if you drop the subscription. Closing the store
+through any handle releases its native subscriptions and delivers the final close batch.
+Process-wide integrity listeners require an explicit close, as shown below.
+
+Callbacks run on the thread that made or detected the change.
 Exceptions in native callbacks go to that thread's uncaught exception handler.
 
 Each operation delivers a `ChangeBatch.LocalKeys`, `ExternalKeys` or `WholeStore`.

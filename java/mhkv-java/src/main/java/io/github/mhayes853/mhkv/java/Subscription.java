@@ -4,7 +4,7 @@ import io.github.mhayes853.mhkv.jni.NativeSubscription;
 import java.util.function.ToLongFunction;
 
 /**
- * Close to stop listening.
+ * Close to stop listening. Store listeners close automatically with their store.
  * A callback already running on another thread may finish.
  */
 public final class Subscription implements AutoCloseable {
