@@ -20,9 +20,11 @@ import {
   MHKV_RECOVERY_RECOVER,
   type ConfigurationHandle,
   type MHKVRaw,
+  type StoreHandle,
   type RawExternalChanges,
 } from './raw.js';
-import { encodeEncryption, MMKVStore, type Encryption } from './store.js';
+import { encodeEncryption, type Encryption, type MMKVStore, type StoreMetadata } from './store.js';
+import { SyncableMMKVStore } from './syncable-store.js';
 
 export const Mode = {
   SINGLE_PROCESS: 'single-process',
@@ -109,11 +111,19 @@ export interface ClientBackendOptions {
   readonly defaultDirectory?: () => string;
 }
 
-export interface MHKVClient {
+/** The class of the stores that a backend opens: `MMKVStore`, or one that extends it. */
+export type StoreClass<Store extends MMKVStore> = new (
+  raw: MHKVRaw,
+  handle: StoreHandle,
+  metadata: StoreMetadata,
+) => Store;
+
+/** What a backend offers. Code for every backend takes a `MHKVClient<MMKVStore>`. */
+export interface MHKVClient<Store extends MMKVStore = SyncableMMKVStore> {
   readonly raw: MHKVRaw;
-  open(options: OpenOptions): MMKVStore;
-  openTemporary(options?: TemporaryOpenOptions): MMKVStore;
-  createMMKV(configuration?: MMKVConfiguration): MMKVStore;
+  open(options: OpenOptions): Store;
+  openTemporary(options?: TemporaryOpenOptions): Store;
+  createMMKV(configuration?: MMKVConfiguration): Store;
   existsMMKV(id: string, path?: string): boolean;
   deleteMMKV(id: string, path?: string): boolean;
   directory(path: string): MMKVDirectory;
@@ -206,16 +216,28 @@ function applyOptionalConfig(
   }
 }
 
-/** Binds the full idiomatic TypeScript API to a `MHKVRaw` backend and checks ABI version. */
+/**
+ * Binds the full idiomatic TypeScript API to a `MHKVRaw` backend and checks ABI version. A backend
+ * that cannot write a store to disk while the caller waits gives `MMKVStore` as its `storeClass`, so
+ * that its stores have no `sync()`.
+ */
+export function createMHKV(raw: MHKVRaw, backendOptions?: ClientBackendOptions): MHKVClient;
+export function createMHKV<Store extends MMKVStore>(
+  raw: MHKVRaw,
+  backendOptions: ClientBackendOptions & { readonly storeClass: StoreClass<Store> },
+): MHKVClient<Store>;
 export function createMHKV(
   raw: MHKVRaw,
-  backendOptions?: ClientBackendOptions,
-): MHKVClient {
+  {
+    defaultDirectory,
+    storeClass: Store = SyncableMMKVStore,
+  }: ClientBackendOptions & { readonly storeClass?: StoreClass<MMKVStore> } = {},
+): MHKVClient<MMKVStore> {
   assertBackendCompatible(raw);
 
   const resolveDefaultDir = (explicitPath: string | undefined): string => {
     if (explicitPath !== undefined) return explicitPath;
-    if (backendOptions?.defaultDirectory) return backendOptions.defaultDirectory();
+    if (defaultDirectory) return defaultDirectory();
     throw new MMKVError(
       'invalid-argument',
       'No directory path provided and this backend has no default directory; pass `path` (or use open({ directory, mode }))',
@@ -232,7 +254,7 @@ export function createMHKV(
       const { status, store } = raw.mhkv_store_open(config);
       throwIfNotOk(raw, status);
       if (store === null) throw new MMKVError('open-failed', raw.mhkv_status_message(1));
-      return new MMKVStore(raw, store, {
+      return new Store(raw, store, {
         id: options.id ?? 'mmkv.default',
         directory,
         isReadOnly: options.readOnly ?? false,

@@ -36,10 +36,19 @@ with flags of its own, so that every binding ships the same one.
 |---|---|---|
 | `libmhkv.so`, `libmhkv.dylib` | `Scripts/build-c-library.sh` | Loads a library at run time, such as Python, Kotlin and Java, C#, and JavaScript |
 | `libmhkv.a` | `Scripts/build-c-library.sh --static` | Links into its own binary, such as Rust and Go |
+| `mhkv.wasm` | `Scripts/build-c-library.sh --wasm` | Runs where there is only WebAssembly, such as JavaScript in a browser |
 
 A static library leaves the system's libraries to whoever links it. The script's comment
 lists them for each platform, and [`Scripts/test-c-library.sh`](Scripts/test-c-library.sh)
 links a C program with each kind, which is the place to look for a working command.
+
+The module exports every function of the header, `malloc` and `free`, and is a reactor: call its
+`_initialize` once before anything else. Its host provides WASI preview 1, with a file system that
+answers synchronously. It **must** save everything that a call writes at once or not at all, for
+example in one transaction after the call. The module writes a backup in place, over the one before
+it, so a host that can stop between two writes can lose both. A host cannot always make a C function
+pointer out of a function of its own, so the module imports one function for each callback, and
+[`callbacks.c`](swift/Wasm/Sources/MHKVWasm/callbacks.c) exports pointers to them.
 
 ## Two layers
 

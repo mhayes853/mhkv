@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { Worker } from 'node:worker_threads';
 import { expect, test } from 'vitest';
+import { summary } from '../../../test-support/binding/index.js';
 import { temporaryDirectory } from '../../../test-support/temporary.js';
-import { Key, Mode, open, openTemporary, type ChangeBatch } from '../src/index.js';
+import { Mode, open } from '../src/index.js';
 
 const indexUrl = new URL('../dist/index.js', import.meta.url).href;
 
@@ -18,84 +19,7 @@ function writeFromAnotherProcess(directory: string, key: string): void {
   ]);
 }
 
-/** What a batch says changed, as one value to compare. */
-const summary = (batch: ChangeBatch): string =>
-  batch.kind === 'whole-store' ? batch.reason : `${batch.kind}:${batch.keys.join(',')}`;
-
 const sleep = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
-
-test('two handles on the same files share changes and listeners', () => {
-  const dir = temporaryDirectory();
-  using h1 = open({ directory: dir, mode: Mode.SINGLE_PROCESS, id: 'shared' });
-  using h2 = open({ directory: dir, mode: Mode.SINGLE_PROCESS, id: 'shared' });
-
-  const seen: { keys: readonly string[]; value: string | undefined }[] = [];
-  using sub = h1.subscribe((batch) => {
-    seen.push({ keys: batch.keys, value: batch.getString('greeting') });
-  });
-
-  h2.setString('greeting', 'hello from handle 2');
-  expect(h1.getString('greeting')).toBe('hello from handle 2');
-  expect(seen).toStrictEqual([{ keys: ['greeting'], value: 'hello from handle 2' }]);
-
-  sub.cancel();
-  sub.cancel(); // idempotent
-});
-
-test('subscription cancelled during callback and store closed while listeners attached', async () => {
-  using store = openTemporary();
-  let calls = 0;
-
-  const sub = store.subscribe(() => {
-    calls += 1;
-    sub.cancel();
-  });
-
-  store.setString('a', '1');
-  store.setString('b', '2');
-  expect(calls).toBe(1);
-
-  // Close store while callback listener and AsyncIterable are attached.
-  const externalEvents: boolean[] = [];
-  const sub2 = store.subscribe((b) => externalEvents.push(b.isExternal));
-
-  const iter = store.changes()[Symbol.asyncIterator]();
-  const valIter = store.values(Key.string('k', { default: 'def' }))[Symbol.asyncIterator]();
-  const initial = await valIter.next();
-  expect(initial).toStrictEqual({ done: false, value: 'def' });
-
-  store.close();
-  expect(externalEvents).toStrictEqual([false]);
-
-  const closeBatch = await iter.next();
-  expect(closeBatch.done).toBe(false);
-  expect(closeBatch.value.keys).toStrictEqual([]);
-  expect(closeBatch.value.isExternal).toBe(false);
-  expect((await iter.next()).done).toBe(true);
-  expect((await valIter.next()).done).toBe(true);
-
-  sub2.cancel();
-});
-
-test('changes() keeps a restore that waits with other changes', async () => {
-  const backup = temporaryDirectory();
-  using store = openTemporary();
-  store.setString('a', 'backed up');
-  store.backUp(backup);
-
-  const iter = store.changes()[Symbol.asyncIterator]();
-  store.setString('a', 'later');
-  expect(store.restore(backup)).toBe(true);
-  const local = await iter.next();
-  expect(local.value.kind).toBe('local-keys');
-  expect(local.value.keys).toStrictEqual(['a']);
-  const restored = await iter.next();
-  expect(restored.value.kind).toBe('whole-store');
-  expect(restored.value.reason).toBe('restored-from-backup');
-  expect(restored.value.keys).toStrictEqual([]);
-  expect(restored.value.isExternal).toBe(false);
-  expect(restored.value.getString('a')).toBe('backed up');
-});
 
 test('a change by another process names its keys without checking for one', async () => {
   const dir = temporaryDirectory();

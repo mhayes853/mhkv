@@ -1256,7 +1256,8 @@ header documents each of them. Starting with ABI version 4, `mhkv_store_open` re
 
 A binding in another language uses the same interface as one library.
 [`Scripts/build-c-library.sh`](Scripts/build-c-library.sh) builds it as a shared library to load
-at run time, or with `--static` as a static library to link into the binding's own binary.
+at run time, with `--static` as a static library to link into the binding's own binary, or with
+`--wasm` as a WebAssembly module, about 280 KB gzipped, that is built with Embedded Swift.
 [`BINDINGS.md`](BINDINGS.md) says what a binding provides. The [Java](java) and [Kotlin](kotlin)
 bindings share the same [JNI library](jvm/mhkv-jni) on the JVM.
 
@@ -1340,7 +1341,8 @@ swift build --swift-sdk swift-6.3.3-RELEASE_wasm --target MHKV
 - `.opportunistic` compaction needs a background thread. Without one, which is how the Swift SDK
   builds, the store compacts when a write runs out of room, as `.onDemand` does.
 - Every call is synchronous, so the host's file system has to be as well. In a browser that means
-  a worker: see [`Examples/Browser`](Examples/Browser).
+  a worker: see [`Examples/Browser`](Examples/Browser). JavaScript and TypeScript can use
+  [`web-mhkv`](typescript/packages/web-mhkv), which works on a page too.
 - Every trait works. `Sharing` also needs `-Xcc -D_WASI_EMULATED_SIGNAL -Xcc
   -D_WASI_EMULATED_MMAN` on the command line, for a dependency of swift-sharing that imports
   Foundation's C headers.
@@ -1395,7 +1397,7 @@ than Embedded Swift has.
 | Android (arm64, x86_64) | Built |
 | Linux | Expected to work, not yet built or tested |
 | WebAssembly (WASI) | Built and tested, under Wasmtime and in Chromium |
-| WebAssembly (WASI) with Embedded Swift | Built, and smoke tested under Wasmtime |
+| WebAssembly (WASI) with Embedded Swift | Built, smoke tested under Wasmtime, and tested in browsers through [`web-mhkv`](typescript/packages/web-mhkv) |
 
 ## Known gaps
 

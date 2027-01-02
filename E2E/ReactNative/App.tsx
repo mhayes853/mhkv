@@ -3,8 +3,9 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { createMMKV, Key, useMMKVKey, useMMKVString } from 'react-native-mhkv';
+import type { CheckResult } from 'mhkv-e2e-checks';
 
-import { runChecks, type CheckResult } from './checks';
+import { runAllChecks } from './checks';
 
 const hookStore = createMMKV({ id: 'rn-e2e.hooks' });
 const hookJsonKey = Key.json<{ count: number }>('hook.json', { default: { count: 0 } });
@@ -33,7 +34,7 @@ export default function App() {
   const [hookResult, setHookResult] = useState<CheckResult>();
 
   useEffect(() => {
-    setResults(runChecks());
+    setResults(runAllChecks());
   }, []);
 
   useEffect(() => {

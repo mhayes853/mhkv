@@ -371,14 +371,22 @@ extension StoreState {
 extension StoreSnapshot {
   /// Existing backups use the same journal and exclusive metadata lock as restores.
   /// Failure to inspect an existing backup must never send it down the creation path.
+  ///
+  /// `MHKV_HOST_SAVES_ATOMICALLY` is for a host that saves everything a call writes at once or
+  /// not at all, as a browser's database does. It never has half a backup to recover from.
   func publish(to paths: StorePaths, fileSystem: FileSystem = .live) -> Bool {
     guard paths.isUnambiguous else { return false }
-    if fileSystem.fileSizeAtPath(paths.data) != nil {
-      var destination = StoreState(mapping: paths, fileSystem: fileSystem)
-      return destination.restore(self)
-    }
-    guard errno == ENOENT else { return false }
-    return self.publishFirstCopy(to: paths, fileSystem: fileSystem)
+    #if MHKV_HOST_SAVES_ATOMICALLY
+      return fileSystem.replaceFile(atPath: paths.data, with: self.data)
+        && fileSystem.replaceFile(atPath: paths.meta, with: self.metadataBytes)
+    #else
+      if fileSystem.fileSizeAtPath(paths.data) != nil {
+        var destination = StoreState(mapping: paths, fileSystem: fileSystem)
+        return destination.restore(self)
+      }
+      guard errno == ENOENT else { return false }
+      return self.publishFirstCopy(to: paths, fileSystem: fileSystem)
+    #endif
   }
 
   /// No previous pair exists to journal. Stage and flush the data, then make the metadata
@@ -425,6 +433,19 @@ extension StoreSnapshot {
     return rename(temporary, path) == 0
   }
 }
+
+#if MHKV_HOST_SAVES_ATOMICALLY
+  extension FileSystem {
+    /// Writes a whole file, over what it had before.
+    fileprivate func replaceFile(atPath path: String, with contents: [UInt8]) -> Bool {
+      let descriptor = self.open(path, O_WRONLY | O_CREAT | O_CLOEXEC, S_IRUSR | S_IWUSR)
+      guard descriptor >= 0 else { return false }
+      defer { _ = self.close(descriptor) }
+      return self.ftruncate(descriptor, off_t(contents.count)) == 0
+        && contents.withUnsafeBytes { self.writeAll(descriptor, $0, at: 0) }
+    }
+  }
+#endif
 
 /// The contents of the file at `path`, or `nil` if it cannot be read.
 private func readWholeFile(atPath path: String) -> [UInt8]? {

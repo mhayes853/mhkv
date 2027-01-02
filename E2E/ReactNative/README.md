@@ -16,6 +16,9 @@ on iOS and Android (alongside the Swift↔`react-native-mmkv` interop app in [`M
 - Encryption, `rekey`, expiry, `backUp`, and `restore`
 - React hooks (`useMMKVString`, `useMMKVKey`) updating synchronously via `useSyncExternalStore`
 
+Those that a browser also passes are in [`Support/Checks`](../Support/Checks), and the rest in
+[`checks.ts`](checks.ts).
+
 ## Running
 
 The app links the packages of the TypeScript workspace, so build them first. `metro.config.js`

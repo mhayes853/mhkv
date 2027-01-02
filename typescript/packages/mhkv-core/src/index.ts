@@ -8,6 +8,7 @@ export {
   type MMKVConfiguration,
   type OpenOptions,
   type Recovery,
+  type StoreClass,
   type MHKVClient,
   type TemporaryOpenOptions,
 } from './client.js';
@@ -18,6 +19,7 @@ export {
   type LockResult,
   type PlainWritableValue,
 } from './store.js';
+export { SyncableMMKVStore } from './syncable-store.js';
 
 export {
   createLocalStorage,

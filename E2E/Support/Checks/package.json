@@ -1,0 +1,8 @@
+{
+  "name": "mhkv-e2e-checks",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The checks that every end-to-end app of the TypeScript bindings runs. The app has what they import.",
+  "type": "module",
+  "exports": "./index.ts"
+}

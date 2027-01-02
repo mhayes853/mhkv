@@ -1,0 +1,32 @@
+{
+  "name": "web-mhkv",
+  "version": "0.1.0",
+  "description": "Browser bindings for mhkv over WebAssembly and IndexedDB.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./raw": {
+      "types": "./dist/raw.d.ts",
+      "default": "./dist/raw.js"
+    },
+    "./mhkv.wasm": {
+      "default": "./wasm/mhkv.wasm"
+    }
+  },
+  "files": [
+    "dist",
+    "wasm/mhkv.wasm",
+    "README.md"
+  ],
+  "dependencies": {
+    "mhkv-core": "0.1.0"
+  },
+  "scripts": {
+    "build:wasm": "node scripts/build-wasm.mjs"
+  }
+}

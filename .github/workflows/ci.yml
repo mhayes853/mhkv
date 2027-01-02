@@ -322,7 +322,8 @@ jobs:
       - uses: actions/checkout@v4
 
       # The bundle holds two SDKs, and the one for Embedded Swift has a suffix to its name.
-      - name: Install the Swift SDK for WebAssembly
+      - &install-embedded-wasm-sdk
+        name: Install the Swift SDK for WebAssembly
         run: |
           swift sdk install \
             "https://download.swift.org/swift-6.3.2-release/wasm-sdk/swift-6.3.2-RELEASE/swift-6.3.2-RELEASE_wasm.artifactbundle.tar.gz" \
@@ -466,6 +467,44 @@ jobs:
           npm ci
           npx tsc --build packages/node-mhkv
           npx vitest run packages/node-mhkv
+
+  # The package for browsers, over a stand-in for their files. E2E/Browser runs it in browsers.
+  typescript-web:
+    name: TypeScript (WebAssembly)
+    runs-on: ubuntu-latest
+    container: swift:6.3.2-noble
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: typescript/package-lock.json
+
+      - *install-embedded-wasm-sdk
+
+      - name: Name the directory the two languages share stores in
+        run: echo "MHKV_INTEROP_DIRECTORY=$RUNNER_TEMP/mhkv-interop" >> "$GITHUB_ENV"
+
+      - name: Write stores from Swift for TypeScript to read
+        run: swift test --filter BindingInteropTests
+
+      - name: Install TypeScript workspace dependencies
+        working-directory: typescript
+        run: npm ci
+
+      - name: Build, typecheck, and test web-mhkv
+        working-directory: typescript
+        run: |
+          npm run build:wasm
+          npm run typecheck
+          npm test -- packages/web-mhkv
+
+      - name: Read the stores TypeScript wrote from Swift
+        env:
+          MHKV_INTEROP_BINDING_STORES: written-by-web
+        run: swift test --filter BindingInteropTests
 
   typescript-macos:
     name: TypeScript (macOS)

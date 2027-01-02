@@ -105,6 +105,7 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return copy.buffer;
 }
 
+/** An open store. One that also has `sync()` is a `SyncableMMKVStore`. */
 export class MMKVStore implements Iterable<string>, Disposable {
   readonly id: string;
   readonly directory: string;
@@ -339,10 +340,10 @@ export class MMKVStore implements Iterable<string>, Disposable {
 
   withExclusiveLock<T>(
     body: [T] extends [never]
-      ? (store: MMKVStore) => T
+      ? (store: this) => T
       : [T] extends [PromiseLike<unknown>]
         ? never
-        : (store: MMKVStore) => T,
+        : (store: this) => T,
   ): LockResult<T> {
     if (!this.#raw.mhkv_store_lock_exclusive(this.#handle)) {
       return { locked: false };
@@ -354,7 +355,7 @@ export class MMKVStore implements Iterable<string>, Disposable {
     let value!: T;
 
     try {
-      value = (body as (store: MMKVStore) => T)(this);
+      value = (body as (store: this) => T)(this);
       if (
         value !== null &&
         typeof value === 'object' &&
@@ -604,10 +605,6 @@ export class MMKVStore implements Iterable<string>, Disposable {
   }
   releaseMemory(): void {
     this.#raw.mhkv_store_release_memory(this.#handle);
-  }
-  /** Writes the contents to disk before returning; throws an `MMKVError` when that fails. */
-  sync(): void {
-    throwIfNotOk(this.#raw, this.#raw.mhkv_store_sync(this.#handle));
   }
   get isExpiryEnabled(): boolean {
     return this.#raw.mhkv_store_is_expiry_enabled(this.#handle);
