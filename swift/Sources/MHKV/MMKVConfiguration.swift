@@ -356,6 +356,16 @@ extension MMKVConfiguration {
       return Self(notifications: .transport(transport), pollInterval: interval)
     }
 
+    /// Notifications that `send` carries, for a caller that hands what it receives to
+    /// ``MMKVStore/receiveChangeMessage(_:)``.
+    package static func sending(
+      _ send: @escaping @Sendable ([UInt8]) -> Void,
+      pollingEvery interval: Duration?
+    ) -> Self {
+      let transport = AnyChangeTransport(send: send, receive: nil)
+      return Self(notifications: .transport(transport), pollInterval: interval)
+    }
+
     /// Checks only on reads, writes, and ``MMKVStore/checkForExternalChanges()``.
     public static let manual = Self(notifications: .none, pollInterval: nil)
   }

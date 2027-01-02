@@ -10,13 +10,13 @@ enum ChangeNotifications: Sendable, Hashable {
 ///
 /// A transport need not be comparable, so two of these are equal when they are the same object.
 final class AnyChangeTransport: Sendable, Hashable {
-  let send: @Sendable ([UInt8]) -> Void
-  let receive: @Sendable (@escaping @Sendable ([UInt8]) -> Void) -> MMKVSubscription
+  typealias Receive = @Sendable (@escaping @Sendable ([UInt8]) -> Void) -> MMKVSubscription
 
-  init(
-    send: @escaping @Sendable ([UInt8]) -> Void,
-    receive: @escaping @Sendable (@escaping @Sendable ([UInt8]) -> Void) -> MMKVSubscription
-  ) {
+  let send: @Sendable ([UInt8]) -> Void
+  /// `nil` if the stores are handed their messages, with `MMKVStore.receiveChangeMessage(_:)`.
+  let receive: Receive?
+
+  init(send: @escaping @Sendable ([UInt8]) -> Void, receive: Receive?) {
     self.send = send
     self.receive = receive
   }

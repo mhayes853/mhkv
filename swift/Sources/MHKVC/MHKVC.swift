@@ -234,32 +234,6 @@ public func mhkv_external_changes_manual() -> mhkv_external_changes {
   ExternalChangesCase.manual.rawValue << externalChangesPayloadBits
 }
 
-/// A transport of a C caller, which hands what it receives to the stores itself.
-private struct SendingTransport: MMKVChangeTransport {
-  let context: CallbackContext
-  let sendMessage: mhkv_change_send
-
-  func send(_ message: [UInt8]) {
-    message.withUnsafeBytes {
-      self.sendMessage(self.context.pointer, $0.baseAddress!, $0.count)
-    }
-  }
-
-  func receive(_ onMessage: @escaping @Sendable ([UInt8]) -> Void) -> MMKVSubscription {
-    MMKVSubscription {}
-  }
-}
-
-/// The external changes of a store with `transport`, or `nil` if `seconds` is no polling interval.
-private func makeExternalChanges(
-  _ transport: SendingTransport,
-  pollingEvery seconds: Double
-) -> MMKVConfiguration.ExternalChanges? {
-  guard seconds != 0 else { return .transport(transport) }
-  guard let nanoseconds = makeIntervalNanoseconds(seconds) else { return nil }
-  return .transport(transport, pollingEvery: .nanoseconds(Int64(nanoseconds)))
-}
-
 // MARK: - Buffers
 
 /// Copies `strings` into a caller's buffer as a packed list, if all of it fits, and reports its
@@ -565,14 +539,16 @@ public func mhkv_configuration_set_change_transport(
   _ send: mhkv_change_send,
   _ release: mhkv_context_release?
 ) {
-  let transport = SendingTransport(
-    context: CallbackContext(context, release: release),
-    sendMessage: send
+  let context = CallbackContext(context, release: release)
+  let interval = makeIntervalNanoseconds(pollingIntervalSeconds)
+  let isValid = interval != nil || pollingIntervalSeconds == 0
+  let externalChanges = MMKVConfiguration.ExternalChanges.sending(
+    { message in message.withUnsafeBytes { send(context.pointer, $0.baseAddress!, $0.count) } },
+    pollingEvery: interval.map { .nanoseconds(Int64($0)) }
   )
-  configuration.configuration.set(
-    .externalChanges,
-    to: makeExternalChanges(transport, pollingEvery: pollingIntervalSeconds)
-  ) { $0.externalChanges = $1 }
+  configuration.configuration.set(.externalChanges, to: isValid ? externalChanges : nil) {
+    $0.externalChanges = $1
+  }
 }
 
 // MARK: - Stores

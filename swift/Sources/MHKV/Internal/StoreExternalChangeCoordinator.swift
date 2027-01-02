@@ -53,7 +53,7 @@
         self.notifier = Notifier(
           post: CoalescedPost { transport.send(ours.bytes) },
           subscribe: { onNotification in
-            transport.receive { message in
+            transport.receive? { message in
               if ours.mayDescribeSameStore(as: message) { onNotification() }
             }
           }
