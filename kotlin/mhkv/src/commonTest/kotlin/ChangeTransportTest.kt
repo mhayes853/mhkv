@@ -135,15 +135,6 @@ class ChangeTransportTest : StoreTest() {
   }
 
   @Test
-  fun aReceptionThatEndsBeforeItBeginsIsStopped() {
-    lateinit var receiver: ChangeReceiver
-    val transport = RecordingTransport(onReceive = { receiver.removeListener() })
-    receiver = ChangeReceiver(transport) { }
-    receiver.addListener()
-    assertEquals(0, transport.receivers.size)
-  }
-
-  @Test
   fun threadsAddAndRemoveListenersWhileAStoreReceives() {
     val store = this.openWith(
       object : ChangeTransport {

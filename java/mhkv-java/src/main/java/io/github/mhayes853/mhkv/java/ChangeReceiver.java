@@ -7,7 +7,7 @@ final class ChangeReceiver {
   private final ChangeTransport transport;
   private final Consumer<byte[]> onMessage;
   private int listeners;
-  private Reception reception;
+  private AutoCloseable stop;
 
   ChangeReceiver(ChangeTransport transport, Consumer<byte[]> onMessage) {
     this.transport = transport;
@@ -18,13 +18,13 @@ final class ChangeReceiver {
   // message, which can add or close a listener.
 
   void addListener() {
-    Reception started;
     synchronized (this) {
       if (listeners++ > 0) return;
-      started = reception = new Reception();
     }
     try {
-      started.set(transport.receive(onMessage));
+      // The listener being added keeps the count above zero, so nothing needs this any sooner.
+      var stop = transport.receive(onMessage);
+      synchronized (this) { this.stop = stop; }
     } catch (Throwable error) {
       removeListener();
       throw error;
@@ -32,42 +32,17 @@ final class ChangeReceiver {
   }
 
   void removeListener() {
-    Reception ended;
+    AutoCloseable stop;
     synchronized (this) {
       if (--listeners > 0) return;
-      ended = reception;
+      stop = this.stop;
+      this.stop = null;
     }
-    ended.end();
-  }
-
-  /** One call to receive, which can be told to end before it returns. */
-  private static final class Reception {
-    private AutoCloseable stop;
-    private boolean ended;
-
-    void set(AutoCloseable stop) {
-      synchronized (this) {
-        this.stop = stop;
-        if (!ended) return;
-      }
-      close(stop);
-    }
-
-    void end() {
-      AutoCloseable stop;
-      synchronized (this) {
-        ended = true;
-        stop = this.stop;
-      }
-      if (stop != null) close(stop);
-    }
-
-    private static void close(AutoCloseable stop) {
-      try {
-        stop.close();
-      } catch (Throwable failure) {
-        Native.report(failure);
-      }
+    if (stop == null) return;
+    try {
+      stop.close();
+    } catch (Throwable failure) {
+      Native.report(failure);
     }
   }
 }

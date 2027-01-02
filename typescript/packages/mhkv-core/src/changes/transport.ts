@@ -1,3 +1,5 @@
+import { createSubscription, type Subscription } from './subscription.js';
+
 /**
  * Carries messages between the processes that share multi-process stores, so that each one hears of
  * the others' writes, in place of the notifications of the operating system.
@@ -38,19 +40,13 @@ export class ChangeReceiver {
     this.#onMessage = onMessage;
   }
 
-  /** Counts one more listener, until the function this returns is called, however often that is. */
-  addListener(): () => void {
-    this.#stop ??= this.#transport.receive(this.#onMessage);
+  /** Counts one more listener, until the result is cancelled. */
+  addListener(): Subscription {
+    if (this.#listeners === 0) this.#stop = this.#transport.receive(this.#onMessage);
     this.#listeners += 1;
-    let isListening = true;
-    return () => {
-      if (!isListening) return;
-      isListening = false;
+    return createSubscription(() => {
       this.#listeners -= 1;
-      if (this.#listeners > 0) return;
-      const stop = this.#stop;
-      this.#stop = undefined;
-      stop?.();
-    };
+      if (this.#listeners === 0) this.#stop?.();
+    });
   }
 }

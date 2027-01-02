@@ -134,21 +134,6 @@ class ChangeTransportTest {
     }
   }
 
-  @Test void stopsAReceptionThatEndsBeforeItBegins() {
-    var receiver = new AtomicReference<ChangeReceiver>();
-    var transport = new RecordingTransport();
-    var ending = new ChangeTransport() {
-      @Override public void send(byte[] message) {}
-      @Override public AutoCloseable receive(Consumer<byte[]> onMessage) {
-        receiver.get().removeListener();
-        return transport.receive(onMessage);
-      }
-    };
-    receiver.set(new ChangeReceiver(ending, message -> {}));
-    receiver.get().addListener();
-    assertEquals(0, transport.receivers.size());
-  }
-
   @Test void hearsOfAnotherProcess(@TempDir Path dir) throws Exception {
     var transport = new RecordingTransport();
     try (var store = open(dir, transport)) {

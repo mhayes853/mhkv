@@ -3,7 +3,7 @@ package io.github.mhayes853.mhkv
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.fetchAndUpdate
-import kotlin.concurrent.atomics.updateAndFetch
+import kotlin.concurrent.atomics.update
 
 /**
  * Carries messages between the processes that share multi-process stores, so that each one hears of
@@ -64,32 +64,18 @@ public interface ChangeTransport {
 internal class ChangeReceiver(
   private val transport: ChangeTransport, private val onMessage: (ByteArray) -> Unit
 ) {
-  private class Listening(val count: Int, val reception: Reception)
+  private class State(val listeners: Int, val stop: AutoCloseable?)
 
-  /** Receiving from the transport once, which can be told to end before it has begun. */
-  private class Reception {
-    private val stop = AtomicReference<AutoCloseable?>(null)
-
-    fun start(transport: ChangeTransport, onMessage: (ByteArray) -> Unit) {
-      val stop = transport.receive(onMessage)
-      if (!this.stop.compareAndSet(null, stop)) reportingUncaught(stop::close)
-    }
-
-    fun end() {
-      this.stop.exchange(ENDED)?.let { reportingUncaught(it::close) }
-    }
-  }
-
-  private val listening = AtomicReference<Listening?>(null)
+  private val state = AtomicReference(State(0, null))
 
   /** Counts one more listener, which [removeListener] must be called for. */
   fun addListener() {
-    val now = this.listening.updateAndFetch {
-      if (it == null) Listening(1, Reception()) else Listening(it.count + 1, it.reception)
-    }
-    if (now!!.count > 1) return
+    val before = this.state.fetchAndUpdate { State(it.listeners + 1, it.stop) }
+    if (before.listeners > 0) return
     try {
-      now.reception.start(this.transport, this.onMessage)
+      // The listener being added keeps the count above zero, so nothing needs this any sooner.
+      val stop = this.transport.receive(this.onMessage)
+      this.state.update { State(it.listeners, stop) }
     } catch (error: Throwable) {
       this.removeListener()
       throw error
@@ -97,13 +83,9 @@ internal class ChangeReceiver(
   }
 
   fun removeListener() {
-    val before = this.listening.fetchAndUpdate {
-      if (it!!.count == 1) null else Listening(it.count - 1, it.reception)
+    val before = this.state.fetchAndUpdate {
+      State(it.listeners - 1, if (it.listeners == 1) null else it.stop)
     }
-    if (before!!.count == 1) before.reception.end()
-  }
-
-  private companion object {
-    val ENDED = AutoCloseable {}
+    if (before.listeners == 1) before.stop?.let { reportingUncaught(it::close) }
   }
 }

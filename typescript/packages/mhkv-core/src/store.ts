@@ -155,13 +155,13 @@ export class MMKVStore implements Iterable<string>, Disposable {
     listener: (batch: ChangeBatch) => void,
   ): Subscription {
     // The last batch of a store says that it is closed, and a closed store has no more.
-    const stopReceiving = this.isClosed ? undefined : this.#receiver?.addListener();
+    const receiving = this.isClosed ? undefined : this.#receiver?.addListener();
     const handle = register((rawBatch) => {
-      if (rawBatch.wholeStoreReason === MHKV_WHOLE_STORE_REASON_CLOSED) stopReceiving?.();
+      if (rawBatch.wholeStoreReason === MHKV_WHOLE_STORE_REASON_CLOSED) receiving?.cancel();
       listener(createChangeBatch(this.#raw, this, rawBatch));
     });
     return createSubscription(() => {
-      stopReceiving?.();
+      receiving?.cancel();
       this.#raw.mhkv_subscription_cancel(handle);
     });
   }
