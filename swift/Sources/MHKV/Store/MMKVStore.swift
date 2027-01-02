@@ -720,6 +720,13 @@ extension MMKVStore {
     self.instance.checkContentChanged()
     self.instance.operationDidFinish()
   }
+
+  /// Checks for external changes if `message`, which another process gave its
+  /// ``MMKVChangeTransport``, may be about this store.
+  package func receiveChangeMessage(_ message: [UInt8]) {
+    guard ChangeMessage(storeID: self.instance.id).mayDescribeSameStore(as: message) else { return }
+    self.checkForExternalChanges()
+  }
 }
 
 // MARK: - Suspension

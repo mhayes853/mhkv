@@ -139,11 +139,17 @@ final class CReadingContext: Sendable {
 final class CCallbackRecorder: Sendable {
   private let lock = NSLock()
   nonisolated(unsafe) private var recordedEvents = [String]()
+  nonisolated(unsafe) private var recordedMessages = [[UInt8]]()
   nonisolated(unsafe) private var recordedReleases = 0
 
   /// Every call, as a line of text.
   var events: [String] {
     self.lock.withLock { self.recordedEvents }
+  }
+
+  /// Every message a change transport was given.
+  var messages: [[UInt8]] {
+    self.lock.withLock { self.recordedMessages }
   }
 
   /// How often the context was released.
@@ -179,6 +185,12 @@ final class CCallbackRecorder: Sendable {
   static let release: mhkv_context_release = { context in
     let recorder = CCallbackRecorder.from(context)
     recorder.lock.withLock { recorder.recordedReleases += 1 }
+  }
+
+  static let onSend: mhkv_change_send = { context, message, size in
+    let message = [UInt8](UnsafeRawBufferPointer(start: message, count: size))
+    let recorder = CCallbackRecorder.from(context)
+    recorder.lock.withLock { recorder.recordedMessages.append(message) }
   }
 
   /// Records one event for each batch, its parts joined with commas: `key:<name>` for each key of

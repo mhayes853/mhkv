@@ -2,8 +2,10 @@ package io.github.mhayes853.mhkv
 
 import java.io.File
 import java.io.RandomAccessFile
+import java.util.Base64
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -56,27 +58,63 @@ class JvmStoreTest : StoreTest() {
     assertEquals("light", store.getString("theme"))
   }
 
+  private fun startOtherProcess(vararg options: String): Process = ProcessBuilder(
+    File(System.getProperty("java.home"), "bin/java").path, "-cp", System.getProperty("java.class.path"),
+    "io.github.mhayes853.mhkv.OtherProcess", this.directory.path, *options
+  ).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+
+  /** What a listener to what the other process writes is told first. */
+  private fun firstChangeHeard(store: MMKVStore, whileListening: () -> Unit): ChangeBatch {
+    val heard = CountDownLatch(1)
+    val batches = mutableListOf<ChangeBatch>()
+    store.subscribe("theirs") { batches += it; heard.countDown() }.use {
+      whileListening()
+      assertTrue(heard.await(10, TimeUnit.SECONDS))
+    }
+    return batches.first()
+  }
+
+  private fun assertWrittenByOtherProcess(batch: ChangeBatch) {
+    assertTrue(batch.isExternal)
+    assertIs<ChangeBatch.ExternalKeys>(batch)
+    assertEquals(setOf("theirs"), batch.keys)
+    assertEquals(2, batch.store.getInt("theirs"))
+  }
+
   @Test
   fun `a listener hears of a change made by another process`() {
     val store = this.open("shared", Mode.MultiProcess)
     store.set("mine", 1)
-    val heard = CountDownLatch(1)
-    val batches = mutableListOf<ChangeBatch>()
-    store.subscribe("theirs") { batches += it; heard.countDown() }
+    this.assertWrittenByOtherProcess(
+      this.firstChangeHeard(store) {
+        val process = this.startOtherProcess()
+        assertTrue(process.waitFor(30, TimeUnit.SECONDS))
+        assertEquals(0, process.exitValue())
+      }
+    )
+  }
 
-    val process = ProcessBuilder(
-      File(System.getProperty("java.home"), "bin/java").path, "-cp", System.getProperty("java.class.path"),
-      "io.github.mhayes853.mhkv.OtherProcess", this.directory.path
-    ).inheritIO().start()
-    assertTrue(process.waitFor(30, TimeUnit.SECONDS))
-    assertEquals(0, process.exitValue())
+  @Test
+  fun `a listener hears of another process through a transport alone`() {
+    val transport = object : ChangeTransport {
+      override fun send(message: ByteArray) = Unit
 
-    assertTrue(heard.await(10, TimeUnit.SECONDS))
-    val batch = batches.first()
-    assertTrue(batch.isExternal)
-    assertIs<ChangeBatch.ExternalKeys>(batch)
-    assertEquals(setOf("theirs"), batch.keys)
-    assertEquals(2, store.getInt("theirs"))
+      override fun receive(onMessage: (message: ByteArray) -> Unit): AutoCloseable {
+        val process = this@JvmStoreTest.startOtherProcess("with a transport")
+        val reader = thread {
+          process.inputStream.bufferedReader().forEachLine { onMessage(Base64.getDecoder().decode(it)) }
+        }
+        return AutoCloseable {
+          reader.join(30_000)
+          assertEquals(0, process.waitFor())
+        }
+      }
+    }
+    val store = this.open("shared", Mode.MultiProcess) {
+      externalChanges = ExternalChanges.transport(transport)
+    }
+    store.set("mine", 1)
+    this.assertWrittenByOtherProcess(this.firstChangeHeard(store) { })
   }
 
   @Test
@@ -113,12 +151,19 @@ class JvmStoreTest : StoreTest() {
   }
 }
 
-/** A program that changes the store the test above listens to. */
+/** A program that changes the store the tests above listen to, and prints what its transport sends. */
 object OtherProcess {
+  private val printing = object : ChangeTransport {
+    override fun send(message: ByteArray) = println(Base64.getEncoder().encodeToString(message))
+    override fun receive(onMessage: (message: ByteArray) -> Unit) = AutoCloseable { }
+  }
+
   @JvmStatic
   fun main(arguments: Array<String>) {
-    MMKVStore.open(MMKVDirectory(arguments[0]), Mode.MultiProcess) { id = "shared" }.use {
-      check(it.set("theirs", 2))
+    val store = MMKVStore.open(MMKVDirectory(arguments[0]), Mode.MultiProcess) {
+      id = "shared"
+      if (arguments.size > 1) externalChanges = ExternalChanges.transport(printing)
     }
+    store.use { check(it.set("theirs", 2)) }
   }
 }

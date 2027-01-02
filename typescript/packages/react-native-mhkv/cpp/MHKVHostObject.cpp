@@ -360,7 +360,33 @@ void integrityTrampoline(void *rawCtx, const char *id, mhkv_integrity_failure_ki
   });
 }
 
-// MARK: - Main JSI HostObject exposing all 93 functions of mhkv.h
+/// The `send` of a change transport. A store that is left open goes on calling it once the runtime is
+/// gone, so the host object lets go of the function before then.
+struct ChangeSender {
+  std::shared_ptr<RuntimeLifecycle> lifecycle;
+  std::shared_ptr<std::optional<jsi::Function>> send;
+};
+
+void releaseChangeSender(void *rawCtx) {
+  std::unique_ptr<ChangeSender> sender(static_cast<ChangeSender *>(rawCtx));
+  // A function is only let go of on the JavaScript thread.
+  sender->lifecycle->runOnJs([send = sender->send]() { send->reset(); });
+}
+
+void changeSendTrampoline(void *rawCtx, const void *message, size_t size) {
+  auto *sender = static_cast<ChangeSender *>(rawCtx);
+  auto *bytes = static_cast<const uint8_t *>(message);
+  auto lc = sender->lifecycle;
+  lc->runOnJs([lc, send = sender->send, copy = std::vector<uint8_t>(bytes, bytes + size)]() {
+    if (!lc->alive.load() || !*send) return;
+    try {
+      (*send)->call(*lc->rt, makeUint8Array(*lc->rt, copy));
+    } catch (...) {
+    }
+  });
+}
+
+// MARK: - Main JSI HostObject exposing every function of mhkv.h
 
 class MHKVHostObject final : public jsi::HostObject {
 public:
@@ -386,6 +412,9 @@ public:
     if (ownsLogHandler_) {
       mhkv_log_set_handler(nullptr, nullptr, nullptr);
       ownsLogHandler_ = false;
+    }
+    for (auto &weakSend : changeSends_) {
+      if (auto send = weakSend.lock()) send->reset();
     }
   }
 
@@ -470,6 +499,16 @@ private:
     ctx->lifecycle = lifecycle_;
     ctx->jsFn = std::make_shared<jsi::Function>(fnVal.asObject(rt).asFunction(rt));
     return ctx;
+  }
+
+  ChangeSender *makeChangeSender(jsi::Runtime &rt, const jsi::Value &fnVal) {
+    if (!fnVal.isObject() || !fnVal.asObject(rt).isFunction(rt)) {
+      throw jsi::JSError(rt, "Expected a callback function");
+    }
+    auto send = std::make_shared<std::optional<jsi::Function>>(fnVal.asObject(rt).asFunction(rt));
+    std::erase_if(changeSends_, [](const auto &weakSend) { return weakSend.expired(); });
+    changeSends_.push_back(send);
+    return new ChangeSender{lifecycle_, std::move(send)};
   }
 
   void registerAllMethods() {
@@ -627,6 +666,14 @@ private:
       mhkv_configuration_set_external_changes(
         unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration")->ptr(),
         requireUint64(rt, args[1], "externalChanges"));
+      return jsi::Value::undefined();
+    });
+    add("mhkv_configuration_set_change_transport", 3, [this](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+      requireArgs(rt, count, 3);
+      auto cfg = unwrapHandle<ConfigHandleHost>(rt, args[0], false, "configuration");
+      double interval = requireNumber(rt, args[1], "pollingIntervalSeconds");
+      mhkv_configuration_set_change_transport(
+        cfg->ptr(), interval, makeChangeSender(rt, args[2]), changeSendTrampoline, releaseChangeSender);
       return jsi::Value::undefined();
     });
 
@@ -877,6 +924,13 @@ private:
         changeTrampoline, releaseCallbackContext));
     });
     addStoreOp("mhkv_store_check_for_external_changes", mhkv_store_check_for_external_changes);
+    add("mhkv_store_receive_change_message", 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+      requireArgs(rt, count, 2);
+      auto s = unwrapHandle<StoreHandleHost>(rt, args[0], false, "store");
+      auto message = optionalBytes(rt, args[1]).value_or(std::vector<uint8_t>());
+      mhkv_store_receive_change_message(s->ptr(), message.data(), message.size());
+      return jsi::Value::undefined();
+    });
 
     // Lifecycle & maintenance
     addStoreOp("mhkv_store_is_suspended", mhkv_store_is_suspended);
@@ -993,6 +1047,7 @@ private:
   std::unordered_map<std::string, MethodEntry> methods_;
   std::mutex subsMutex_;
   std::vector<std::weak_ptr<SubscriptionHandleHost>> activeSubs_;
+  std::vector<std::weak_ptr<std::optional<jsi::Function>>> changeSends_;
   bool ownsLogHandler_ = false;
 };
 

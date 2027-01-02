@@ -33,10 +33,14 @@ public final class MMKVStore implements AutoCloseable {
   private static final Cleaner CLEANER = Cleaner.create();
   private final MMKVConfiguration configuration;
   private final long handle;
+  private final ChangeReceiver receiver;
 
   private MMKVStore(MMKVConfiguration configuration, long handle) {
     this.configuration = configuration;
     this.handle = handle;
+    var transport = configuration.externalChanges().transport;
+    boolean receives = transport != null && configuration.mode() == Mode.MULTI_PROCESS;
+    receiver = receives ? new ChangeReceiver(transport, this::receiveChangeMessage) : null;
     CLEANER.register(this, () -> LIB.mhkv_store_destroy(handle));
   }
 
@@ -426,7 +430,7 @@ public final class MMKVStore implements AutoCloseable {
 
   private Subscription listen(Consumer<ChangeBatch> listener, ToLongFunction<ChangeCallback> register) {
     Objects.requireNonNull(listener);
-    var sub = new Subscription(owner -> register.applyAsLong((address, kind, reason, external, packed) ->
+    var sub = Subscription.receiving(receiver, owner -> register.applyAsLong((address, kind, reason, external, packed) ->
       callback(() -> {
         if (reason == MHKV_WHOLE_STORE_REASON_CLOSED) owner.close();
         listener.accept(copyBatch(this, kind, reason, external, packed));
@@ -457,6 +461,10 @@ public final class MMKVStore implements AutoCloseable {
   }
 
   public void checkForExternalChanges() { perform(LIB::mhkv_store_check_for_external_changes); }
+
+  private void receiveChangeMessage(byte[] message) {
+    perform(h -> LIB.mhkv_store_receive_change_message(h, message));
+  }
 
   /** A fresh subscription per subscriber. Pending changes merge by kind, as in Swift. */
   public Flow.Publisher<ChangeBatch> changes() { return changes(BufferingPolicy.merging()); }

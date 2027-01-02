@@ -303,28 +303,29 @@ extension MMKVConfiguration {
   /// listeners, so other processes using this package hear about the writes immediately.
   ///
   /// Cross-process push notifications use Darwin notifications on Apple platforms and `inotify`
-  /// on Linux and Android. On other platforms, automatic detection relies on polling.
+  /// on Linux and Android. On other platforms, automatic detection relies on polling, or on an
+  /// ``MMKVChangeTransport`` of your own.
   public struct ExternalChanges: Sendable, Hashable {
     package static let defaultPollInterval: Duration = .milliseconds(250)
     package static let minimumPollInterval: Duration = .milliseconds(1)
 
-    package let usesNotifications: Bool
-    package let pollInterval: Duration?
+    let notifications: ChangeNotifications
+    let pollInterval: Duration?
 
-    private init(usesNotifications: Bool, pollInterval: Duration?) {
-      self.usesNotifications = usesNotifications
-      self.pollInterval = pollInterval
+    private init(notifications: ChangeNotifications, pollInterval: Duration?) {
+      self.notifications = notifications
+      self.pollInterval = pollInterval.map { max($0, Self.minimumPollInterval) }
     }
 
     /// Cross-process notifications between `mhkv` instances plus polling every 250 ms
     /// for other writers such as `react-native-mmkv`.
     public static let `default` = Self(
-      usesNotifications: true,
+      notifications: .system,
       pollInterval: Self.defaultPollInterval
     )
 
     /// Cross-process notifications between `mhkv` instances, with no polling timer.
-    public static let notificationsOnly = Self(usesNotifications: true, pollInterval: nil)
+    public static let notificationsOnly = Self(notifications: .system, pollInterval: nil)
 
     /// Polls the store's mapped metadata every `interval`, optionally also posting and
     /// listening for cross-process notifications.
@@ -334,13 +335,38 @@ extension MMKVConfiguration {
       every interval: Duration,
       notifications: Bool = true
     ) -> Self {
-      Self(
-        usesNotifications: notifications,
-        pollInterval: max(interval, Self.minimumPollInterval)
+      Self(notifications: notifications ? .system : .none, pollInterval: interval)
+    }
+
+    /// Notifications that `transport` carries, in place of the system's, optionally also polling
+    /// the store's mapped metadata every `interval` for other writers.
+    ///
+    /// Every process that shares the store needs a transport that reaches the others. Two values are
+    /// equal when they are copies of one, and not when each was made from the same transport.
+    ///
+    /// Intervals shorter than 1 millisecond are clamped to 1 millisecond.
+    public static func transport(
+      _ transport: some MMKVChangeTransport,
+      pollingEvery interval: Duration? = nil
+    ) -> Self {
+      let transport = AnyChangeTransport(
+        send: { transport.send($0) },
+        receive: { transport.receive($0) }
       )
+      return Self(notifications: .transport(transport), pollInterval: interval)
+    }
+
+    /// Notifications that `send` carries, for a caller that hands what it receives to
+    /// ``MMKVStore/receiveChangeMessage(_:)``.
+    package static func sending(
+      _ send: @escaping @Sendable ([UInt8]) -> Void,
+      pollingEvery interval: Duration?
+    ) -> Self {
+      let transport = AnyChangeTransport(send: send, receive: nil)
+      return Self(notifications: .transport(transport), pollInterval: interval)
     }
 
     /// Checks only on reads, writes, and ``MMKVStore/checkForExternalChanges()``.
-    public static let manual = Self(usesNotifications: false, pollInterval: nil)
+    public static let manual = Self(notifications: .none, pollInterval: nil)
   }
 }

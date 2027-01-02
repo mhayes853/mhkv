@@ -197,6 +197,34 @@ Keys are copied before delivery. A retained batch reads the store's **current** 
 For multi-process stores, use the default external observation, notifications, polling or
 manual `checkForExternalChanges()`. Use `suspend()` and `resume()` to pause and resume access.
 
+### Change transports
+
+Notifications between processes can travel over your own channel, such as a socket, instead
+of the operating system's:
+
+```java
+final class SocketTransport implements ChangeTransport {
+  @Override public void send(byte[] message) { socket.write(message); }
+
+  @Override public AutoCloseable receive(Consumer<byte[]> onMessage) {
+    var reader = socket.addReader(onMessage);
+    return () -> socket.removeReader(reader);
+  }
+}
+
+var configuration = MMKVConfiguration.builder(directory, Mode.MULTI_PROCESS)
+    .externalChanges(ExternalChanges.transport(new SocketTransport()))
+    .build();
+```
+
+Processes must still share the store's files. Messages hold no keys or values, and losing or
+delaying one is harmless: reads and writes look for changes anyway, and only listeners hear of
+them later. Every process sharing the store needs a transport that reaches the others. Pass a
+polling interval as the second argument to also notice writers that have none.
+
+`send` runs on the writing thread or a background one. Return quickly, and do not write to the
+store. Messages are received while the store has listeners and is open.
+
 ### Java Flow
 
 ```java

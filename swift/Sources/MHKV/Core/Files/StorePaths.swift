@@ -122,17 +122,22 @@ struct StorePaths: Sendable {
 
   /// The lowercase hexadecimal MD5 digest of a string's UTF-8 bytes.
   static func md5Hex(_ string: String) -> String {
-    var digest = [UInt8](repeating: 0, count: 16)
-    var string = string
-    string.withUTF8 { mhkv_md5_digest($0.baseAddress, $0.count, &digest) }
     let digits = Array("0123456789abcdef".utf8)
     var hex = [UInt8]()
     hex.reserveCapacity(32)
-    for byte in digest {
+    for byte in Self.md5(string) {
       hex.append(digits[Int(byte >> 4)])
       hex.append(digits[Int(byte & 0xf)])
     }
     return String(decoding: hex, as: UTF8.self)
+  }
+
+  /// The MD5 digest of a string's UTF-8 bytes.
+  static func md5(_ string: String) -> [UInt8] {
+    var digest = [UInt8](repeating: 0, count: 16)
+    var string = string
+    string.withUTF8 { mhkv_md5_digest($0.baseAddress, $0.count, &digest) }
+    return digest
   }
 
   /// A root directory as MMKV's `NameSpace` records it: absolute, with symbolic links in the part

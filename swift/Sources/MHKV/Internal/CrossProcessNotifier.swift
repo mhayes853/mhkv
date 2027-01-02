@@ -9,9 +9,7 @@ import _MHKVLibC
 ///
 /// On Apple platforms this uses Darwin notifications (`notify_post` / `notify_register_dispatch`),
 /// which reach other processes in the same sandbox (such as an app and its extensions) with no
-/// polling and no extra entitlements. Rapid bursts of writes are coalesced while isolated writes
-/// post synchronously so short-lived processes (such as app extensions) do not exit before their
-/// notification goes out.
+/// polling and no extra entitlements.
 ///
 /// On Linux and Android this uses `inotify` on the store's `.crc` metadata file paired with
 /// `utimensat` on write, waking watchers in other processes without altering file contents or
@@ -32,127 +30,54 @@ final class CrossProcessNotifier: Sendable {
     "mhkv.change.\(StorePaths.md5Hex(metaFilePath))"
   }
 
-  #if canImport(Darwin) || os(Linux) || os(Android)
-    private static let coalesceWindowNanos: UInt64 = 1_000_000  // 1 ms
+  #if canImport(Darwin)
+    private static let queue = DispatchQueue(
+      label: "mhkv.external-changes.notifications",
+      qos: .utility
+    )
+    private let name: String
 
-    private struct State: Sendable {
-      var lastPostNanos: UInt64 = 0
-      var trailingScheduled = false
-      var isClosed = false
+    init(metaFilePath: String) {
+      self.name = Self.notificationName(forMetaFilePath: metaFilePath)
     }
-
-    private let state = Lock(State())
-
-    #if canImport(Darwin)
-      private static let queue = DispatchQueue(
-        label: "mhkv.external-changes.notifications",
-        qos: .utility
-      )
-      private let name: String
-
-      init(metaFilePath: String) {
-        self.name = Self.notificationName(forMetaFilePath: metaFilePath)
-      }
-
-      private func deliver() {
-        _ = notify_post(self.name)
-      }
-
-      private func scheduleTrailing(delayNanos: UInt64, deadline _: MonotonicInstant) {
-        Self.queue.asyncAfter(deadline: .now() + .nanoseconds(Int(delayNanos))) { [weak self] in
-          self?.flush()
-        }
-      }
-
-      func subscribe(_ onNotification: @escaping @Sendable () -> Void) -> MMKVSubscription? {
-        var token: Int32 = NOTIFY_TOKEN_INVALID
-        let status = notify_register_dispatch(self.name, &token, Self.queue) { _ in
-          onNotification()
-        }
-        guard status == NOTIFY_STATUS_OK, token != NOTIFY_TOKEN_INVALID else { return nil }
-        return MMKVSubscription { [token] in _ = notify_cancel(token) }
-      }
-    #else
-      private let metaFilePath: String
-      /// Pre-encoded NUL-terminated UTF-8 path so `utimensat` never bridges or allocates a C string.
-      private let metaFilePathCString: [CChar]
-
-      init(metaFilePath: String) {
-        self.metaFilePath = metaFilePath
-        self.metaFilePathCString = Array(metaFilePath.utf8CString)
-      }
-
-      private func deliver() {
-        // Updating the `.crc` file's timestamps emits `IN_ATTRIB` to every inotify watcher on its
-        // inode without altering file contents or taking any lock.
-        self.metaFilePathCString.withUnsafeBufferPointer { path in
-          guard let base = path.baseAddress else { return }
-          _ = utimensat(Int32(AT_FDCWD), base, nil, 0)
-        }
-      }
-
-      private func scheduleTrailing(delayNanos _: UInt64, deadline: MonotonicInstant) {
-        StoreScheduler.externalChanges.schedule(at: deadline) { [weak self] in
-          self?.flush()
-        }
-      }
-
-      func subscribe(_ onNotification: @escaping @Sendable () -> Void) -> MMKVSubscription? {
-        InotifyWatcher.shared.add(path: self.metaFilePath, onEvent: onNotification)
-      }
-    #endif
 
     func post() {
-      let now = MonotonicInstant.now().nanoseconds
-      enum Action {
-        case postNow
-        case scheduleTrailing(delayNanos: UInt64, deadline: MonotonicInstant)
-        case none
+      _ = notify_post(self.name)
+    }
+
+    func subscribe(_ onNotification: @escaping @Sendable () -> Void) -> MMKVSubscription? {
+      var token: Int32 = NOTIFY_TOKEN_INVALID
+      let status = notify_register_dispatch(self.name, &token, Self.queue) { _ in
+        onNotification()
       }
-      let action: Action = self.state.withLock { state in
-        guard !state.isClosed else { return .none }
-        let elapsed =
-          now >= state.lastPostNanos ? now - state.lastPostNanos : Self.coalesceWindowNanos
-        if state.lastPostNanos == 0 || elapsed >= Self.coalesceWindowNanos {
-          state.lastPostNanos = now
-          state.trailingScheduled = false
-          return .postNow
-        }
-        guard !state.trailingScheduled else { return .none }
-        state.trailingScheduled = true
-        return .scheduleTrailing(
-          delayNanos: Self.coalesceWindowNanos - elapsed,
-          deadline: MonotonicInstant(nanoseconds: state.lastPostNanos &+ Self.coalesceWindowNanos)
-        )
-      }
-      switch action {
-      case .postNow:
-        self.deliver()
-      case .scheduleTrailing(let delayNanos, let deadline):
-        self.scheduleTrailing(delayNanos: delayNanos, deadline: deadline)
-      case .none:
-        break
+      guard status == NOTIFY_STATUS_OK, token != NOTIFY_TOKEN_INVALID else { return nil }
+      return MMKVSubscription { [token] in _ = notify_cancel(token) }
+    }
+  #elseif os(Linux) || os(Android)
+    private let metaFilePath: String
+    /// Pre-encoded NUL-terminated UTF-8 path so `utimensat` never bridges or allocates a C string.
+    private let metaFilePathCString: [CChar]
+
+    init(metaFilePath: String) {
+      self.metaFilePath = metaFilePath
+      self.metaFilePathCString = Array(metaFilePath.utf8CString)
+    }
+
+    func post() {
+      // Updating the `.crc` file's timestamps emits `IN_ATTRIB` to every inotify watcher on its
+      // inode without altering file contents or taking any lock.
+      self.metaFilePathCString.withUnsafeBufferPointer { path in
+        guard let base = path.baseAddress else { return }
+        _ = utimensat(Int32(AT_FDCWD), base, nil, 0)
       }
     }
 
-    func flush(closing: Bool = false) {
-      let shouldPost = self.state.withLock { state in
-        if closing { state.isClosed = true }
-        guard state.trailingScheduled else { return false }
-        state.trailingScheduled = false
-        if !closing {
-          state.lastPostNanos = MonotonicInstant.now().nanoseconds
-        }
-        return true
-      }
-      if shouldPost {
-        self.deliver()
-      }
+    func subscribe(_ onNotification: @escaping @Sendable () -> Void) -> MMKVSubscription? {
+      InotifyWatcher.shared.add(path: self.metaFilePath, onEvent: onNotification)
     }
   #else
     init(metaFilePath: String) {}
     func post() {}
-    func flush(closing: Bool = false) {}
     func subscribe(_ onNotification: @escaping @Sendable () -> Void) -> MMKVSubscription? { nil }
   #endif
 }

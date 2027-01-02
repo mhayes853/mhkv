@@ -720,8 +720,9 @@ A listener is given one batch for each change, and a batch is one of three kinds
   Apple platforms and `inotify` on Linux and Android) and lock-free metadata polling (every
   250 ms by default) for other writers such as `react-native-mmkv`. Configure this with
   `MMKVConfiguration.externalChanges` (`.default`, `.notificationsOnly`,
-  `.polling(every:notifications:)`, or `.manual`). The changes noticed together come as one
-  batch, before the batch of any operation that noticed them.
+  `.polling(every:notifications:)`, `.manual`, or
+  [a transport of your own](#change-transports)). The changes noticed together come as one batch,
+  before the batch of any operation that noticed them.
 - `wholeStore` says any key may read differently, with a reason: an external change whose keys
   the store couldn't tell (`.externalChange`), or the store being resumed, restored from a
   backup, or closed. Closing gives the last batch a listener receives.
@@ -809,6 +810,43 @@ Both can deliver the value they last delivered. They run whenever the key is wri
 elsewhere, even with the same value, and on every whole-store change. To see
 only actual changes, drop the repeats, for instance with `removeDuplicates()` from
 [swift-async-algorithms](https://github.com/apple/swift-async-algorithms).
+
+### Change transports
+
+The notifications between processes can go over something other than the operating system's, such as
+a socket, where those do not reach or the platform has none:
+
+```swift
+struct SocketTransport: MMKVChangeTransport {
+  let socket: Socket
+
+  func send(_ message: [UInt8]) {
+    self.socket.write(message)
+  }
+
+  func receive(_ onMessage: @escaping @Sendable ([UInt8]) -> Void) -> MMKVSubscription {
+    let id = self.socket.addReader(onMessage)
+    return MMKVSubscription { self.socket.removeReader(id) }
+  }
+}
+
+let configuration = MMKVConfiguration(
+  directory: directory,
+  mode: .multiProcess,
+  externalChanges: .transport(SocketTransport(socket: socket))
+)
+```
+
+- The processes still have to share the store's files. A message only says that a store changed, and
+  each process reads what changed from the files. It holds no keys or values.
+- A message that is lost, late, repeated, or out of order does no harm. Every read and write looks
+  for changes anyway, so only listeners hear of a change later.
+- Every process that shares the store needs a transport that reaches the others. A writer that has
+  none, such as react-native-mmkv, is only noticed by polling, which
+  `.transport(_:pollingEvery:)` adds.
+- `send` runs after each write, or after the last of a burst, on the thread that wrote or on a
+  background one. It should return quickly, and must not write to the store.
+- Messages are received while the store has a listener and is not suspended or closed.
 
 ## Sharing a store with React Native
 

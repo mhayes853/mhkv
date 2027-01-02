@@ -78,6 +78,7 @@ A binding has a raw layer and an idiomatic layer.
 | Coding | Values of the user's own types go through the language's serialization, chosen by the caller. No list of supported types is built in. | `serde`, `kotlinx.serialization`, dataclasses |
 | Exclusive lock | It is scoped to a block. No bare lock and unlock pair is exposed. A block that took nothing, because the store is suspended or closed, is told apart from one that did. | Closure, context manager, lambda, guard |
 | Changes | A listener receives one batch per operation, with its kind, its keys, the reason for a whole-store change, and whether the change was external. A batch says whether it has a change candidate for a key or under a prefix, and reads values from the store. | Callback, plus `Flow`, async iterator, `Stream` |
+| Change transports | A transport of the user's own is one object, which sends messages and receives them. The binding receives while the store has a listener and is not closed, and passes each message on as it is. | Interface with `send` and `receive`, a trait |
 | Subscriptions | Each returns a handle that cancels it, and cancelling twice is harmless. | Handle object, context manager, RAII |
 | Expiry | It is an explicit argument of a write, and never a default. | Optional parameter |
 | Directories, backup, maintenance | They are exposed as the header groups them. | Methods on a directory or store object |
@@ -120,6 +121,9 @@ but not stand in for one.
   before the callback returns.
 - A callback's context **must** stay alive until its release function runs, and not only until
   the subscription is cancelled.
+- A change transport belongs to the store, which stays open until it is closed, and so can be
+  called after the runtime that opened the store has ended, such as that of a worker. The call
+  **must** then do nothing.
 - An error raised inside a callback or a locked block **must not** cross the C boundary.
   Catch it, and raise it again on the caller's side where there is one.
 - A store may be closed or suspended from inside a locked block, which takes full effect once

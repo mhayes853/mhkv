@@ -248,6 +248,7 @@ test('an invalid externalChanges or compaction fails the open', () => {
     { externalChanges: { pollingEveryMs: 0 } },
     { externalChanges: { pollingEveryMs: -5, notifications: false } },
     { externalChanges: { pollingEveryMs: Infinity } },
+    { externalChanges: { pollingEveryMs: 0, transport: { send() {}, receive: () => () => {} } } },
     { externalChanges: 'sometimes' as never },
     { compaction: { opportunisticAfterMs: 0 } },
     { compaction: { opportunisticAfterMs: NaN } },

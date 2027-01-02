@@ -92,7 +92,7 @@ public final class MMKVConfiguration {
       LIB.mhkv_configuration_set_compare_before_set(config, compareBeforeSet);
       LIB.mhkv_configuration_set_item_size_limit(config, itemSizeLimit);
       LIB.mhkv_configuration_set_default_expiry(config, defaultExpiry.bits);
-      LIB.mhkv_configuration_set_external_changes(config, externalChanges.bits);
+      externalChanges.applyTo(config);
       return longOut(out -> LIB.mhkv_store_open(config, out));
     } finally {
       LIB.mhkv_configuration_destroy(config);

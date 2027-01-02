@@ -68,11 +68,35 @@ Two options say what a store does while it is otherwise idle:
 
 | Option | Values |
 |---|---|
-| `externalChanges`: how a multi-process store watches for changes by another process, while it has a listener | `'default'` (notifications between processes that use this library, and polling every 250 ms), `'notifications-only'`, `{ pollingEveryMs: 100, notifications: false }` (`notifications` is `true` if left out), or `'manual'`, which looks only on reads, writes, and `checkForExternalChanges()` |
+| `externalChanges`: how a multi-process store watches for changes by another process, while it has a listener | `'default'` (notifications between processes that use this library, and polling every 250 ms), `'notifications-only'`, `{ pollingEveryMs: 100, notifications: false }` (`notifications` is `true` if left out), `{ transport }` ([below](#change-transports)), or `'manual'`, which looks only on reads, writes, and `checkForExternalChanges()` |
 | `compaction`: when a writable single-process store reclaims the space left by overwritten or removed values | `'on-demand'` (the default: when a write runs out of room), `'opportunistic'` (also after 500 ms idle), or `{ opportunisticAfterMs: 2000 }` |
 
 An interval that is not a finite positive number, or a value that is not one of these, throws
 `MMKVError('invalid-argument')`.
+
+### Change transports
+The notifications between processes can go over something other than the operating system's. This
+sends them over the channel between a Node process and the one that started it:
+
+```ts
+const transport: ChangeTransport = {
+  send: (message) => process.send?.([...message]),
+  receive(onMessage) {
+    const listener = (message: number[]) => onMessage(Uint8Array.from(message));
+    process.on('message', listener);
+    return () => process.off('message', listener);
+  },
+};
+const store = open({ directory, mode: Mode.MULTI_PROCESS, externalChanges: { transport } });
+```
+
+- The processes still have to share the store's files. A message only says that a store changed, and
+  holds no keys or values, so one that is lost, late, repeated, or out of order does no harm.
+- Every process that shares the store needs a transport that reaches the others. Add
+  `pollingEveryMs` to notice writers that have none.
+- `receive` is called when the store gets its first listener, and what it returns when the store has
+  none or is closed. `send` is called on the JavaScript thread that opened the store first, and must
+  not write to the store.
 
 ### Store lifetime
 Call `store.close()` (or use `using store = open(...)` via `Symbol.dispose`) to release the

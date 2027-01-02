@@ -1,6 +1,7 @@
 import { createChangeBatch, narrowChangeBatch, type ChangeBatch } from './changes/batch.js';
 import { createChangesAsyncIterable } from './changes/queue.js';
 import { createSubscription, DISPOSE, type ChangesOptions, type Subscription } from './changes/subscription.js';
+import { ChangeReceiver, type ChangeTransport } from './changes/transport.js';
 import { latestValues, readKey, readKeyResult } from './changes/values.js';
 import {
   readSnapshot,
@@ -37,6 +38,7 @@ import {
   MHKV_ENCRYPTION_AES128,
   MHKV_ENCRYPTION_AES256,
   MHKV_ENCRYPTION_NONE,
+  MHKV_WHOLE_STORE_REASON_CLOSED,
   type RawChangeBatch,
   type StoreHandle,
   type SubscriptionHandle,
@@ -61,6 +63,8 @@ export interface StoreMetadata {
   readonly directory: string;
   readonly isReadOnly: boolean;
   readonly isEncrypted: boolean;
+  /** What tells a multi-process store of other processes' writes, if not the operating system. */
+  readonly changeTransport?: ChangeTransport;
 }
 
 export function encodeEncryption(encryption: Encryption): {
@@ -114,6 +118,7 @@ export class MMKVStore implements Iterable<string>, Disposable {
   readonly #raw: MHKVRaw;
   readonly #handle: StoreHandle;
   readonly #lockKey: string;
+  readonly #receiver: ChangeReceiver | undefined;
 
   /** @internal */
   constructor(raw: MHKVRaw, handle: StoreHandle, metadata: StoreMetadata) {
@@ -124,6 +129,11 @@ export class MMKVStore implements Iterable<string>, Disposable {
     this.isReadOnly = metadata.isReadOnly;
     this.#isEncrypted = metadata.isEncrypted;
     this.#lockKey = `${metadata.directory}\0${metadata.id}`;
+    this.#receiver =
+      metadata.changeTransport &&
+      new ChangeReceiver(metadata.changeTransport, (message) =>
+        raw.mhkv_store_receive_change_message(handle, message),
+      );
     storeFinalizer?.register(this, { raw, handle });
   }
 
@@ -144,10 +154,16 @@ export class MMKVStore implements Iterable<string>, Disposable {
     register: (onChange: (rawBatch: RawChangeBatch) => void) => SubscriptionHandle,
     listener: (batch: ChangeBatch) => void,
   ): Subscription {
-    const handle = register((rawBatch) =>
-      listener(createChangeBatch(this.#raw, this, rawBatch)),
-    );
-    return createSubscription(() => this.#raw.mhkv_subscription_cancel(handle));
+    // The last batch of a store says that it is closed, and a closed store has no more.
+    const receiving = this.isClosed ? undefined : this.#receiver?.addListener();
+    const handle = register((rawBatch) => {
+      if (rawBatch.wholeStoreReason === MHKV_WHOLE_STORE_REASON_CLOSED) receiving?.cancel();
+      listener(createChangeBatch(this.#raw, this, rawBatch));
+    });
+    return createSubscription(() => {
+      receiving?.cancel();
+      this.#raw.mhkv_subscription_cancel(handle);
+    });
   }
 
   // MARK: - Typed writes

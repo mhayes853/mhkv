@@ -79,12 +79,16 @@ final class Native {
     try {
       action.run();
     } catch (Throwable failure) {
-      Thread thread = Thread.currentThread();
-      try {
-        thread.getUncaughtExceptionHandler().uncaughtException(thread, failure);
-      } catch (Throwable ignored) {
-        // An exception handler must never unwind through a native callback either.
-      }
+      report(failure);
+    }
+  }
+
+  static void report(Throwable failure) {
+    Thread thread = Thread.currentThread();
+    try {
+      thread.getUncaughtExceptionHandler().uncaughtException(thread, failure);
+    } catch (Throwable ignored) {
+      // An exception handler must never unwind through a native callback either.
     }
   }
 

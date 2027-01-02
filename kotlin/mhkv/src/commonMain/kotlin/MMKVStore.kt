@@ -41,6 +41,12 @@ public class MMKVStore private constructor(
   internal var cleaner: Any = destroyWhenUnreachable(this, this.handle)
     private set
 
+  /** What hears of changes, if the store was given a transport. A single-process store has none. */
+  private val receiver: ChangeReceiver? =
+    this.configuration.externalChanges.transport
+      ?.takeIf { this.configuration.mode == Mode.MultiProcess }
+      ?.let { ChangeReceiver(it, this::receiveChangeMessage) }
+
   /** Lends [body] the handle, which is not destroyed until [body] returns. */
   internal inline fun <R> withHandle(body: (store: Long) -> R): R {
     try {
@@ -383,7 +389,7 @@ public class MMKVStore private constructor(
     only: Set<String>? = null,
     register: (Long, ChangeCallback) -> Long
   ): Subscription {
-    val subscription = registerSubscription { owner ->
+    val subscription = registerSubscription(this.receiver) { owner ->
       val callback = ChangeCallback { _, kind, reason, isExternal, packedKeys ->
         reportingUncaught {
           if (reason == MHKV_WHOLE_STORE_REASON_CLOSED) owner.close()
@@ -408,6 +414,9 @@ public class MMKVStore private constructor(
    */
   public fun checkForExternalChanges(): Unit =
     this.withHandle(raw::mhkv_store_check_for_external_changes)
+
+  private fun receiveChangeMessage(message: ByteArray): Unit =
+    this.withHandle { raw.mhkv_store_receive_change_message(it, message) }
 
   // Lifetime
 
@@ -548,5 +557,18 @@ public class MMKVStore private constructor(
   }
 }
 
-private fun registerSubscription(register: (AutoCloseable) -> Long): Subscription =
-  Subscription(nativeSubscription(raw::mhkv_subscription_cancel, register))
+/** Has [receiver] receive from before the subscription is registered until it is cancelled. */
+private fun registerSubscription(
+  receiver: ChangeReceiver? = null, register: (AutoCloseable) -> Long
+): Subscription {
+  receiver?.addListener()
+  try {
+    return Subscription(nativeSubscription(cancel = {
+      raw.mhkv_subscription_cancel(it)
+      receiver?.removeListener()
+    }, register))
+  } catch (error: Throwable) {
+    receiver?.removeListener()
+    throw error
+  }
+}

@@ -13,6 +13,7 @@ struct EmbeddedSmoke {
       try smokeTestTypedKeys()
       try smokeTestExpiry()
       try smokeTestBackup()
+      try smokeTestChangeTransport()
     } catch {
       fail("a store threw \(error.message)")
     }

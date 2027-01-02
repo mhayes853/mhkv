@@ -3,6 +3,7 @@ package io.github.mhayes853.mhkv.raw
 import io.github.mhayes853.mhkv.jni.ChangeCallback as JniChangeCallback
 import io.github.mhayes853.mhkv.jni.LogCallback as JniLogCallback
 import io.github.mhayes853.mhkv.jni.MHKVNativeLibrary
+import java.util.function.Consumer
 import java.util.function.ObjIntConsumer
 
 internal actual val raw: RawLibrary = JniLibrary.checkingVersion()
@@ -10,6 +11,12 @@ internal actual val raw: RawLibrary = JniLibrary.checkingVersion()
 // Adapt the common Kotlin callbacks to their Java counterparts.
 @Suppress("FunctionName")
 internal object JniLibrary : MHKVNativeLibrary(), RawLibrary {
+  override fun mhkv_configuration_set_change_transport(
+    configuration: Long, pollingIntervalSeconds: Double, send: (message: ByteArray) -> Unit
+  ) = this.mhkv_configuration_set_change_transport(
+    configuration, pollingIntervalSeconds, Consumer(send)
+  )
+
   override fun mhkv_store_with_exclusive_lock(store: Long, body: () -> Unit) =
     this.mhkv_store_with_exclusive_lock(store, Runnable(body))
 

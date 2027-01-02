@@ -326,6 +326,35 @@ store.values(Settings.username, Settings.volume) { it[Settings.username] to it[S
 `values()` emits the latest value to a collector that falls behind, and nothing while the store is
 suspended. Both complete when the store is closed.
 
+### Change transports
+
+A multi-process store hears of the writes of other processes from the operating system. They can go
+over something else, such as a socket, where that does not reach:
+
+```kotlin
+class SocketTransport(private val socket: Socket) : ChangeTransport {
+  override fun send(message: ByteArray) = socket.write(message)
+
+  override fun receive(onMessage: (message: ByteArray) -> Unit): AutoCloseable {
+    val reader = socket.addReader(onMessage)
+    return AutoCloseable { socket.removeReader(reader) }
+  }
+}
+
+val store = MMKVStore.open(directory, Mode.MultiProcess) {
+  externalChanges = ExternalChanges.transport(SocketTransport(socket))
+}
+```
+
+The processes still have to share the store's files. A message holds no keys or values, and one that is
+lost or late does no harm: reads and writes look for changes anyway, so only listeners hear of a change
+later. Every process that shares the store needs a transport that reaches the others. A writer that has
+none is only noticed by polling, which `ExternalChanges.transport(transport, pollingEvery = 1.seconds)`
+adds.
+
+`send` runs on the thread that wrote or on a background one. It should return quickly, and must not
+write to the store. Messages are received while the store has a listener and is not closed.
+
 ## Directories and backups
 
 ```kotlin

@@ -115,7 +115,7 @@ public class MMKVConfiguration private constructor(builder: Builder) {
       raw.mhkv_configuration_set_compare_before_set(handle, this.compareBeforeSet)
       raw.mhkv_configuration_set_item_size_limit(handle, this.itemSizeLimit ?: 0)
       raw.mhkv_configuration_set_default_expiry(handle, this.defaultExpiry.bits)
-      raw.mhkv_configuration_set_external_changes(handle, this.externalChanges.bits)
+      this.externalChanges.applyTo(handle)
       return body(handle)
     } finally {
       raw.mhkv_configuration_destroy(handle)
@@ -250,32 +250,69 @@ public enum class FileProtection(internal val code: Int) {
  * How a multi-process store watches for changes made by another process, or by another copy of MMKV
  * in this one. It watches only while it has a listener.
  */
-public class ExternalChanges private constructor(
-  internal val bits: Long, private val description: String
-) {
-  override fun equals(other: Any?): Boolean = other is ExternalChanges && this.bits == other.bits
+public sealed class ExternalChanges {
+  /** What carries the store's messages, if that is not the operating system. */
+  internal open val transport: ChangeTransport? get() = null
 
-  override fun hashCode(): Int = this.bits.hashCode()
+  internal abstract fun applyTo(configuration: Long)
 
-  override fun toString(): String = "ExternalChanges(${this.description})"
+  private class System(val bits: Long, val description: String) : ExternalChanges() {
+    override fun applyTo(configuration: Long) =
+      raw.mhkv_configuration_set_external_changes(configuration, this.bits)
+
+    override fun equals(other: Any?): Boolean = other is System && this.bits == other.bits
+
+    override fun hashCode(): Int = this.bits.hashCode()
+
+    override fun toString(): String = "ExternalChanges(${this.description})"
+  }
+
+  private data class Transport(
+    override val transport: ChangeTransport, val pollingEvery: Duration?
+  ) : ExternalChanges() {
+    override fun applyTo(configuration: Long) {
+      val intervalSeconds = when (this.pollingEvery) {
+        // Zero is how the library is told not to poll, and is no interval here.
+        null -> 0.0
+        Duration.ZERO -> Double.NaN
+        else -> this.pollingEvery.toDouble(DurationUnit.SECONDS)
+      }
+      raw.mhkv_configuration_set_change_transport(configuration, intervalSeconds) { message ->
+        reportingUncaught { this.transport.send(message) }
+      }
+    }
+
+    override fun toString(): String =
+      if (this.pollingEvery == null) "ExternalChanges(${this.transport})"
+      else "ExternalChanges(${this.transport}, every ${this.pollingEvery})"
+  }
 
   public companion object {
     /** Notifications between processes that use this library, and a check every 250 ms for others. */
-    public val Default: ExternalChanges = ExternalChanges(MHKV_EXTERNAL_CHANGES_DEFAULT, "default")
+    public val Default: ExternalChanges = System(MHKV_EXTERNAL_CHANGES_DEFAULT, "default")
 
     /** Notifications between processes that use this library, with no timer. */
     public val NotificationsOnly: ExternalChanges =
-      ExternalChanges(raw.mhkv_external_changes_notifications_only(), "notifications only")
+      System(raw.mhkv_external_changes_notifications_only(), "notifications only")
 
     /** Only on reads, writes, and [MMKVStore.checkForExternalChanges]. */
-    public val Manual: ExternalChanges =
-      ExternalChanges(raw.mhkv_external_changes_manual(), "manual")
+    public val Manual: ExternalChanges = System(raw.mhkv_external_changes_manual(), "manual")
 
     /** A check every [interval], and [notifications] between processes that use this library. */
-    public fun polling(interval: Duration, notifications: Boolean = true): ExternalChanges =
-      ExternalChanges(
-        raw.mhkv_external_changes_polling(interval.toDouble(DurationUnit.SECONDS), notifications),
-        "every $interval"
-      )
+    public fun polling(interval: Duration, notifications: Boolean = true): ExternalChanges = System(
+      raw.mhkv_external_changes_polling(interval.toDouble(DurationUnit.SECONDS), notifications),
+      "every $interval"
+    )
+
+    /**
+     * Messages that [transport] carries, in place of the operating system's notifications. Every
+     * process that shares the store needs one that reaches the others.
+     *
+     * @param pollingEvery How often to check as well, for writers that have no transport, or `null`
+     *   not to.
+     */
+    public fun transport(
+      transport: ChangeTransport, pollingEvery: Duration? = null
+    ): ExternalChanges = Transport(transport, pollingEvery)
   }
 }

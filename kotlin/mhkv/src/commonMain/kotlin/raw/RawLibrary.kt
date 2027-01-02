@@ -51,6 +51,9 @@ internal interface RawLibrary {
   fun mhkv_configuration_set_item_size_limit(configuration: Long, bytes: Long)
   fun mhkv_configuration_set_default_expiry(configuration: Long, expiry: Long)
   fun mhkv_configuration_set_external_changes(configuration: Long, externalChanges: Long)
+  fun mhkv_configuration_set_change_transport(
+    configuration: Long, pollingIntervalSeconds: Double, send: (message: ByteArray) -> Unit
+  )
 
   // Stores
   fun mhkv_store_open(configuration: Long, outStore: LongArray): Int
@@ -120,6 +123,7 @@ internal interface RawLibrary {
     store: Long, prefix: ByteArray, separator: ByteArray?, onChange: ChangeCallback
   ): Long
   fun mhkv_store_check_for_external_changes(store: Long)
+  fun mhkv_store_receive_change_message(store: Long, message: ByteArray)
 
   // Suspension
   fun mhkv_store_is_suspended(store: Long): Boolean

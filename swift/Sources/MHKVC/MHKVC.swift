@@ -531,6 +531,26 @@ public func mhkv_configuration_set_external_changes(
   }
 }
 
+@c @implementation
+public func mhkv_configuration_set_change_transport(
+  _ configuration: OpaquePointer,
+  _ pollingIntervalSeconds: Double,
+  _ context: UnsafeMutableRawPointer?,
+  _ send: mhkv_change_send,
+  _ release: mhkv_context_release?
+) {
+  let context = CallbackContext(context, release: release)
+  let interval = makeIntervalNanoseconds(pollingIntervalSeconds)
+  let isValid = interval != nil || pollingIntervalSeconds == 0
+  let externalChanges = MMKVConfiguration.ExternalChanges.sending(
+    { message in message.withUnsafeBytes { send(context.pointer, $0.baseAddress!, $0.count) } },
+    pollingEvery: interval.map { .nanoseconds(Int64($0)) }
+  )
+  configuration.configuration.set(.externalChanges, to: isValid ? externalChanges : nil) {
+    $0.externalChanges = $1
+  }
+}
+
 // MARK: - Stores
 
 @c @implementation
@@ -1088,6 +1108,16 @@ public func mhkv_store_subscribe_under(
 @c @implementation
 public func mhkv_store_check_for_external_changes(_ store: OpaquePointer) {
   store.store.checkForExternalChanges()
+}
+
+@c @implementation
+public func mhkv_store_receive_change_message(
+  _ store: OpaquePointer,
+  _ message: UnsafeRawPointer?,
+  _ size: Int
+) {
+  let message = UnsafeRawBufferPointer(start: message, count: message == nil ? 0 : size)
+  store.store.receiveChangeMessage([UInt8](message))
 }
 
 // MARK: - Suspension

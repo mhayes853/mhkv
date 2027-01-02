@@ -89,6 +89,7 @@ static jmethodID run_locked;
 static jmethodID receive_change;
 static jmethodID receive_log_message;
 static jmethodID receive_integrity_failure;
+static jmethodID receive_change_message;
 
 static void detach(void *env) {
   (void)env;
@@ -179,6 +180,17 @@ static void forward_integrity_failure(
   jbyteArray id_copy = copy_string(env, id);
   if (id_copy != NULL) {
     (*env)->CallVoidMethod(env, context, receive_integrity_failure, id_copy, (jint)kind);
+  }
+  finish_callback(env);
+}
+
+static void forward_change_message(void *context, const void *message, size_t size) {
+  JNIEnv *env = callback_environment();
+  if (env == NULL || (*env)->PushLocalFrame(env, 4) != 0) return;
+  jbyteArray copy = (*env)->NewByteArray(env, (jsize)size);
+  if (copy != NULL) {
+    (*env)->SetByteArrayRegion(env, copy, 0, (jsize)size, message);
+    (*env)->CallVoidMethod(env, context, receive_change_message, copy);
   }
   finish_callback(env);
 }
@@ -293,6 +305,13 @@ OPTION(compare_before_set, jboolean)
 OPTION(item_size_limit, jlong)
 OPTION(default_expiry, jlong)
 OPTION(external_changes, jlong)
+
+static void configuration_set_change_transport(
+  JNIEnv *env, jobject self, jlong configuration, jdouble polling_interval_seconds, jobject send) {
+  mhkv_configuration_set_change_transport(
+    HANDLE(mhkv_configuration, configuration), polling_interval_seconds,
+    (*env)->NewGlobalRef(env, send), forward_change_message, release_context);
+}
 
 // Stores
 
@@ -551,6 +570,13 @@ static jlong store_subscribe_under(
 
 STORE_ACTION(check_for_external_changes)
 
+static void store_receive_change_message(
+  JNIEnv *env, jobject self, jlong store, jbyteArray message) {
+  INPUT(message_input, message, return);
+  mhkv_store_receive_change_message(
+    HANDLE(mhkv_store, store), message_input.bytes, message_input.count);
+}
+
 // Suspension
 
 STORE_VALUE(is_suspended, jboolean)
@@ -717,6 +743,7 @@ static const JNINativeMethod methods[] = {
   METHOD(configuration_set_item_size_limit, "(JJ)V"),
   METHOD(configuration_set_default_expiry, "(JJ)V"),
   METHOD(configuration_set_external_changes, "(JJ)V"),
+  METHOD(configuration_set_change_transport, "(JDLjava/util/function/Consumer;)V"),
   METHOD(store_open, "(J[J)I"),
   METHOD(store_destroy, "(J)V"),
   METHOD(store_set_bool, "(J[BZJ)Z"),
@@ -759,6 +786,7 @@ static const JNINativeMethod methods[] = {
   METHOD(store_subscribe_key, "(J[BL" RAW_PACKAGE "ChangeCallback;)J"),
   METHOD(store_subscribe_under, "(J[B[BL" RAW_PACKAGE "ChangeCallback;)J"),
   METHOD(store_check_for_external_changes, "(J)V"),
+  METHOD(store_receive_change_message, "(J[B)V"),
   METHOD(store_is_suspended, "(J)Z"),
   METHOD(store_suspend, "(J)V"),
   METHOD(store_resume, "(J)V"),
@@ -810,6 +838,9 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *loading_vm, void *reserved) {
   receive_integrity_failure =
     method_of(env, "java/util/function/ObjIntConsumer", "accept", "(Ljava/lang/Object;I)V");
   if (receive_integrity_failure == NULL) return JNI_ERR;
+  receive_change_message =
+    method_of(env, "java/util/function/Consumer", "accept", "(Ljava/lang/Object;)V");
+  if (receive_change_message == NULL) return JNI_ERR;
 
   jclass library = (*env)->FindClass(env, RAW_PACKAGE "MHKVNativeLibrary");
   if (library == NULL) return JNI_ERR;

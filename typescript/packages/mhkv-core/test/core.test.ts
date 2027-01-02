@@ -513,6 +513,10 @@ test('externalChanges and compaction reach the configuration', () => {
         return 2n;
       },
       mhkv_configuration_set_external_changes: (_c, value) => calls.push(`external ${value}`),
+      mhkv_configuration_set_change_transport: (_c, seconds, send) => {
+        calls.push(`transport ${seconds}`);
+        send(Uint8Array.of(7));
+      },
       mhkv_configuration_set_opportunistic_compaction: (_c, seconds) =>
         calls.push(`compact ${seconds}`),
     }),
@@ -535,6 +539,16 @@ test('externalChanges and compaction reach the configuration', () => {
     'polling 0.05 false',
     'external 2',
   ]);
+
+  const transport = {
+    send: (message: Uint8Array) => void calls.push(`sent ${message}`),
+    receive: () => () => {},
+  };
+  const transportCalls = (pollingEveryMs?: number) =>
+    callsFor({ externalChanges: { transport, pollingEveryMs } });
+  expect(transportCalls()).toStrictEqual(['transport 0', 'sent 7']);
+  expect(transportCalls(250)).toStrictEqual(['transport 0.25', 'sent 7']);
+  expect(transportCalls(0)).toStrictEqual(['transport NaN', 'sent 7']);
 
   expect(callsFor({ compaction: 'on-demand' })).toStrictEqual([]);
   expect(callsFor({ compaction: 'opportunistic' })).toStrictEqual(['compact 0.5']);
