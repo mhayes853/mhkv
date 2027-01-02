@@ -1258,7 +1258,8 @@ A binding in another language uses the same interface as one library.
 [`Scripts/build-c-library.sh`](Scripts/build-c-library.sh) builds it as a shared library to load
 at run time, with `--static` as a static library to link into the binding's own binary, or with
 `--wasm` as a WebAssembly module, about 280 KB gzipped, that is built with Embedded Swift.
-[`BINDINGS.md`](BINDINGS.md) says what a binding provides.
+[`BINDINGS.md`](BINDINGS.md) says what a binding provides. The [Java](java) and [Kotlin](kotlin)
+bindings share the same [JNI library](jvm/mhkv-jni) on the JVM.
 
 ```c
 #include "mhkv.h"

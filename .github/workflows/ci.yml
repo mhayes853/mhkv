@@ -167,6 +167,108 @@ jobs:
             -scheme mhkv-Package \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest'
 
+  # Each binding exchanges stores with Swift on both hosts. Kotlin also tests Kotlin/Native.
+  jvm-linux:
+    name: ${{ matrix.binding }} (Linux)
+    strategy: &jvm-strategy
+      fail-fast: false
+      matrix:
+        include:
+          - binding: Kotlin
+            jdk: 21
+            stores: written-by-kotlin-jvm,written-by-kotlin-native
+          - binding: Java
+            jdk: 17
+            stores: written-by-java
+    runs-on: ubuntu-latest
+    container: swift:6.3.3
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v4
+
+      # For the script that builds the C library.
+      - name: Install binutils
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends binutils
+
+      - &setup-java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jdk }}
+
+      - &setup-gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # Publishing also compiles what the targets share, which testing does not.
+      - &test-jvm-binding
+        name: Test, share stores with Swift, and publish to the local Maven repository
+        working-directory: jvm
+        run: |
+          ../Scripts/test-binding-interop.sh ${{ matrix.stores }} \
+            ./gradlew check${{ matrix.binding }}Bindings publish${{ matrix.binding }}BindingsToMavenLocal --continue
+
+      # For the job without Swift.
+      - uses: actions/upload-artifact@v4
+        if: matrix.binding == 'Kotlin'
+        with:
+          name: kotlin-store-linux
+          path: jvm/build/store
+          if-no-files-found: error
+
+  # The same library on a machine that has never had Swift on it, which is what a user has, and on
+  # the oldest Java that the package supports.
+  kotlin-linux-without-swift:
+    name: Kotlin (Linux without Swift, Java 11)
+    needs: jvm-linux
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: kotlin-store-linux
+          path: store
+
+      - name: Install a C compiler
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends gcc libc6-dev binutils ca-certificates
+
+      # The last one runs Gradle.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            11
+            21
+
+      - *setup-gradle
+
+      - name: Test
+        working-directory: jvm
+        run: MHKV_LIB_DIR="$GITHUB_WORKSPACE/store" ./gradlew checkKotlinBindings --continue -PtestJava=11
+
+  jvm-macos:
+    name: ${{ matrix.binding }} (macOS)
+    strategy: *jvm-strategy
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - *setup-java
+
+      - *setup-gradle
+
+      - *test-jvm-binding
+
   test-wasm:
     name: WebAssembly
     runs-on: ubuntu-latest
